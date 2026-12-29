@@ -55,6 +55,26 @@ what, and Fluree applies its own rules to a named user.
 A release that uses your own server cannot change to the one of the chart, which would be
 empty. Install a second release, and copy the graph as in [Back up](#back-up).
 
+## Encryption
+
+Athens can encrypt the graph, the vectors of the search by meaning, uploaded files and accounts
+on their volumes. You make the key. Keep a copy of it in a safe place, because without the key
+nobody can read the notes again:
+
+```sh
+openssl rand -base64 32
+```
+
+The key has to be in a key service outside the cluster, such as OpenBao or Vault on another
+machine, or that of a cloud. A stolen server or disk then does not hold the key. Install the
+[Secrets Store CSI Driver](https://secrets-store-csi-driver.sigs.k8s.io/) and the provider for
+your key service, and set `encryption.secretProviderClass`. Athens and Fluree get the key as a
+file in memory when they start.
+
+The setting covers the Fluree server of the chart. A server of your own and an S3 service have
+their own encryption. The steps, and what the setting protects, are in
+[Encrypt your data](https://ww-daniel-mora.github.io/athens/configuration/encryption/).
+
 Fluree is not part of Athens and has its own license, the
 [Business Source License 1.1](https://github.com/fluree/db/blob/main/LICENSE). You may use it
 for your own Athens. You may not sell it as a hosted database.
@@ -260,6 +280,8 @@ Kubernetes: `>=1.29.0-0`
 | embeddings.server.resources | object | `{"limits":{"memory":"1Gi"},"requests":{"cpu":"100m","memory":"512Mi"}}` | requests and limits |
 | embeddings.textPrefix | string | `""` | what the model wants before a text of the graph |
 | embeddings.url | string | `""` | where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block and of every search |
+| encryption.keyFile | string | `"key"` | name of the file with the key that the `SecretProviderClass` makes |
+| encryption.secretProviderClass | string | `""` | `SecretProviderClass` that gets the key from a key service outside the cluster, such as OpenBao, Vault or a cloud; nothing is encrypted when empty. Needs the Secrets Store CSI Driver. The key is 32 bytes in Base64, as `openssl rand -base64 32` makes it |
 | extraEnv | list | `[]` | extra environment variables for the Athens container |
 | fluree.existingSecret | string | `""` | secret that holds the token for the server at `url`; none is sent when empty |
 | fluree.ledger | string | `"athens"` | ledger of the graph; Athens creates it |

@@ -1,0 +1,149 @@
+---
+title: Encrypt your data
+description: Encrypt what Athens stores, with a key that is kept outside your cluster.
+sidebar:
+  label: Encryption
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+Athens can encrypt everything that it stores on its volumes: the graph and its history, uploaded files,
+accounts, and the data for search by meaning. You keep the key in a key service outside your cluster.
+Athens and Fluree get the key when they start, and hold it only in memory.
+
+:::caution[Without the key, your notes are lost]
+Nobody can recover encrypted notes without the key. Keep a copy of the key in a safe place that is
+separate from your cluster and from your key service.
+:::
+
+## What encryption protects
+
+| Someone has | Can they read your notes? |
+|---|---|
+| A volume, a disk, or a backup of one | No |
+| The whole server, turned off | No, if it can't reach your key service |
+| Control of the server while it runs | Yes |
+| An Athens account | Yes, everything that the account can open |
+
+If a server is stolen, remove its access to the key service. A server that is still running keeps the key
+until it stops.
+
+Encryption doesn't cover:
+
+- Files that you store in S3. Use the encryption of your S3 service.
+- Your own Fluree server. It has its own encryption settings.
+- Exports that you create with `athens-cli save`.
+
+## Before you begin
+
+You need:
+
+- A key service that doesn't run on the same server as Athens. This guide uses
+  [OpenBao](https://openbao.org). Vault and the key services of AWS, Azure, and Google also work.
+- The [Secrets Store CSI Driver](https://secrets-store-csi-driver.sigs.k8s.io/getting-started/installation)
+  in your cluster, and its [provider](https://secrets-store-csi-driver.sigs.k8s.io/providers) for your key
+  service.
+- A backup of your volumes, if Athens is already installed.
+- Free space on the Fluree volume of about twice the size of your graph, if Athens is already installed.
+
+## Turn on encryption
+
+The commands use the release name `athens` and the namespace `athens`.
+
+<Steps>
+
+1. Create a key, and store a copy of it in a safe place:
+
+   ```sh
+   openssl rand -base64 32 > athens-key
+   ```
+
+2. Save the key in OpenBao:
+
+   ```sh
+   bao kv put -mount=secret athens key=@athens-key
+   ```
+
+   Then delete the file `athens-key`.
+
+3. Let OpenBao recognize your cluster. Follow
+   [Kubernetes in the OpenBao documentation](https://openbao.org/docs/auth/jwt/oidc-providers/kubernetes/).
+
+4. Allow only the service account of Athens to read the key:
+
+   ```sh
+   echo 'path "secret/data/athens" { capabilities = ["read"] }' | bao policy write athens -
+   bao write auth/jwt/role/athens role_type=jwt user_claim=sub \
+     bound_audiences=openbao bound_subject=system:serviceaccount:athens:athens \
+     policies=athens ttl=5m
+   ```
+
+5. Describe where the key is. Replace the address with that of your OpenBao server:
+
+   ```yaml title="athens-key.yaml"
+   apiVersion: secrets-store.csi.x-k8s.io/v1
+   kind: SecretProviderClass
+   metadata:
+     name: athens-key
+     namespace: athens
+   spec:
+     provider: openbao
+     parameters:
+       openbaoAddress: https://openbao.example.com:8200
+       openbaoAuthMountPath: jwt
+       roleName: athens
+       audience: openbao
+       objects: |
+         - objectName: key
+           secretPath: secret/data/athens
+           secretKey: key
+   ```
+
+   ```sh
+   kubectl apply --filename athens-key.yaml
+   ```
+
+6. Add the name to your values, and
+   [upgrade the release](/athens/get-started/kubernetes/#change-the-configuration):
+
+   ```yaml title="values.yaml"
+   encryption:
+     secretProviderClass: athens-key
+   ```
+
+   Athens encrypts what is already there before it starts. A large graph takes longer.
+
+</Steps>
+
+## Delete the unencrypted graph
+
+After Athens encrypts an existing graph, the unencrypted one stays on the Fluree volume. Check your notes,
+and then delete it:
+
+```sh
+kubectl --namespace athens exec athens-fluree-0 -- rm -r storage-before-encryption
+```
+
+Older backups and snapshots of your volumes are also unencrypted. Delete those that you don't need.
+
+## Limits
+
+- You can't turn encryption off, or change the key, after Athens has encrypted its data. You can change
+  the master key of your key service at any time.
+- Athens can't start while your key service is unavailable. If it is already running, it continues.
+- All graphs on one Athens server use the same key.
+
+## If Athens doesn't start
+
+| What you see | What to do |
+|---|---|
+| The pod waits, and its events contain `FailedMount` | Athens can't get the key. Check the address, the role, and that the key service is running. |
+| `The graph was encrypted with another key` | Restore the original key in your key service, and delete the pods. |
+| `The graph is encrypted, and there is no key` | Set `encryption.secretProviderClass` again. |
+
+To see the messages, run:
+
+```sh
+kubectl --namespace athens get events
+kubectl --namespace athens logs athens-fluree-0 --container encrypt
+```

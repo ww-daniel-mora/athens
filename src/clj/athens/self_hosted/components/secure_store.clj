@@ -5,6 +5,7 @@
   timeout, and IMMEDIATE transactions; Flyway validation/migration completes
   synchronously before this component can be injected into the web server."
   (:require
+    [athens.lib.encryption.core :as encryption]
     [athens.lib.logging.core    :as log]
     [athens.self-hosted.sqlite  :as sqlite]
     [clojure.string             :as str]
@@ -36,7 +37,11 @@
       component
       (let [{:keys [path busy-timeout-ms invite-ttl-days]}
             (validated-config config)
-            datasource (sqlite/datasource path busy-timeout-ms)]
+            key        (encryption/purpose-key (-> config :config :encryption :key) "accounts")
+            _          (when key
+                         (sqlite/encrypt! path busy-timeout-ms key))
+            datasource (sqlite/datasource path busy-timeout-ms key)]
+        (sqlite/check-key datasource key)
         (log/info "Starting SecureStore and applying validated Flyway migrations")
         (sqlite/migrate! datasource "db/migration")
         ;; Prove connection-level PRAGMAs are in effect on an ordinary domain

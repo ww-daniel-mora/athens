@@ -423,7 +423,7 @@
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
   [{:keys [datascript op-log config metrics oidc secure-store invitation-mailer meaning graphs]}]
-  (let [asset-store   (web.assets/make-store (-> config :config :assets))
+  (let [asset-store   (web.assets/make-store (-> config :config :assets) (-> config :config :encryption :key))
         graph-handler (fn [{:keys [datascript op-log meaning]}]
                         {:ws  (make-ws-route datascript op-log config secure-store)
                          :api (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer

@@ -20,15 +20,24 @@
   server-detected here via a magic-bytes check, never the client's
   declared Content-Type."
   (:require
+    [athens.lib.encryption.core            :as encryption]
+    [athens.lib.logging.core               :as log]
     [clojure.java.io                       :as io]
     [clojure.string                        :as str]
     [cognitect.aws.client.api              :as aws]
     [cognitect.aws.credentials             :as aws.credentials])
   (:import
     (java.io
-      BufferedInputStream)
+      BufferedInputStream
+      ByteArrayInputStream
+      File
+      FileOutputStream)
     (java.net
       URI)
+    (java.nio.file
+      CopyOption
+      Files
+      StandardCopyOption)
     (java.security
       MessageDigest)))
 
@@ -87,8 +96,40 @@
   (str base-path (subs hash 0 2) "/" (subs hash 2 4) "/" hash))
 
 
+(defn- write!
+  "Writes the file in one step. `key`, 32 bytes or nil, encrypts it: its name then goes
+  with its bytes, so that no other file can take its place."
+  [^File file ^bytes bs key]
+  (let [partial (File. (str file ".partial"))]
+    (io/make-parents file)
+    (with-open [out (FileOutputStream. partial)]
+      (.write out ^bytes (if key (encryption/encrypt key (.getName file) bs) bs))
+      ;; On the disk before the move: a power cut would leave an empty file.
+      (.sync (.getFD out)))
+    (Files/move (.toPath partial) (.toPath file)
+                (into-array CopyOption [StandardCopyOption/ATOMIC_MOVE StandardCopyOption/REPLACE_EXISTING]))))
+
+
+(defn- encrypted-file?
+  [file]
+  (with-open [in (io/input-stream file)]
+    (encryption/encrypted? (.readNBytes in 5))))
+
+
+(defn- encrypt-files!
+  "Encrypts the files under base-path that are not encrypted yet."
+  [base-path key]
+  (let [plain (->> (file-seq (io/file base-path))
+                   (filter #(and (valid-hash? (.getName ^File %)) (not (encrypted-file? %)))))]
+    (run! (fn [^File file]
+            (write! file (Files/readAllBytes (.toPath file)) key))
+          plain)
+    (when (seq plain)
+      (log/info "Encrypted" (count plain) "uploaded files"))))
+
+
 (defrecord DiskAssetStore
-  [base-path]
+  [base-path key]
 
   AssetStore
 
@@ -97,9 +138,7 @@
     (let [hash (sha256-hex bs)
           f    (io/file (blob-path base-path hash))]
       (when-not (.exists f)
-        (io/make-parents f)
-        (with-open [out (io/output-stream f)]
-          (.write out ^bytes bs)))
+        (write! f bs key))
       hash))
 
 
@@ -107,7 +146,10 @@
     [_ hash]
     (let [f (io/file (blob-path base-path hash))]
       (when (.exists f)
-        {:stream (io/input-stream f) :size (.length f)})))
+        (if key
+          (let [bs (encryption/decrypt key hash (Files/readAllBytes (.toPath f)))]
+            {:stream (ByteArrayInputStream. bs) :size (alength bs)})
+          {:stream (io/input-stream f) :size (.length f)}))))
 
 
   (exists?
@@ -200,10 +242,17 @@
   web.api-v1.assets' own routes and graph-api's :asset/create existence
   guard. Defaults to :disk (zero extra services) - matches this project's
   existing docker-compose topology and is the right default for the
-  common case; :s3 is opt-in, see helm/athens for the Garage subchart."
-  [{:keys [backend disk s3] :as _assets-config}]
+  common case; :s3 is opt-in, see helm/athens for the Garage subchart.
+
+  `encryption-key`, as in the configuration, encrypts the files on the disk, also those
+  that are there already. The S3 service has its own encryption."
+  [{:keys [backend disk s3] :as _assets-config} encryption-key]
   (case (keyword (or backend :disk))
-    :disk (->DiskAssetStore (:base-path disk "/srv/athens/assets/"))
+    :disk (let [base-path (:base-path disk "/srv/athens/assets/")
+                key       (encryption/purpose-key encryption-key "files")]
+            (when key
+              (encrypt-files! base-path key))
+            (->DiskAssetStore base-path key))
     :s3   (->S3AssetStore (make-s3-client s3) (:bucket s3))))
 
 

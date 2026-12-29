@@ -79,6 +79,10 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }}
                   key: {{ .Values.bootstrap.tokenKey }}
+            {{- if .Values.encryption.secretProviderClass }}
+            - name: ATHENS_ENCRYPTION_KEY_FILE
+              value: {{ include "athens.encryptionKeyFile" . }}
+            {{- end }}
             {{- if include "athens.flureeServer" . }}
             - name: FLUREE_TOKEN_FILE
               value: /var/run/fluree/token
@@ -201,6 +205,7 @@ spec:
               subPath: logs
             - name: tmp
               mountPath: /tmp
+            {{- include "athens.encryptionMount" . | nindent 12 }}
             {{- if include "athens.flureeServer" . }}
             - name: fluree-token
               mountPath: /var/run/fluree
@@ -223,7 +228,8 @@ spec:
           emptyDir: {}
           {{- end }}
         - name: tmp
-          emptyDir: {}
+          {{- include "athens.tmpVolume" . | nindent 10 }}
+        {{- include "athens.encryptionVolume" . | nindent 8 }}
         {{- if include "athens.flureeServer" . }}
         - name: fluree-private-key
           secret:

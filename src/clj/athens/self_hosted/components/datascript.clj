@@ -15,12 +15,12 @@
   It can only be continued from an event that the log has. A log that was restored
   from a backup can lack it. What cannot be used is deleted, before a replay that
   fails could leave it for the next start."
-  [log folder]
-  (let [[db id] (persistence/load folder (op-log/id log))
+  [log store]
+  (let [[db id] (persistence/load store (op-log/id log))
         seq     (some->> id (op-log/seq-of log))]
     (if seq
       {:db db :seq seq}
-      (persistence/clear! folder))))
+      (persistence/clear! store))))
 
 
 (defonce ^:private sizes (atom {}))
@@ -43,9 +43,10 @@
   (start
     [component]
     (let [log              (:connection op-log)
-          path             (-> config :config :datascript :persist-base-path)
-          {:keys [db seq]} (some->> path (usable-snapshot log))
+          store            (persistence/store (:config config))
+          {:keys [db seq]} (some->> store (usable-snapshot log))
           conn             (common-db/create-conn)]
+      (some-> store persistence/clear-readable!)
       (when db
         (common-db/reset-conn! conn db)
         (log/info "Loaded the snapshot at" seq))
@@ -55,8 +56,8 @@
                                                 (replay/apply-entry! conn entry)
                                                 (reset! last-id id)))
             total   (- (op-log/position log) since)]
-        (when (and path (< persistence/frequency total))
-          (persistence/save! path (op-log/id log) @conn @last-id))
+        (when (and store (< persistence/frequency total))
+          (persistence/save! store (op-log/id log) @conn @last-id))
         (log/info "✅ Replayed" total "events."))
       ;; After the replay, which would report every step.
       (report-size! (:graph log) conn)

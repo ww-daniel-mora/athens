@@ -29,30 +29,40 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if $.Values.encryption.secretProviderClass }}
+      # The key service gives the key to this account.
+      serviceAccountName: {{ include "athens.serviceAccountName" $ }}
+      {{- end }}
       automountServiceAccountToken: false
       # Kubernetes sets a variable for each Service, and Fluree reads its settings from FLUREE_*.
       enableServiceLinks: false
       securityContext:
         {{- toYaml .podSecurityContext | nindent 8 }}
+      {{- if $.Values.encryption.secretProviderClass }}
+      initContainers:
+        # Not in the container below, whose probes would stop it when the graph is large.
+        - name: encrypt
+          {{- include "athens.flureeContainer" $ | nindent 10 }}
+          args: [encrypt]
+          env:
+            {{- include "athens.flureeEncryptionKey" $ | nindent 12 }}
+            - name: FLUREE_CACHE_MAX_MB
+              value: {{ .cacheMaxMb | int64 | quote }}
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/fluree
+            - name: tmp
+              mountPath: /tmp
+            {{- include "athens.encryptionMount" $ | nindent 12 }}
+      {{- end }}
       containers:
         - name: fluree
-          image: "{{ .image.repository }}:{{ .image.tag }}"
-          imagePullPolicy: {{ .image.pullPolicy }}
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
-          command: [sh, -ec]
-          args:
-            # Fluree trusts tokens by the public key of who signed them.
-            - |
-              issuer="$(fluree token create --all --output json --private-key @/var/run/secrets/fluree/private-key | sed -n 's/^  "issuer": "\(.*\)",$/\1/p')"
-              test -n "$issuer"
-              export FLUREE_DATA_AUTH_TRUSTED_ISSUERS="$issuer" FLUREE_EVENTS_AUTH_TRUSTED_ISSUERS="$issuer" FLUREE_ADMIN_AUTH_TRUSTED_ISSUERS="$issuer"
-              exec /usr/local/bin/fluree-entrypoint.sh
+          {{- include "athens.flureeContainer" $ | nindent 10 }}
+          args: [serve]
           env:
+            {{- include "athens.flureeEncryptionKey" $ | nindent 12 }}
             - name: FLUREE_DATA_AUTH_MODE
               value: required
             - name: FLUREE_EVENTS_AUTH_MODE
@@ -99,6 +109,7 @@ spec:
               readOnly: true
             - name: tmp
               mountPath: /tmp
+            {{- include "athens.encryptionMount" $ | nindent 12 }}
       volumes:
         - name: private-key
           secret:
@@ -107,7 +118,8 @@ spec:
               - key: {{ .privateKeyKey }}
                 path: private-key
         - name: tmp
-          emptyDir: {}
+          {{- include "athens.tmpVolume" $ | nindent 10 }}
+        {{- include "athens.encryptionVolume" $ | nindent 8 }}
         {{- if not .persistence.enabled }}
         - name: data
           emptyDir: {}

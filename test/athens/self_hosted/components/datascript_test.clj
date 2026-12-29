@@ -56,10 +56,13 @@
 
 (defn- start
   "Starts the component and returns its db."
-  [op-log path]
-  (-> (datascript/map->Datascript {:config {:config {:datascript {:persist-base-path path}}}
-                                   :op-log op-log})
-      component/start :conn deref))
+  ([op-log path]
+   (start op-log path nil))
+  ([op-log path encryption-key]
+   (-> (datascript/map->Datascript {:config {:config {:datascript {:persist-base-path path}
+                                                      :encryption {:key encryption-key}}}
+                                    :op-log op-log})
+       component/start :conn deref)))
 
 
 (defn- titles
@@ -90,7 +93,7 @@
         log   (log-of a b)
         path  (snapshot-path)]
     ;; Only the snapshot has this page, which shows that it was used.
-    (persistence/save! path (log-id log) (db-with-pages "A" "Only in the snapshot") (:event/id a))
+    (persistence/save! {:folder path} (log-id log) (db-with-pages "A" "Only in the snapshot") (:event/id a))
     (is (= #{"A" "Only in the snapshot" "B"} (titles (start log path))))))
 
 
@@ -100,10 +103,10 @@
         path (snapshot-path)
         db   (db-with-pages "Of another graph")]
     (doseq [[what save!] {"of a log with the same events, which an import makes"
-                          #(persistence/save! path (random-uuid) db (:event/id a))
+                          #(persistence/save! {:folder path} (random-uuid) db (:event/id a))
 
                           "after an event that a restored log does not have"
-                          #(persistence/save! path (log-id log) db (random-uuid))
+                          #(persistence/save! {:folder path} (log-id log) db (random-uuid))
 
                           "of an older version, which can hold accounts"
                           #(doto (io/file path (str (:event/id a) ".json"))
@@ -177,7 +180,35 @@
         events (mapv #(new-page (str "Page " %)) (range (inc persistence/frequency)))
         log    (apply log-of events)]
     (start log path)
-    (is (= (:event/id (peek events)) (second (persistence/load path (log-id log)))))))
+    (is (= (:event/id (peek events)) (second (persistence/load {:folder path} (log-id log)))))))
+
+
+(deftest an-encrypted-snapshot
+  (let [a       (new-page "A")
+        log     (log-of a)
+        path    (snapshot-path)
+        key-1   "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        key-2   "HwECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        save!   (fn [encryption-key]
+                  (persistence/save! (persistence/store {:datascript {:persist-base-path path} :encryption {:key encryption-key}})
+                                     (log-id log) (db-with-pages "A" "Only in the snapshot") (:event/id a)))
+        texts   #(mapv slurp (filter (fn [file] (.isFile ^java.io.File file)) (file-seq (io/file path))))]
+    (testing "is used, and has no text to read"
+      (save! key-1)
+      (is (not-any? #(re-find #"Only in" %) (texts)))
+      (is (= #{"A" "Only in the snapshot"} (titles (start log path key-1)))))
+    (testing "is made again when the encryption was changed, and leaves nothing behind"
+      (doseq [[before now] [[nil key-1] [key-1 key-2] [key-1 nil]]]
+        (save! before)
+        (spit (io/file path "partial") "Only in the snapshot")
+        (is (= #{"A"} (titles (start log path now))))
+        (is (empty? (texts)))))
+    (testing "is the only kind that stays, also of the other graphs"
+      (let [other (io/file path "graph-1" "snapshot.json")]
+        (io/make-parents other)
+        (spit other "Only in the snapshot")
+        (start log path key-1)
+        (is (empty? (texts)))))))
 
 
 (deftest new-graph-starts-with-the-welcome-page
