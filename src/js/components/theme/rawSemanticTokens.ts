@@ -175,6 +175,15 @@ export const semanticTokensV2Shape = {
       _dark: '#000'
     },
 
+    // The tiles of graphs: white letters read on each (>= 4.5:1), in both themes.
+    "graph.blue": { default: '#0062BE' },
+    "graph.purple": { default: '#611A58' },
+    "graph.green": { default: '#1F7A4D' },
+    "graph.red": { default: '#B8463A' },
+    "graph.teal": { default: '#00798F' },
+    "graph.brown": { default: '#8A5A00' },
+    graphContrast: { default: '#fff' },
+
     // block content colors
     "ref.foreground": {
       default: "#fbbe63bb",

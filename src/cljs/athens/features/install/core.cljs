@@ -24,7 +24,7 @@
   []
   ;; Browsers have it only on a page that came over HTTPS or from localhost.
   (when-let [workers (.-serviceWorker js/navigator)]
-    (-> (.register workers "service-worker.js")
+    (-> (.register workers "/service-worker.js")
         (.catch #(log/warn "No page for when the server is away:" (.-message %))))))
 
 

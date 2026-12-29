@@ -46,7 +46,7 @@
 
 (deftest starting
   (testing "registers the page for when the server cannot be reached"
-    (is (= ["service-worker.js"] @registered))))
+    (is (= ["/service-worker.js"] @registered))))
 
 
 (deftest the-offer
