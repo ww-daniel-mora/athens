@@ -32,6 +32,42 @@ export const body = async <T>(answer: Promise<{ data?: T; error?: unknown; respo
     throw new Refused(response.status, detail ?? `Athens answered ${response.status}.`);
 };
 
+export type Graph = Schemas['Graph'];
+
+/** The graphs that the agents of a person may use. */
+export type Graphs = {
+    list: () => Promise<Graph[]>;
+    /** The API of the graph with this uid or name. Without one, that of the only graph there is. */
+    open: (graph: string | undefined) => Promise<Athens>;
+};
+
+const named = ({ name, uid }: Graph) => `"${name}" (${uid})`;
+
+/** What is asked each time, as a person can shut their agents out of a graph at any moment. */
+export const graphsOf = (url: string, token: string): Graphs => {
+    const list = async () =>
+        (await body(connect(url, token).GET('/api/v1/graphs', { params: { query: { limit: 1000 } } }))).data;
+    const open = async (wanted: string | undefined) => {
+        const all = await list();
+        if (all.length === 0) {
+            throw new Refused(403, 'No graph is open to agents. Whoever you work for can change that in Athens, in the settings of a graph.');
+        }
+        const choices = `These are open to you: ${all.map(named).join(', ')}.`;
+        const same = (a: string, b: string) => a.toLowerCase() === b.trim().toLowerCase();
+        const found = wanted === undefined ? all
+            : all.some(({ uid }) => uid === wanted) ? all.filter(({ uid }) => uid === wanted)
+                : all.filter(({ name }) => same(name, wanted));
+        if (found.length === 0) throw new Refused(404, `There is no graph "${wanted}" for you. ${choices}`);
+        if (found.length > 1) {
+            throw new Refused(400, wanted === undefined
+                ? `Nothing was done. Say with \`graph\` which one you mean. ${choices}`
+                : `Several graphs are called "${wanted}". Give the uid of the one you mean. ${choices}`);
+        }
+        return connect(new URL(found[0]!.address.slice(1), `${url.replace(/\/+$/, '')}/`).href.replace(/\/$/, ''), token);
+    };
+    return { list, open };
+};
+
 type Operation = Schemas['Operation'];
 
 const isRefusal = (error: unknown) => error instanceof Refused && error.status < 500;
