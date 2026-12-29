@@ -9,7 +9,7 @@
 (def ^:private introduction
   "Everything that Athens can do with a graph, for any program.
 
-**Signing in.** Make a token in Athens, under Settings, API access, and send it with each request: `Authorization: Bearer athens_pat_...`. A page in the browser can use the session cookie instead. Requests with the cookie that change something need the header `X-Requested-With: XMLHttpRequest`.
+**Signing in.** Make a token in Athens, under Settings, AI agents, and send it with each request: `Authorization: Bearer athens_pat_...`. A page in the browser can use the session cookie instead. Requests with the cookie that change something need the header `X-Requested-With: XMLHttpRequest`.
 
 **Lists.** Every list answers `{\"data\": [...], \"meta\": {\"nextCursor\": \"...\"}}`. Ask again with `cursor` set to `nextCursor` for what follows, until it is null. A cursor is only good for the list that it came from. Do not take it apart.
 
@@ -26,7 +26,7 @@
   {:info       {:title "Athens" :version "1" :description introduction :license {:name "EPL-1.0" :identifier "EPL-1.0"}}
    :servers    [{:url "/" :description "Your Athens"}]
    :security   [{:token []} {:session []}]
-   :components {:securitySchemes {:token   {:type "http" :scheme "bearer" :description "A token from Settings, API access, or an access token of the OIDC provider."}
+   :components {:securitySchemes {:token   {:type "http" :scheme "bearer" :description "A token from Settings, AI agents, or an access token of the OIDC provider."}
                                   :session {:type "apiKey" :in "cookie" :name "ring-session" :description "Of a page in the browser."}}}
    :tags       [{:name "Graph" :description "Pages, blocks and their history."}
                 {:name "Files" :description "Pictures and other files."}

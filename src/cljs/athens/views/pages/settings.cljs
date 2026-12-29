@@ -1,6 +1,9 @@
 (ns athens.views.pages.settings
-  "The page of Settings: which cards are on it, and the cards about this device."
+  "The page of Settings: which sections it has, and the sections about this device."
   (:require
+    ["/components/Graphs/GraphTile" :refer [GraphTile]]
+    ["/components/Icons/Icons" :refer [ActivityIcon BellIcon BooksIcon DeviceIcon IdCardIcon PaletteIcon PeopleIcon
+                                       PersonIcon RobotIcon TagIcon ToggleIcon]]
     ["/components/SettingsShell/SettingsShell" :refer [SettingsShell]]
     ["/components/ThemePicker/ThemePicker" :refer [ThemePicker]]
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
@@ -11,6 +14,7 @@
     [athens.features.notifications.core :as notifications]
     [athens.features.session.core :as session]
     [athens.features.themes.core :as themes]
+    [athens.lib.saving.core :as saving]
     [athens.lib.settings-card.core :as settings-card]
     [athens.subs]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
@@ -55,7 +59,26 @@
 (rf/reg-event-db
   :settings/toggle-open
   (fn [db _]
-    (update db :settings/open? not)))
+    (-> (saving/forget db)
+        (update :settings/open? not)
+        (assoc :settings/listed? true))))
+
+
+;; Opens Settings at this section, or goes to it.
+(rf/reg-event-db
+  :settings/open
+  (fn [db [_ section]]
+    (assoc (saving/forget db)
+           :settings/open? true
+           :settings/section section
+           :settings/listed? false)))
+
+
+;; Only a narrow screen shows the list alone.
+(rf/reg-event-db
+  ::show-list
+  (fn [db _]
+    (assoc (saving/forget db) :settings/listed? true)))
 
 
 (rf/reg-sub
@@ -64,106 +87,147 @@
     (:settings/open? db)))
 
 
-;; Components
+(rf/reg-sub ::section (fn [db _] (:settings/section db)))
+(rf/reg-sub ::listed? (fn [db _] (:settings/listed? db)))
 
-(defn browser-preferences-comp
-  "What this browser prefers. Features that people share are switched on for the
-  whole instance: see `athens.features.server-settings.view/parts-card`."
+
+;; The sections about this device
+
+(defn- look
+  "Features that people share are switched on for the whole server: see
+  `athens.features.server-settings.view/parts-card`."
   []
-  (let [dark? (subscribe [:theme/dark])]
-    (fn []
-      [settings-card/card {:title "Browser preferences"
-                           :glance "This device only"}
-       [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked @dark?
-                          :onChange #(dispatch [:theme/toggle])}
-         "Dark mode"]]
-       [:> ThemePicker
-        {:themes   (for [{:keys [id name own?]} (themes/themes)]
-                     {:id id :name name :isOwn own? :style (themes/style id (boolean @dark?))})
-         :chosen   (themes/chosen)
-         :onChoose themes/choose!
-         :onAdd    themes/add!
-         :onRemove themes/remove!
-         :cssOf    themes/css}]])))
+  (let [dark? @(subscribe [:theme/dark])]
+    [settings-card/card {}
+     [:> (.-Root Field)
+      [:> SimpleSwitch {:isChecked dark?
+                        :onChange  #(dispatch [:theme/toggle])}
+       "Dark mode"]]
+     [:> ThemePicker
+      {:themes   (for [{:keys [id name own?]} (themes/themes)]
+                   {:id id :name name :isOwn own? :style (themes/style id (boolean dark?))})
+       :chosen   (themes/chosen)
+       :onChoose themes/choose!
+       :onAdd    themes/add!
+       :onRemove themes/remove!
+       :cssOf    themes/css}]]))
 
 
-(defn- install-comp
+(defn- switches
+  [title rows]
+  [settings-card/card {:title title}
+   (for [{:keys [id label on? blocked?]} rows]
+     ^{:key id}
+     [:> (.-Root Field)
+      [:> SimpleSwitch {:isChecked on?
+                        :disabled  blocked?
+                        ;; Straight from the click, which the browser permission prompt needs.
+                        :onChange  #(notifications/set-preference! id %)}
+       label]])])
+
+
+(defn- notification-switches
   []
-  (when (install/offered?)
-    [settings-card/card {:title "Install Athens"
-                         :glance "This device only"
-                         :help "Athens gets an icon and a window of its own. Your notes stay on the server, so it needs a connection."}
-     [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick install/install!}
-      "Install"]]))
+  (let [{:keys [types channels]} (notifications/preferences)]
+    [:<> {}
+     (when-not (notifications/enabled?)
+       [settings-card/card {}
+        [:> Text "Notifications are off on this server. An admin can turn them on under Features."]])
+     [switches "Tell me about" types]
+     [switches "How" channels]
+     [settings-card/card {:help "What you turn off still lands in your notifications. It does not pop up, and the bell does not count it."}]]))
 
 
-(defn- graphs-comp
+(defn- install
   []
-  [settings-card/card {:title "Graphs"
-                       :help  "A graph is a set of notes of its own, with its own people. A new one is yours alone."}
-   [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start"
-               :onClick (fn []
-                          (dispatch [:settings/toggle-open])
-                          (graphs/show-form! :new))}
-    "New graph"]])
+  [settings-card/card {:title "Install Athens"
+                       :help  "Athens gets an icon and a window of its own. Your notes stay on the server, so it needs a connection."}
+   [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick install/install!}
+    "Install"]])
 
 
-(defn notifications-comp
-  "How loudly this device tells you. Personal, like Dark mode above,
-  unlike the notifications themselves."
+(defn- start-over
   []
-  (let [{:keys [types channels]} (notifications/preferences)
-        switch-row (fn [{:keys [id label on? blocked?]}]
-                     ^{:key id}
-                     [:> (.-Root Field)
-                      [:> SimpleSwitch {:isChecked on?
-                                        :disabled  blocked?
-                                        ;; Straight from the click, which the
-                                        ;; browser permission prompt needs.
-                                        :onChange  #(notifications/set-preference! id %)}
-                       label]])]
-    [settings-card/card {:title "Notifications"
-                         :glance "This device only"
-                         :help "Muting a type never stops it from landing in your notification center — only whether it also shows a toast, a browser notification, or counts toward the bell's badge."}
-     [:> Text {:fontSize "sm" :fontWeight "medium" :color "foreground.secondary"} "Notify me about"]
-     (map switch-row types)
-     [:> Text {:fontSize "sm" :fontWeight "medium" :color "foreground.secondary" :mt 2} "How"]
-     (map switch-row channels)]))
+  [settings-card/card {:title "Start over"
+                       :help  "The theme, dark mode, the notifications, the map, your color and whether comments show go back to how they were at first. Your notes, your account and your own themes stay."}
+   [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick #(dispatch [:settings/reset])}
+    "Reset this device"]])
 
 
-(defn reset-settings-comp
-  [reset-fn]
-  [settings-card/card {:title "Reset browser preferences"
-                       :help "Restores the theme and other local display preferences on this browser to their defaults. Your account, graph content, tokens, and membership are untouched — this never deletes or affects anything on the server."}
-   [:> Button {:onClick reset-fn}
-    "Reset to defaults"]])
+(defn- this-device
+  []
+  [:<> {}
+   (when (install/offered?) [install])
+   [start-over]])
+
+
+;; The page
+
+(defn- groups
+  "The groups with their sections. `:content` of a section is a component, or a list of
+  them. `:settings` are the names that the search looks through."
+  [cards]
+  (let [graph      (graphs/here)
+        install?   (install/offered?)
+        labels     (fn [k] (map :label (k (notifications/preferences))))]
+    (cond->
+      [{:id "you" :title "You" :affects "About you, in every graph."
+        :sections [{:id :profile :title "Profile" :savesItself true :icon PersonIcon :content (:profile cards)
+                    :settings ["Your name" "Your color" "Email" "Role" "Single sign-on" "Log out"]}
+                   {:id :agents :title "AI agents" :savesItself true :icon RobotIcon :content [(:agents cards) (:tokens cards)]
+                    :settings ["What your agents may do" "Tokens" "API access"]}]}
+       {:id "device" :title "This device" :affects "Only for this device. Your other devices keep their own."
+        :sections [{:id :look :title "Look" :savesItself true :icon PaletteIcon :content look
+                    :settings (into ["Dark mode" "Theme"] (map :name) (themes/themes))}
+                   {:id :notifications :title "Notifications" :savesItself true :icon BellIcon :content notification-switches
+                    :settings (concat (labels :types) (labels :channels))}
+                   {:id :device :title (if install? "Install and reset" "Reset") :icon DeviceIcon :content this-device
+                    :settings (cond->> ["Start over" "Reset this device"]
+                                install? (cons "Install Athens"))}]}]
+
+      graph
+      (conj {:id "graph" :title (:name graph) :graph graph :affects (str "For everyone in " (:name graph) ".")
+             :sections [{:id :graph :title "Name and color" :savesItself (= :owner (:role graph)) :icon TagIcon :content (:graph cards)
+                         :settings ["Name of the graph" "Color of the graph"]}
+                        {:id :people :title "People" :savesItself (= :owner (:role graph)) :icon PeopleIcon :content (:people cards)
+                         :settings ["Add a person" "Owners" "Invite to the graph" "Leave this graph"]}]})
+
+      (session/admin?)
+      (conj {:id "server" :title "Server" :affects "For everyone on this server. Only admins see this."
+             :sections [{:id :accounts :title "Accounts" :icon IdCardIcon :content (:members cards)
+                         :settings ["Members" "Invitations" "Admins"]}
+                        {:id :graphs :title "Graphs" :icon BooksIcon :content (:graphs cards)
+                         :settings ["Graphs on this server" "Owners of graphs"]}
+                        {:id :features :title "Features" :savesItself true :icon ToggleIcon :content (:parts cards)
+                         :settings ["Experimental features" "Queries" "Reactions" "Notifications" "Properties" "Cover photo" "Comments"]}
+                        {:id :status :title "Status" :icon ActivityIcon :content (:status cards)
+                         :settings ["Version" "Storage of files" "Upload limit" "Health" "Language model" "Dictation" "Search by meaning"]}]}))))
 
 
 (defn page
-  "Draws Settings. `cards` holds the cards that features draw, which the page frame
-  gives: `:profile`, `:tokens`, `:members`, `:graphs`, `:parts` and `:status`. The last four are on
-  the page for an admin only."
-  [{:keys [profile tokens members graphs parts status]}]
-  (let [admin? (session/admin?)
-        open?  @(subscribe [:settings/open?])]
+  "Draws Settings, a list of sections beside the one that shows. `cards` holds what features
+  draw, which the page frame gives: `:profile`, `:tokens`, `:agents`, `:graph`, `:people`,
+  `:members`, `:graphs`, `:parts` and `:status`. The last four are there for an admin only,
+  and `:graph` and `:people` while a graph is open."
+  [cards]
+  (let [groups  (groups cards)
+        all     (mapcat :sections groups)
+        ;; The section that showed last can be gone, such as after leaving the graph.
+        shown   (or (some #(when (= @(subscribe [::section]) (:id %)) %) all) (first all))
+        content (:content shown)]
     [:> SettingsShell
-     {:open           (boolean open?)
-      :onOpenChange   (fn [open] (when-not open (dispatch [:settings/toggle-open])))
-      :isAdmin        (boolean admin?)
-      :userPanel      (r/as-element
-                        [:<>
-                         [profile]
-                         [tokens]
-                         [graphs-comp]
-                         [browser-preferences-comp]
-                         [install-comp]
-                         [notifications-comp]
-                         [reset-settings-comp #(dispatch [:settings/reset])]])
-      :adminPanel     (when admin?
-                        (r/as-element
-                          [:<>
-                           [members]
-                           [graphs]
-                           [parts]
-                           [status]]))}]))
+     {:open      (boolean @(subscribe [:settings/open?]))
+      :groups    (clj->js (for [{:keys [graph] :as group} groups]
+                            (-> (select-keys group [:id :title :affects])
+                                (assoc :mark     (when graph
+                                                   (r/as-element [:> GraphTile {:name (:name graph) :color (name (:color graph)) :size 20}]))
+                                       :sections (map #(dissoc % :content) (:sections group))))))
+      :section   (name (:id shown))
+      :outcome   (some-> (saving/outcome) name)
+      :isListed  (boolean @(subscribe [::listed?]))
+      :onSection #(dispatch [:settings/open (keyword %)])
+      :onList    #(dispatch [::show-list])
+      :onClose   #(dispatch [:settings/toggle-open])}
+     (if (vector? content)
+       (into [:<>] (map vector) content)
+       [content])]))

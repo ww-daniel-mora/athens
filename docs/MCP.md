@@ -18,7 +18,7 @@ yarn --cwd mcp install
 ATHENS_URL=http://localhost:3010 PORT=3020 yarn --cwd mcp start
 ```
 
-Then make a token in Athens, under Settings, API access. With one that can only read, the
+Then make a token in Athens, under Settings, AI agents. With one that can only read, the
 agent gets no tools that write. For Claude Code:
 
 ```sh
@@ -32,9 +32,9 @@ elsewhere.
 
 ## Several graphs
 
-An agent works in the graphs that you open to it, under Settings of the graph, AI agents. The
-first graph is open to agents from the start, and every other one is closed. The two switches
-there are about all your tokens and agents, and nobody else's.
+An agent works in the graphs that you open to it, under Settings, AI agents. The
+first graph is open to agents from the start, and every other one is closed. The choice for a
+graph is about all your tokens and agents, and nobody else's.
 
 Every tool takes the name or the uid of a graph. An agent can leave it out while only one graph
 is open to it. With several, a tool that gets none does nothing and answers with the graphs to

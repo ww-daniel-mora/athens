@@ -4,7 +4,7 @@ import { LayoutContext } from "./useLayoutState";
 import { useInView } from 'react-intersection-observer';
 
 /** Main Content */
-export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenProp, railWidth = 0 }) => {
+export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenProp, railWidth = 0, references = "below" }) => {
   const {
     toolbarHeight,
     pageLineHeight,
@@ -45,6 +45,8 @@ export const MainContent = ({ children, isRightSidebarOpen: isRightSidebarOpenPr
       as="main"
       // The comments rail finds what scrolls by this class.
       className="main-content"
+      // `Page` puts them there, where it has room for two columns.
+      data-references={references}
       height="var(--main-height)"
       border="var(--panel-edge) solid var(--athens-panel-edge-color)"
       borderImage="var(--page-frame)"

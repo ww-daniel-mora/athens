@@ -258,6 +258,18 @@ const recipes = {
     // v2's ghost variant read colorScheme==='subtle' at render time to switch text color; v3's
     // recipes are static, so the same effect needs a compoundVariant instead of a dynamic fn.
     compoundVariants: [
+      // A link is text. It starts where the text around it starts, so none of
+      // the box of a button's size is left. A compound variant wins over `size`.
+      {
+        variant: 'link',
+        css: {
+          height: 'auto',
+          minWidth: 0,
+          paddingInline: 0,
+          borderWidth: 0,
+          justifyContent: 'flex-start',
+        },
+      },
       {
         variant: 'ghost',
         colorPalette: 'subtle',

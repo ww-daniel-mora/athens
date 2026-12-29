@@ -1,4 +1,5 @@
 import { Browser, expect, Page } from '@playwright/test';
+import { goToSection, openSettings } from './state-utils';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, exactBlock, saveLastBlock } from './utils';
 
@@ -100,10 +101,16 @@ test('An owner changes the name, and an address of no graph says so', async ({ p
     await newGraph(page, name, 'teal');
     await switcher(page).click();
     await row(page, `Settings of ${name}`).click();
-    await page.getByLabel('Name').fill(`${name} notes`);
-    await page.getByLabel('Name').press('Enter');
+    await goToSection(page, 'Name and color');
+    await page.getByLabel('Name', { exact: true }).fill(`${name} notes`);
+    // Going elsewhere saves it, and so does closing with the text half done.
+    await goToSection(page, 'People');
+    await expect(page.getByText(`For everyone in ${name} notes.`)).toBeVisible();
+    await goToSection(page, 'Name and color');
+    await page.getByLabel('Name', { exact: true }).fill(`${name} and more`);
+    await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(switcher(page)).toContainText(`${name} notes`);
+    await expect(switcher(page)).toContainText(`${name} and more`);
 
     await page.goto('/g/nothere/');
     await expect(page.getByText('This graph is not open to you')).toBeVisible();
@@ -112,11 +119,11 @@ test('An owner changes the name, and an address of no graph says so', async ({ p
     await expect(switcher(page)).toContainText('Athens');
 });
 
-const openSettings = async (page: Page, name: string) => {
+const openPeople = async (page: Page, name: string) => {
     await switcher(page).click();
     await row(page, `Settings of ${name}`).click();
-    const form = page.getByRole('dialog', { name: `Settings of ${name}` });
-    await expect(form).toBeVisible();
+    const form = page.getByRole('dialog', { name: 'Settings' });
+    await expect(form.getByRole('heading', { name: 'People' })).toBeVisible();
     return form;
 };
 
@@ -143,7 +150,7 @@ test('An owner invites, adds and removes people, and who is taken out no longer 
     await saveLastBlock(page, 'Thursday');
 
     // No account has this address yet, and an admin can invite.
-    const form = await openSettings(page, name);
+    const form = await openPeople(page, name);
     await form.getByRole('button', { name: 'Add a person' }).click();
     await form.getByLabel('Email of the person to add').fill(email);
     await form.getByLabel('Email of the person to add').press('Enter');
@@ -156,7 +163,7 @@ test('An owner invites, adds and removes people, and who is taken out no longer 
     await expect(bo).toHaveURL(/\/g\//);
 
     // The menu asks again who is in the graph. Bo can be taken out while it is open there.
-    await form.getByRole('button', { name: 'Close' }).click();
+    await page.keyboard.press('Escape');
     await switcher(page).click();
     await expect(page.getByRole('menuitem', { name: `You and Bo ${stamp}` })).toBeVisible();
     await row(page, `Settings of ${name}`).click();
@@ -191,18 +198,20 @@ test('An owner invites, adds and removes people, and who is taken out no longer 
     await bo.context().close();
 });
 
-test('A new graph is closed to agents until its switches are on', async ({ page }) => {
+test('A new graph is closed to agents until you say otherwise', async ({ page }) => {
     const name = `Agents ${Date.now()}`;
     await bootWithFeatures(page);
     await newGraph(page, name, 'blue');
-    const form = await openSettings(page, name);
-    const reads = form.getByRole('checkbox', { name: 'Your agents may read' });
-    const writes = form.getByRole('checkbox', { name: 'Your agents may write' });
-    await expect(reads).not.toBeChecked();
-    await form.getByText('Your agents may write').click();
-    await expect(writes).toBeChecked();
-    await expect(reads).toBeChecked();
-    await form.getByText('Your agents may read').click();
-    await expect(reads).not.toBeChecked();
-    await expect(writes).not.toBeChecked();
+    await openSettings(page, 'AI agents');
+    const choice = (graph: string) => page.getByLabel(`What your agents may do in ${graph}`, { exact: true });
+    await expect(choice(name)).toHaveValue('none');
+    // The first graph is on the same list, and stays as it is.
+    const before = await choice('Athens').inputValue();
+    await choice(name).selectOption('Read');
+    // To leave the page before that could stop the request.
+    await expect(page.getByRole('dialog', { name: 'Settings' }).getByText('Saved', { exact: true })).toBeVisible();
+    await page.reload();
+    await openSettings(page, 'AI agents');
+    await expect(choice(name)).toHaveValue('read');
+    await expect(choice('Athens')).toHaveValue(before);
 });

@@ -118,32 +118,53 @@
          (is (empty? (graphs/matching nil)))))))
 
 
-(deftest the-form
+(deftest here
+  (with-graphs "/g/k7m2/" [notes book diary]
+    #(testing "is the graph that is open"
+       (is (= "Book Club" (:name (graphs/here))))))
+  (with-graphs "/g/gone/" [notes book]
+    #(testing "is nil when that is not in the list"
+       (is (nil? (graphs/here))))))
+
+
+(defn- refuse!
+  [detail]
+  (rf/dispatch (conj (:on-failure @asked) {:status 400 :body {:detail detail}})))
+
+
+(deftest making-a-graph
   (with-graphs "/g/k7m2/" [notes book]
     (fn []
-      (testing "is closed at first"
-        (is (nil? (graphs/form))))
-      (testing "is about the graph with the uid"
-        (graphs/show-form! "k7m2")
-        (is (= "Book Club" (:name (graphs/form)))))
-      (testing "closes when the server has the new name and color"
-        (graphs/save! {:name "Readers" :color (last graphs/colors)})
-        (is (= [:patch "/graphs/k7m2" {:name "Readers" :color :brown}]
-               ((juxt :method :path :body) @asked)))
-        (is (some? (graphs/form)))
-        (answer! (assoc book :name "Readers" :color "brown"))
-        (is (nil? (graphs/form)))
-        (is (= ["Athens" "Readers"] (map :name (graphs/all)))))
-      (testing "stays open when the server refuses, and says why"
-        (graphs/show-form! :new)
-        (graphs/save! {:name "Diary" :color :teal})
-        (is (= [:post "/graphs"] ((juxt :method :path) @asked)))
-        (rf/dispatch (conj (:on-failure @asked) {:status 400 :body {:detail "Too long."}}))
-        (is (= :new (graphs/form)))
-        (is (= "Too long." (:description @said))))
-      (testing "closes with nil"
-        (graphs/show-form! nil)
-        (is (nil? (graphs/form)))))))
+      (testing "starts with a form that is closed at first"
+        (is (false? (graphs/making?)))
+        (graphs/show-form! true)
+        (is (true? (graphs/making?))))
+      (testing "leaves the form open when the server refuses, and says why"
+        (graphs/make! {:name "Diary" :color :teal})
+        (is (= [:post "/graphs" {:name "Diary" :color :teal}] ((juxt :method :path :body) @asked)))
+        (refuse! "Too long.")
+        (is (true? (graphs/making?)))
+        (is (= "Too long." (:description @said)))
+        (is (= ["Athens" "Book Club"] (map :name (graphs/all)))))
+      (testing "is given up with false"
+        (graphs/show-form! false)
+        (is (false? (graphs/making?)))))))
+
+
+(deftest changing-a-graph
+  (with-graphs "/g/k7m2/" [notes book]
+    (fn []
+      (testing "sends only what is given"
+        (graphs/change! "k7m2" {:name "Readers"})
+        (is (= [:patch "/graphs/k7m2" {:name "Readers"}] ((juxt :method :path :body) @asked)))
+        (answer! (assoc book :name "Readers"))
+        (is (= ["Athens" "Readers"] (map :name (graphs/all))))
+        (graphs/change! "k7m2" {:color (last graphs/colors)})
+        (is (= {:color :brown} (:body @asked))))
+      (testing "changes nothing when the server refuses, and says why"
+        (refuse! "Not yours.")
+        (is (= "Not yours." (:description @said)))
+        (is (= ["Athens" "Readers"] (map :name (graphs/all))))))))
 
 
 (deftest opening

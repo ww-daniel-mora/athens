@@ -80,6 +80,7 @@
   --athens-block-gap: 0.5rem;
   --athens-page-width: none;
   --athens-page-margin: 0;
+  --athens-page-fold: none;
   --athens-font-menu: var(--athens-font);
   --athens-menu-size: 0.875rem;
   --athens-title-size: 1.875rem;
@@ -146,6 +147,7 @@
   --athens-place-account: left;
   --athens-place-tools: top;
   --athens-place-dictate: top;
+  --athens-place-references: below;
   --athens-bar-width: 100%;
   --athens-bar-gap: 0px;
   --athens-bar-corner: 0px;

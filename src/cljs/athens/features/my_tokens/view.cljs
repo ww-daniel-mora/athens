@@ -2,7 +2,7 @@
   "The card of your API tokens in Settings."
   (:require
     ["@chakra-ui/react" :refer [Box Button Flex Input NativeSelectField
-                                NativeSelectRoot Text]]
+                                NativeSelectIndicator NativeSelectRoot Text]]
     [athens.features.my-tokens.impl.events :as events]
     [athens.lib.settings-card.core         :as settings-card]
     [athens.util                           :as util]
@@ -41,7 +41,8 @@
                                      :value      (name @access)
                                      :onChange   #(reset! access (keyword (.. % -target -value)))}]
               (map (fn [[access title]] [:option {:value (name access)} title]))
-              access-names)]
+              access-names)
+        [:> NativeSelectIndicator]]
        [:> Button {:onClick #(dispatch [::events/create @display-name @access])} "Create Token"]])))
 
 
@@ -70,9 +71,9 @@
     (let [tokens       (subscribe [::events/tokens])
           error        (subscribe [::events/error])
           just-created (subscribe [::events/new-token])]
-      [settings-card/card {:title "API access"
+      [settings-card/card {:title "Tokens"
                            :glance (str (count @tokens) " tokens")
-                           :help "Authenticate requests to the external API (/api/v1) with a token instead of your password. Anyone with a token can read your graph, and change it if you allow that, so treat it like a password. No token can change accounts."}
+                           :help "An agent or another program signs in to the API (/api/v1) with a token instead of your password. Whoever has a token can read your graphs, and change them if you allow that, so treat it like a password. No token can change accounts."}
        (when @just-created [just-created-token-comp @just-created])
        [create-token-form]
        (when @error [:> Text {:color "error"} @error])

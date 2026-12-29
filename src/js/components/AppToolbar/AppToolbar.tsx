@@ -78,7 +78,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       height={toolbarHeight}
       alignItems="center"
       // While the menu is hidden, this corner is what is left of it.
-      className={`chakra-theme menu-letters${isLeftSidebarDocked ? '' : ' menu-surface'}`}
+      className={`chakra-theme menu-letters${isLeftSidebarDocked || isMenu ? '' : ' menu-surface'}`}
       borderBottomRightRadius="md"
       borderTopLeftRadius="calc(var(--panel-corner) - var(--panel-edge))"
     >

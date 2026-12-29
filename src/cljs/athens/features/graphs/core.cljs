@@ -21,7 +21,7 @@
     [athens.features.dictation.core :as dictation]
     [athens.features.graphs.impl.device :as device]
     [athens.features.graphs.impl.known  :as known]
-    [athens.features.graphs.impl.sharing :as sharing]
+    [athens.lib.saving.core         :as saving]
     [athens.router                  :as router]
     [clojure.string                 :as str]
     [re-frame.core                  :as rf]))
@@ -52,7 +52,7 @@
                       (.assign js/location address)))))))
 
 
-(rf/reg-sub ::form (fn [db _] (::form db)))
+(rf/reg-sub ::making? (fn [db _] (::making? db)))
 
 
 (defn all
@@ -60,6 +60,13 @@
   the server has said. A view that calls this updates when the answer changes."
   []
   @(rf/subscribe [::known/all]))
+
+
+(defn here
+  "Returns the graph that is open. Nil when it is not in the list of `all`. A view that
+  calls this updates when the answer changes."
+  []
+  (some #(when (:here? %) %) (all)))
 
 
 (defn closed?
@@ -122,57 +129,22 @@
     go?))
 
 
-;; The form with a name and a color
+;; Making and changing one
 
-(defn form
-  "Returns what the form for a graph is about: `:new`, a graph to change or to look at, or
-  nil when it is closed. A view that calls this updates when the answer changes."
+(defn making?
+  "Checks whether the form for a new graph is open. A view that calls this updates when the
+  answer changes."
   []
-  (when-some [about @(rf/subscribe [::form])]
-    (if (= :new about)
-      :new
-      (some #(when (= about (:uid %)) %) (all)))))
+  (boolean @(rf/subscribe [::making?])))
 
 
-(rf/reg-event-fx
-  ::show-form
-  (fn [{:keys [db]} [_ about]]
-    {:db       (assoc db ::form about)
-     :dispatch [::sharing/forget]}))
+(rf/reg-event-db ::show-form (fn [db [_ open?]] (assoc db ::making? open?)))
 
 
 (defn show-form!
-  "Opens the form for a new graph with `:new`, or for the graph with this uid. Nil closes
-  it."
-  [about]
-  (rf/dispatch [::show-form about]))
-
-
-(rf/reg-event-fx
-  ::save
-  (fn [{:keys [db]} [_ values]]
-    (let [about (::form db)
-          new?  (= :new about)]
-      {:api {:method     (if new? :post :patch)
-             :path       (if new? "/graphs" (str "/graphs/" about))
-             :body       (select-keys values [:name :color])
-             :read       (known/reader db)
-             :on-success [(if new? ::made ::changed)]
-             :on-failure [::refused]}})))
-
-
-(rf/reg-event-fx
-  ::made
-  (fn [{:keys [db]} [_ {:keys [address] :as graph}]]
-    {:db (-> db (assoc ::form nil) (update ::known/all (fnil conj []) graph))
-     :fx [[:dispatch [::open address]]]}))
-
-
-(rf/reg-event-fx
-  ::changed
-  (fn [{:keys [db]} [_ graph]]
-    {:db       (assoc db ::form nil)
-     :dispatch [::known/changed graph]}))
+  "Opens the form for a new graph, or closes it with false."
+  [open?]
+  (rf/dispatch [::show-form open?]))
 
 
 (rf/reg-event-fx
@@ -183,8 +155,44 @@
                       :description (or (:detail body) "The server does not answer. Try again.")})}))
 
 
-(defn save!
-  "Saves the `:name` and the `:color` of the form. A new graph is made and opened, and any
-  other gets them. When the server refuses, a message says why and the form stays open."
+(rf/reg-event-fx
+  ::make
+  (fn [{:keys [db]} [_ values]]
+    {:api {:method     :post
+           :path       "/graphs"
+           :body       values
+           :read       (known/reader db)
+           :on-success [::made]
+           :on-failure [::refused]}}))
+
+
+(rf/reg-event-fx
+  ::made
+  (fn [{:keys [db]} [_ {:keys [address] :as graph}]]
+    {:db (-> db (assoc ::making? false) (update ::known/all (fnil conj []) graph))
+     :fx [[:dispatch [::open address]]]}))
+
+
+(defn make!
+  "Makes a graph with this `:name` and `:color`, opens it, and closes the form. When the
+  server refuses, a message says why and the form stays open."
   [values]
-  (rf/dispatch [::save values]))
+  (rf/dispatch [::make (select-keys values [:name :color])]))
+
+
+(rf/reg-event-fx
+  ::change
+  (fn [{:keys [db]} [_ uid values]]
+    (saving/save db {:method     :patch
+                     :path       (str "/graphs/" uid)
+                     :body       values
+                     :read       (known/reader db)
+                     :on-success [::known/changed]
+                     :on-failure [::refused]})))
+
+
+(defn change!
+  "Gives the graph with this uid the `:name`, the `:color`, or both. What `values` leaves
+  out stays. When the server refuses, a message says why and nothing changes."
+  [uid values]
+  (rf/dispatch [::change uid (select-keys values [:name :color])]))

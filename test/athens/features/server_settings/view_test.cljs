@@ -61,7 +61,7 @@
 
 (defn- pills
   [el]
-  (mapv stage/text (stage/all el "section > div:last-child > div:nth-child(2) > div")))
+  (mapv stage/text (stage/all el ":scope > div > div:nth-child(2) > div")))
 
 
 (deftest the-status-card
@@ -95,16 +95,15 @@
                                            (testing "shows what is set up and working"
                                              (is (= ["OIDC on" "SMTP not configured" "Metrics on" "DataScript" "Change log" "SecureStore"]
                                                     (pills el)))
-                                             (let [colors (mapv #(.-color (js/getComputedStyle %))
-                                                                (stage/all el "section > div:last-child > div:nth-child(2) > div"))]
+                                             (let [colors (mapv #(.-color (js/getComputedStyle (first (stage/named el "div" %)))) (pills el))]
                                                (is (= (colors 0) (colors 2) (colors 3) (colors 5)))
                                                (is (= (colors 1) (colors 4)))
                                                (is (not= (colors 0) (colors 1)))))
                                            (testing "says of each service that runs a model whether it answers"
-                                             (let [services (stage/all el "section > div:last-child > div:nth-child(3) > div")
+                                             (let [services (stage/all el ":scope > div > div:nth-child(3) > div")
                                                    color    #(.-color (js/getComputedStyle %))
                                                    colors   (mapv color services)
-                                                   off      (color (second (stage/all el "section > div:last-child > div:nth-child(2) > div")))]
+                                                   off      (color (second (stage/all el ":scope > div > div:nth-child(2) > div")))]
                                                (is (= ["Language model does not answer" "Dictation answers" "Search by meaning refuses the key"]
                                                       (mapv stage/text services)))
                                                (is (= (colors 0) (colors 2)))

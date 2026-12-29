@@ -9,6 +9,11 @@ import {
 } from '@chakra-ui/react';
 import { ErrorBoundary } from "react-error-boundary";
 
+// Where the theme has what links to the page beside it, a page is an open book: the page
+// at the left, its references at the right, and a fold between them.
+const beside = '.main-content[data-references="beside"] &';
+const spread = '@container page (min-width: 54rem)';
+
 const pageStyles = {
   container: {
     display: "flex",
@@ -22,6 +27,40 @@ const pageStyles = {
     transitionDuration: "fast",
     "--page-left-gutter-width": "1em",
     "--page-right-gutter-width": "3.5em",
+    [beside]: {
+      containerType: "inline-size",
+      containerName: "page",
+      flexGrow: 1,
+      maxWidth: "calc(2 * var(--athens-page-width))",
+    },
+  },
+  leaves: {
+    display: "contents",
+    [spread]: {
+      [beside]: {
+        display: "grid",
+        flexGrow: 1,
+        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+        gridTemplateRows: "auto 1fr",
+        position: "relative",
+        _before: {
+          content: '""',
+          position: "absolute",
+          insetBlock: 0,
+          left: "calc(50% - 2.5rem)",
+          width: "5rem",
+          background: "var(--athens-page-fold)",
+          pointerEvents: "none",
+        },
+        "& > *": { gridColumn: 1 },
+        "& > .page-footer": {
+          gridColumn: 2,
+          gridRow: "1 / span 2",
+          paddingTop: "3.5rem",
+          paddingInline: "3rem 2rem",
+        },
+      },
+    },
   },
   header: {
     // Hardcoded px/pt (32px each) instead of the --page-padding custom
@@ -120,7 +159,7 @@ export const Page = forwardRef((props, ref) => {
         css={pageStyles.container}
         {...rest}
       >
-        {children}
+        <chakra.div css={pageStyles.leaves}>{children}</chakra.div>
       </chakra.article>
     </ErrorBoundary>
   );
@@ -220,6 +259,7 @@ export const PageFooter = forwardRef((props, ref) => {
   return (
     <chakra.footer
       ref={ref}
+      className="page-footer"
       css={pageStyles.footer}
       {...rest}
     >

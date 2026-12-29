@@ -2,7 +2,7 @@
   "The card of members and invites in Settings."
   (:require
     ["@chakra-ui/react" :refer [Box Button Flex Heading Input
-                                NativeSelectField NativeSelectRoot Text]]
+                                NativeSelectField NativeSelectIndicator NativeSelectRoot Text]]
     [athens.features.members.core        :as members]
     [athens.features.members.impl.events :as events]
     [athens.features.session.core        :as session]
@@ -26,7 +26,8 @@
                                  :onChange #(reset! kind (.. % -target -value))}
            [:option {:value "link"} "link"]
            (when smtp-enabled?
-             [:option {:value "email"} "email"])]]
+             [:option {:value "email"} "email"])]
+          [:> NativeSelectIndicator]]
          (when (= @kind "email")
            [:> Input {:placeholder "Email to invite"
                       :enterKeyHint "done"
@@ -39,7 +40,8 @@
                                  :value @role
                                  :onChange #(reset! role (.. % -target -value))}
            [:option {:value "member"} "member"]
-           [:option {:value "admin"} "admin"]]]
+           [:option {:value "admin"} "admin"]]
+          [:> NativeSelectIndicator]]
          [:> Button {:onClick #(dispatch [::events/invite @kind @email @role])} "Invite"]]))))
 
 
@@ -60,7 +62,8 @@
                             :disabled (or self? (not= status :active))
                             :onChange #(dispatch [::events/update-role uid (.. % -target -value)])}
       [:option {:value "member"} "member"]
-      [:option {:value "admin"} "admin"]]]
+      [:option {:value "admin"} "admin"]]
+     [:> NativeSelectIndicator]]
     (when (and (not self?) (not= status :revoked))
       [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [::events/revoke uid])} "Revoke"])]])
 
@@ -107,8 +110,7 @@
           invite-url (subscribe [::events/invite-url])
           error (subscribe [::events/error])
           current-uid (:user/uid (session/me))]
-      [settings-card/card {:title "Members & invitations"
-                           :glance (let [n (count @users)] (str n (if (= 1 n) " member" " members")))
+      [settings-card/card {:glance (let [n (count @users)] (str n (if (= 1 n) " member" " members")))
                            :help "Invite-only: anyone you invite still needs to accept it before they can log in."}
        (when @invite-url [just-created-invite @invite-url])
        [invite-form]
