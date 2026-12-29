@@ -1,14 +1,11 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, menuButtonLocator } from './utils';
+import { openSettings } from './state-utils';
+import { bootWithFeatures } from './utils';
 
 test('A token made in the settings may do what was chosen there', async ({ page, playwright, baseURL }) => {
     await bootWithFeatures(page);
-    const settings = page.getByRole('button', { name: 'Settings', exact: true });
-    if (!await settings.isVisible()) {
-        await page.locator(menuButtonLocator).first().click();
-    }
-    await settings.click();
+    await openSettings(page);
 
     // Creates a token and answers with the status of a write that uses it.
     const writeWithNewToken = async (name: string) => {

@@ -1,5 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
+import { chooseInAccountMenu } from './state-utils';
 import { bootWithFeatures, createPage, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 
 // Below md a dialog takes the screen or a sheet on its bottom edge, and back
@@ -30,8 +31,7 @@ test('help takes the screen', async ({ page }) => {
     await fresh(page, 'phone help');
     const help = page.getByRole('dialog').filter({ hasText: 'Help' });
     const openHelp = async () => {
-        await page.locator('.toolbar').getByRole('button', { name: 'More' }).tap();
-        await page.getByRole('menuitem', { name: 'Help' }).tap();
+        await chooseInAccountMenu(page, /^Help/);
         await expect(help).toBeVisible();
     };
     await openHelp();

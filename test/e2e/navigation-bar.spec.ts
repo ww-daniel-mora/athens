@@ -379,7 +379,8 @@ test.describe('on a narrow screen', () => {
 
             // Two deep: the last opened closes first.
             await item(page, /^Menu$/).tap();
-            await page.getByRole('button', { name: 'Settings', exact: true }).tap();
+            await page.getByTestId('account-menu').tap();
+            await page.getByRole('menuitem', { name: /^Settings/ }).tap();
             await expect(settings(page)).toBeVisible();
             await page.goBack();
             await expect(settings(page)).toBeHidden();
@@ -487,8 +488,7 @@ test.describe('on a narrow screen', () => {
             await expect(sidebar).toHaveCount(0);
             await expect(title(page)).toHaveText(pageName);
             // The sidebar is saved on the user's page: take the item out again.
-            await page.locator('.toolbar').getByRole('button', { name: 'More' }).tap();
-            await page.getByRole('menuitem', { name: 'Show right sidebar' }).tap();
+            await page.locator('.toolbar').getByRole('button', { name: 'Show right sidebar' }).tap();
             await sidebar.getByRole('button', { name: 'Remove from sidebar' }).tap();
             await expect(sidebar.getByRole('button', { name: pageName, exact: true })).toHaveCount(0);
             await waitForRemoteIdle(page);

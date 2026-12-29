@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, menuButtonLocator } from './utils';
+import { bootWithFeatures } from './utils';
+import { openSettings } from './state-utils';
 
 test('Enter in the password field logs in, and a wrong password says so', async ({ page }) => {
     await bootWithFeatures(page);
@@ -40,11 +41,7 @@ test('Connecting single sign-on asks for the password and leaves only when it is
     await page.route('**/oidc/login', route => route.fulfill({ contentType: 'text/html', body: 'the provider' }));
     await bootWithFeatures(page);
 
-    const settings = page.getByRole('button', { name: 'Settings', exact: true });
-    if (!await settings.isVisible()) {
-        await page.locator(menuButtonLocator).first().click();
-    }
-    await settings.click();
+    await openSettings(page);
     await page.getByRole('button', { name: 'Connect single sign-on' }).click();
     await page.getByLabel('Your password').fill('a wrong one');
     await page.getByRole('button', { name: 'Continue' }).click();

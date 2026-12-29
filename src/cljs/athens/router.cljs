@@ -278,3 +278,12 @@
     (.. created-url -searchParams (set graph-name-param-key name))
     (.. created-url -searchParams (set graph-url-param-key url))
     (.toString created-url)))
+
+
+(defn page-link
+  "Returns the address of the page `title` in the graph with this name and url, to send
+  to someone."
+  [title name url]
+  (let [link (js/URL. (create-url-with-graph-params name url))]
+    (set! (.-hash link) (rfee/href :page-by-title {:title title}))
+    (.toString link)))

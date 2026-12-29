@@ -124,12 +124,12 @@
                                  :transitionTimingFunction "ease-in-out"
                                  :align "stretch"
                                  :position "relative"}
-                      [app-toolbar/app-toolbar {:notification-popover notifications.view/popover}]
+                      [app-toolbar/app-toolbar [notifications.view/button :toolbar]]
                       [:> HStack {:overscrollBehavior "contain"
                                   :align "stretch"
                                   :gap 0
                                   :flex 1}
-                       [left-sidebar/left-sidebar]
+                       [left-sidebar/left-sidebar [notifications.view/button :menu]]
                        [:> MainContent {:rightSidebarWidth (right-sidebar/width)
                                         :isRightSidebarOpen (right-sidebar/open?)
                                         ;; Reserves the gutter the rail

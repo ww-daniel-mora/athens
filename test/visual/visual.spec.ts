@@ -24,7 +24,7 @@ import { waitForStableLayout } from '../e2e/state-utils';
 // and review the resulting diffs like any other code change before committing.
 
 // Hides what is random or decided by the release: presence colours and the
-// version number in the sidebar footer.
+// version number in the account menu.
 const stylePath = path.join(__dirname, 'surfaces.css');
 
 // Only Date is frozen; timers still run.
@@ -33,7 +33,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 const toggleTheme = async (page: Page) => {
-  await page.getByRole('button', { name: 'Toggle dark theme' }).click();
+  await page.getByTestId('account-menu').click();
+  await page.getByRole('menuitemcheckbox', { name: /^Dark theme/ }).click();
   await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
 };
 

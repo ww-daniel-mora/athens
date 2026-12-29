@@ -66,6 +66,17 @@ async function ensureAuthenticated(page, baseUrl) {
   }
 }
 
+// The foot of the left menu has two buttons in older builds, and a menu since.
+async function fromFooter(page, index, item) {
+  const account = page.getByTestId('account-menu');
+  if (await account.count()) {
+    await account.click();
+    await page.getByText(item, { exact: true }).last().click();
+  } else {
+    await page.locator('footer').filter({ hasText: 'Athens' }).first().getByRole('button').nth(index).click();
+  }
+}
+
 async function boot(browser, name, baseUrl, modern) {
   const context = await browser.newContext({
     viewport,
@@ -682,8 +693,7 @@ async function geometrySweep(target) {
   }
 
   target.phase.value = 'geometry/settings';
-  const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
-  await sidebarFooter.getByRole('button').nth(1).click();
+  await fromFooter(page, 1, 'Settings');
   const settingsDialog = page.getByRole('dialog');
   await settingsDialog.waitFor();
   await page.waitForTimeout(500);
@@ -809,19 +819,17 @@ async function navigationAndSettingsJourney(target) {
     await searchButton.waitFor({ state: 'visible' });
   }
 
-  const sidebarFooter = page.locator('footer').filter({ hasText: 'Athens' }).first();
-  const sidebarButtons = sidebarFooter.getByRole('button');
   const initialDark = await page.locator('body').evaluate(body => body.classList.contains('is-theme-dark'));
   target.phase.value = 'navigation/theme-toggle';
-  await sidebarButtons.nth(0).click();
+  await fromFooter(page, 0, 'Dark theme');
   await page.waitForFunction(wasDark => document.body.classList.contains('is-theme-dark') !== wasDark, initialDark);
   const themeChanged = await page.locator('body').evaluate((body, wasDark) =>
     body.classList.contains('is-theme-dark') !== wasDark, initialDark);
-  await sidebarButtons.nth(0).click();
+  await fromFooter(page, 0, 'Dark theme');
   await page.waitForFunction(wasDark => document.body.classList.contains('is-theme-dark') === wasDark, initialDark);
 
   target.phase.value = 'navigation/settings-open';
-  await sidebarButtons.nth(1).click();
+  await fromFooter(page, 1, 'Settings');
   const settingsDialog = page.getByRole('dialog');
   await settingsDialog.waitFor();
   const settingsOpened = await settingsDialog.getByText('Settings', { exact: true }).isVisible();

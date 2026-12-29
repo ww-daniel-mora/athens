@@ -1,5 +1,5 @@
 (ns ^:no-doc athens.features.notifications.view
-  "Notifications on screen: the bell with its popover, the full screen list, and,
+  "Notifications on screen: the button with its popover, the full screen list, and,
   from the moment this is loaded, the toast, title badge and browser
   notification for new arrivals. Only the page frame uses this."
   (:require
@@ -9,7 +9,7 @@
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
     ["/components/utils/fullScreenDialog" :refer [fullScreen]]
     ["/timeAgo.js" :refer [timeAgo]]
-    ["@chakra-ui/react" :refer [Badge Text Box Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Dialog]]
+    ["@chakra-ui/react" :refer [Badge Text Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Dialog Portal]]
     [athens.features.graph.core :as graph]
     [athens.features.notifications.core :as notifications]
     [athens.features.notifications.impl.delivery]
@@ -19,6 +19,7 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.parse-renderer :as parse-renderer]
     [athens.router :as router]
+    [athens.screen :as screen]
     [athens.views.loading :as loading]))
 
 
@@ -111,43 +112,72 @@
    [:> ArrowRightIcon]])
 
 
-(defn popover
-  "The bell and its popover; nothing while the instance has notifications off."
-  []
+(defn- open-beside
+  "Opens the list in the right sidebar when `event` has Shift."
+  [user-page event]
+  (when (.-shiftKey event)
+    (right-sidebar/open-item! [:page user-page])))
+
+
+(defn- menu-row
+  [unread props]
+  [:> Button (merge {"aria-label"    (notifications/button-name unread)
+                     :variant        "ghost"
+                     :size           "sm"
+                     :justifyContent "flex-start"}
+                    props)
+   [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}} [:> BellIcon]]
+   "Notifications"
+   (when-let [label (notifications/unread-label unread)]
+     [:> Badge {:bg "gold" :color "goldContrast" :marginStart "auto"} (str label " new")])])
+
+
+(defn- bell
+  [unread props]
+  [:> IconButton (merge {"aria-label"  (notifications/button-name unread)
+                         :variant      "ghost"
+                         :colorPalette "subtle"
+                         :size         "sm"
+                         :position     "relative"}
+                        props)
+   [:> BellIcon]
+   (when-let [label (notifications/unread-label unread)]
+     [:> Badge {:position "absolute"
+                :bg       "gold"
+                :color    "goldContrast"
+                :right    "-3px"
+                :bottom   "-1px"
+                :zIndex   1} label])])
+
+
+(defn button
+  "What opens the notifications; nothing while the instance has them off. `place` is
+  `:menu` for a row of the left menu, or `:toolbar` for a bell. The list opens beside it,
+  and on a narrow screen over the whole of it."
+  [place]
   (when (notifications/enabled?)
-    (let [{:keys [user-page] :as mine} (my-inbox)
-          ;; Read and muted rows still render below.
-          num-notifications          (notifications/unread-count)]
-
-      [:> PopoverRoot {:closeOnInteractOutside false
-                       :size "lg"}
-       [:> Box {:position "relative"}
-        ;; The button itself is the popover trigger: a wrapper Box as the
-        ;; trigger would carry aria-expanded/aria-haspopup on a plain div.
-        [:> PopoverTrigger {:asChild true}
-         [:> IconButton {"aria-label"   (notifications/button-name num-notifications)
-                         :onDoubleClick #(router/navigate-page user-page)
-                         :onClick       (fn [e]
-                                          (when (.. e -shiftKey)
-                                            (right-sidebar/open-item! [:page user-page])))}
-          [:> BellIcon]]]
-        (when-let [label (notifications/unread-label num-notifications)]
-          [:> Badge {:position "absolute"
-                     :bg "gold"
-                     :pointerEvents "none"
-                     :color "goldContrast"
-                     :right "-3px"
-                     :bottom "-1px"
-                     :zIndex 1} label])]
-
-       [:> PopoverPositioner
-        [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}
-         [:> PopoverCloseTrigger {:asChild true}
-          [:> CloseButton]]
-         [:> PopoverHeader
-          [title-button user-page (constantly nil)]]
-         [:> PopoverBody
-          [inbox mine on-click-notification-item]]]]])))
+    (let [unread  (notifications/unread-count)
+          trigger (if (= :menu place) menu-row bell)]
+      (if (screen/narrow?)
+        (trigger unread {:onClick #(notifications/set-panel-open! true)})
+        (let [{:keys [user-page] :as mine} (my-inbox)]
+          [:> PopoverRoot {:closeOnInteractOutside false
+                           :positioning #js {:placement (if (= :menu place) "right-start" "bottom-start")}
+                           :size "lg"}
+           ;; The button itself is the popover trigger: a wrapper Box as the
+           ;; trigger would carry aria-expanded/aria-haspopup on a plain div.
+           [:> PopoverTrigger {:asChild true}
+            (trigger unread {:onDoubleClick #(router/navigate-page user-page)
+                             :onClick       #(open-beside user-page %)})]
+           [:> Portal
+            [:> PopoverPositioner
+             [:> PopoverContent {:maxHeight "calc(var(--app-height) - 4rem)"}
+              [:> PopoverHeader {:display "flex" :alignItems "center" :justifyContent "space-between"}
+               [title-button user-page (constantly nil)]
+               [:> PopoverCloseTrigger {:asChild true :position "static"}
+                [:> CloseButton {:size "sm" :aria-label "Close notifications"}]]]
+              [:> PopoverBody
+               [inbox mine on-click-notification-item]]]]]])))))
 
 
 (defn panel

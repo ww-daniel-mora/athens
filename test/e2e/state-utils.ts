@@ -45,6 +45,20 @@ export const openLeftSidebar = async (page: Page) => {
     await expect(search).toBeVisible();
 };
 
+// Opens the menu at the person's name, at the foot of the left sidebar.
+export const openAccountMenu = async (page: Page) => {
+    await openLeftSidebar(page);
+    await page.getByTestId('account-menu').click();
+    await expect(page.getByRole('menuitem', { name: 'Help' })).toBeVisible();
+};
+
+export const chooseInAccountMenu = async (page: Page, name: RegExp) => {
+    await openAccountMenu(page);
+    await page.getByRole('menuitem', { name }).or(page.getByRole('menuitemcheckbox', { name })).click();
+};
+
+export const openSettings = (page: Page) => chooseInAccountMenu(page, /^Settings/);
+
 // Closes the left drawer by tapping the dimmed page beside it, so the page
 // behind can be used again. From md up the sidebar is docked: nothing to do.
 export const closeLeftDrawer = async (page: Page) => {
@@ -57,7 +71,7 @@ export const closeLeftDrawer = async (page: Page) => {
 // The narrowest element that holds both ends of the left drawer.
 export const leftDrawer = (page: Page) => page.locator('div')
     .filter({ has: page.getByRole('button', { name: 'Find or Create a Page' }) })
-    .filter({ has: page.getByRole('button', { name: 'Toggle dark theme' }) })
+    .filter({ has: page.getByTestId('account-menu') })
     .last();
 
 // Opening a combobox does not always register on the first try (see

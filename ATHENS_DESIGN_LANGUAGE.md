@@ -42,6 +42,23 @@ source of truth.
   24px pointer/keyboard target. Align the glyph with the title's first line,
   never with the full height of a wrapped title.
 
+## Menus
+
+- **A menu for each thing.** The left menu has the ways around the graph. The
+  line at the top belongs to the page: its name, its menu, and what shows beside
+  it. What is a person's own (settings, theme, help, who else is here) is in the
+  menu at their name, at the foot of the left menu.
+- **One menu, one place.** The menu of a page has the same entries beside the
+  title and in the line at the top. What needs an entry gets it once.
+- **One look.** Every menu takes its padding, corners, icon size and row height
+  from the `menu` recipe in `src/js/theme/theme.js`. A row with a second line is
+  `MenuRow`.
+- **Words where there is room.** A button of the page's line has its word beside
+  the icon, and only the icon where the line is narrow. Its name and tooltip
+  stay.
+
+`designs/menus/` has the drawings.
+
 ## Task grammar
 
 A task has three presentation layers:

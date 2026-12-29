@@ -3,9 +3,8 @@ import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "
 import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
 import { XmarkIcon, ChevronDownIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
-import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
+import { Flex, ButtonGroup, Button, Heading, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
 import { useBackCloses } from '../hooks/useBackCloses';
-import { useInView } from 'react-intersection-observer';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
 /** Right Sidebar */
@@ -14,15 +13,15 @@ import { SimpleTooltip } from '@/utils/SimpleTooltip';
 interface RightSidebarProps extends BoxProps {
   isOpen: boolean;
   onResize: (size: number) => void;
+  /** Closes the docked sidebar. */
+  onClose: () => void;
   rightSidebarWidth: number;
 }
 
 export const RightSidebar = (props: RightSidebarProps) => {
-  const { children, onResize, isOpen: isPersistedOpen } = props;
+  const { children, onResize, onClose, isOpen: isPersistedOpen } = props;
   const {
     toolbarHeight,
-    isScrolledPastTitle,
-    setIsScrolledPastTitle,
     isResizingLayout,
     unsavedRightSidebarWidth,
     isNarrowViewport,
@@ -35,20 +34,6 @@ export const RightSidebar = (props: RightSidebarProps) => {
   // doc/adr/0028-mobile-responsive-web.md.
   const isOpen = isNarrowViewport ? mobileRightDrawerOpen : isPersistedOpen;
   useBackCloses(mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false));
-
-  const { ref: markerRef, inView } = useInView({ threshold: 0 });
-
-  React.useEffect(() => {
-    if (inView) {
-      if (isScrolledPastTitle["rightSidebar"]) {
-        setIsScrolledPastTitle(prev => ({ ...prev, "rightSidebar": false }));
-      }
-    } else {
-      if (!isScrolledPastTitle["rightSidebar"]) {
-        setIsScrolledPastTitle(prev => ({ ...prev, "rightSidebar": true }));
-      }
-    }
-  }, [inView, setIsScrolledPastTitle]);
 
   // The saved width is a share of a desktop window. On a phone that is too
   // narrow to read, so the drawer covers the page.
@@ -99,34 +84,37 @@ export const RightSidebar = (props: RightSidebarProps) => {
           {!isNarrowViewport && <RightSidebarResizeControl
             onResizeSidebar={onResize}
           />}
-          <Box
-            className="right-sidebar-content"
-            pt={`calc(${toolbarHeight} + 0.5rem + var(--safe-area-inset-top))`}
-            width={width}
-            overflowX="hidden"
-            overflowY="auto"
-            height="100%"
-            position="relative"
-            pb="calc(2.5rem + var(--safe-area-inset-bottom))"
-          >
+          <Flex direction="column" width={width} height="100%">
+            <Flex
+              as="header"
+              alignItems="center"
+              flexShrink={0}
+              height={`calc(${toolbarHeight} + var(--safe-area-inset-top))`}
+              pt="var(--safe-area-inset-top)"
+              pl={5}
+              pr={3}
+            >
+              <Heading flex={1} size="sm">Sidebar</Heading>
+              <IconButton
+                aria-label="Close right sidebar"
+                variant="ghost"
+                colorPalette="subtle"
+                size="sm"
+                onClick={isNarrowViewport ? () => setMobileRightDrawerOpen(false) : onClose}
+              ><XmarkIcon /></IconButton>
+            </Flex>
             <Box
-              aria-hidden
-              position="absolute"
-              ref={markerRef}
-              height="20px"
-              top={0}
-            />
-            {isNarrowViewport && (
-              <Flex justifyContent="flex-end" px={4}>
-                <IconButton
-                  aria-label="Close right sidebar"
-                  variant="ghost"
-                  onClick={() => setMobileRightDrawerOpen(false)}
-                ><XmarkIcon /></IconButton>
-              </Flex>
-            )}
-            {children}
-          </Box>
+              className="right-sidebar-content"
+              flex="1 1 0%"
+              minHeight={0}
+              overflowX="hidden"
+              overflowY="auto"
+              position="relative"
+              pb="calc(2.5rem + var(--safe-area-inset-bottom))"
+            >
+              {children}
+            </Box>
+          </Flex>
           </Box>
       )}
     </AnimatePresence>

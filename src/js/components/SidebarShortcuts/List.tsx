@@ -65,7 +65,8 @@ export const List = (props) => {
         <SortableContext strategy={verticalListSortingStrategy} items={items}>
           {items.map(item => <Item
             onClick={(e) => onOpenItem(e, item)}
-            isActive={item[1] === currentPageName}
+            data-active={item[1] === currentPageName || undefined}
+            aria-current={item[1] === currentPageName ? 'page' : undefined}
             key={item}
             id={item}></Item>)}
         </SortableContext>
