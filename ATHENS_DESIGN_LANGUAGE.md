@@ -108,7 +108,9 @@ The website has a page on building a theme.
   group: you, this device, the graph, the server. A menu or a page can open
   Settings at a section, and has no window of its own for settings.
 - **It says whom it affects.** The line below the title of a section does.
-- **It counts at once,** as [every change](#changes) does.
+- **It counts at once,** as [every change](#changes) does. What the server has to
+  keep goes out with `athens.lib.saving.core/save`, and the page says "Saved" or
+  "Not saved".
 - **The search knows it.** A new setting adds its name to its section in
   `src/cljs/athens/views/pages/settings.cljs`.
 

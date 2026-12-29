@@ -46,4 +46,25 @@ test('your name is saved when you leave its field', async ({ page }) => {
         await saved;
     }
     await expect(name).toHaveValue(before);
+    await expect(settings(page).getByRole('status').filter({ hasText: 'Saved' })).toBeVisible();
+});
+
+test('what your agents may do is saved at once, and says so', async ({ page }) => {
+    await bootWithFeatures(page);
+    await openSettings(page, 'AI agents');
+    const access = section(page, 'AI agents').getByLabel('What your agents may do in Athens');
+    const saved = settings(page).getByText('Saved', { exact: true });
+    await expect(saved).toHaveCount(0);
+    await access.selectOption('Read');
+    await expect(saved).toBeVisible();
+    await expect(access).toHaveValue('read');
+
+    await page.route('**/api/v1/graphs/*/agents', route => route.abort());
+    await access.selectOption('Nothing');
+    await expect(settings(page).getByText('Not saved', { exact: true })).toBeVisible();
+    await expect(access).toHaveValue('read');
+
+    await page.unroute('**/api/v1/graphs/*/agents');
+    await access.selectOption('Read and write');
+    await expect(saved).toBeVisible();
 });
