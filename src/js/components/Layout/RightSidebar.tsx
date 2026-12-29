@@ -66,19 +66,25 @@ export const RightSidebar = (props: RightSidebarProps) => {
           transitionProperty="background"
           transitionTimingFunction="ease-in-out"
           transitionDuration="fast"
-          // Full screen has no edge to draw, and a border would widen it.
-          borderLeft={isNarrowViewport ? undefined : "1px solid"}
-          borderColor="separator.divider"
+          border="var(--panel-edge) solid var(--athens-panel-edge-color)"
+          borderImage="var(--menu-frame)"
+          borderRadius="var(--panel-corner)"
           // The phone drawer covers the navigation bar.
-          height={isNarrowViewport ? "var(--screen-height)" : "var(--app-height)"}
+          height={isNarrowViewport ? "var(--screen-height)" : "var(--panel-height)"}
           position="fixed"
           id="right-sidebar"
-          inset={0}
+          top="var(--panel-gap)"
+          bottom="var(--panel-gap)"
           left="auto"
           // Stands clear of a cutout on the right, where MainContent's reserved
-          // space ends too, keeping its width. The shadow paints the strip left.
-          right="var(--safe-area-inset-right)"
-          boxShadow="var(--safe-area-inset-right) 0 0 {colors.background.menu}"
+          // space ends too, keeping its width. A shadow paints the strip left.
+          right="calc(var(--safe-area-inset-right) + var(--panel-gap))"
+          // Full screen has no edge to draw.
+          boxShadow={[
+            !isNarrowViewport && "inset 1px 0 var(--athens-divider)",
+            "var(--safe-area-inset-right) 0 0 var(--athens-menu)",
+            "var(--panel-shadow)",
+          ].filter(Boolean).join(", ")}
         >
           {/* The drawer's width is not the saved one, so there is nothing to resize. */}
           {!isNarrowViewport && <RightSidebarResizeControl
@@ -128,6 +134,8 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
       className="chakra-theme page-surface"
       bg="background.upper"
       borderRadius="md"
+      border="var(--athens-card-edge)"
+      boxShadow="var(--athens-card-shadow)"
       overflow="hidden"
       align="stretch"
       position="relative"

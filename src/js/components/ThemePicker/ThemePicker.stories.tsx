@@ -2,9 +2,11 @@ import * as React from 'react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import preview from '../../../../.storybook/preview';
 import nameplate from '../../../cljs/athens/features/themes/impl/nameplate.css?raw';
-import classic from '../../../cljs/athens/features/themes/impl/classic.css?raw';
-import index from '../../../cljs/athens/features/themes/impl/index.css?raw';
+import folio from '../../../cljs/athens/features/themes/impl/folio.css?raw';
+import pebble from '../../../cljs/athens/features/themes/impl/pebble.css?raw';
 import hiFi from '../../../cljs/athens/features/themes/impl/hi_fi.css?raw';
+import consoleTheme from '../../../cljs/athens/features/themes/impl/console.css?raw';
+import index from '../../../cljs/athens/features/themes/impl/index.css?raw';
 import { readTheme, themeStyle } from '../theme/themeFile';
 import { ThemePicker } from './ThemePicker';
 
@@ -19,7 +21,7 @@ const meta = preview.meta({
   title: 'Sections/ThemePicker',
   component: ThemePicker,
   args: {
-    themes: [nameplate, classic, index, hiFi].map(css => choice(css)),
+    themes: [nameplate, folio, pebble, hiFi, consoleTheme, index].map(css => choice(css)),
     chosen: 'Nameplate',
     onChoose: fn(),
     onAdd: fn(() => null),

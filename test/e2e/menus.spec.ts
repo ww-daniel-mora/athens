@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, isNarrow, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, isNarrow, pageScroller, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 import { chooseInAccountMenu, openAccountMenu, openLeftSidebar } from './state-utils';
 
 // The left menu has the ways around the graph, the line at the top has what is about the page.
@@ -30,10 +30,10 @@ test('the line at the top has the name and the menu of a page whose title is scr
     for (let i = 0; i < 6; i++) await saveLastBlockAndEnter(page, `row ${i} ${'word '.repeat(60)}`);
     await saveLastBlock(page, 'end');
     const toolbar = page.locator('.toolbar');
-    await page.locator('#main-layout').evaluate(e => e.scrollTo(0, 0));
+    await pageScroller(page).evaluate(e => e.scrollTo(0, 0));
     await expect(toolbar.getByText(title)).toBeHidden();
 
-    await page.locator('#main-layout').evaluate(e => e.scrollTo(0, e.scrollHeight));
+    await pageScroller(page).evaluate(e => e.scrollTo(0, e.scrollHeight));
     await expect(toolbar.getByText(title)).toBeVisible();
     await toolbar.getByRole('button', { name: 'Page menu' }).click();
     await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();

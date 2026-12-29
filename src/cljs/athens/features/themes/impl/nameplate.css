@@ -31,7 +31,7 @@
   /* Edges */
   --athens-divider: rgb(0 0 0 / 13%);
   --athens-border: rgb(0 0 0 / 22%);
-  --athens-menu-edge: none;
+  --athens-menu-edge: 0 0 transparent;
   --athens-popup-shadow: 0 6px 22px rgb(0 0 0 / 22%), 0 0 0 1px rgb(0 0 0 / 10%);
   --athens-dialog-shadow: 0 6px 22px rgb(0 0 0 / 22%);
 
@@ -73,6 +73,66 @@
   --athens-corner: 0.5rem;
   --athens-corner-large: 1rem;
   --athens-icon-weight: 2;
+
+  /* Size and rhythm */
+  --athens-text-size: 1rem;
+  --athens-text-line: 1.5;
+  --athens-block-gap: 0.5rem;
+  --athens-page-width: none;
+  --athens-page-margin: 0;
+  --athens-font-menu: var(--athens-font);
+  --athens-menu-size: 0.875rem;
+  --athens-title-size: 1.875rem;
+  --athens-title-style: normal;
+  --athens-title-case: none;
+  --athens-title-align: start;
+  --athens-title-color: var(--athens-text);
+  --athens-title-rule: none;
+  --athens-title-rule-height: 0px;
+  --athens-title-fill: transparent;
+  --athens-title-edge: 0 solid;
+  --athens-title-padding: 0;
+  --athens-label-case: none;
+  --athens-label-spacing: normal;
+
+  /* Shape */
+  --athens-gap: 0px;
+  --athens-backdrop: var(--athens-page);
+  --athens-backdrop-image: none;
+  --athens-panel-corner: 0;
+  --athens-panel-edge: 0px;
+  --athens-panel-edge-color: transparent;
+  --athens-panel-shadow: 0 0 transparent;
+  --athens-menu-frame: none;
+  --athens-page-frame: none;
+  --athens-card-edge: 0 solid;
+  --athens-card-shadow: none;
+  --athens-button-edge: 0 solid;
+  --athens-icon-ends: round;
+
+  /* Marks in the text */
+  --athens-bullet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='1.75'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='2.2' fill='none' stroke='%23000' stroke-width='1.75'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-color: currentColor;
+  --athens-guide: var(--athens-divider);
+  --athens-guide-width: 1px;
+  --athens-guide-rest: 0;
+  --athens-link-text: var(--athens-link);
+  --athens-link-fill: transparent;
+  --athens-link-line: none;
+  --athens-link-weight: inherit;
+  --athens-link-padding: 0;
+  --athens-link-corner: 1px;
+  --athens-bracket: color-mix(in srgb, var(--athens-text-quiet) 30%, transparent);
+  --athens-bracket-size: 1em;
+  --athens-tag-text: inherit;
+  --athens-tag-fill: transparent;
+  --athens-tag-edge: 0 solid;
+  --athens-tag-corner: 1px;
+  --athens-tag-padding: 0;
+  --athens-tag-size: inherit;
+  --athens-check-edge: 1px;
+  --athens-check-corner: 0.25rem;
 }
 
 .dark {

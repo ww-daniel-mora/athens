@@ -226,8 +226,8 @@ export const Taskbox = (props: TaskboxProps) => {
         boxSize={4}
         flex="0 0 auto"
         overflow="hidden"
-        borderRadius="sm"
-        borderWidth="2px"
+        borderRadius="var(--athens-check-corner)"
+        borderWidth="max(2px, var(--athens-check-edge))"
         borderColor={info.color}
         justifyContent="center"
         position="relative"

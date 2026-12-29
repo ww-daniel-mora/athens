@@ -28,7 +28,10 @@ export const SimpleCheckbox = React.forwardRef<HTMLLabelElement, SimpleCheckboxP
         {...rest}
       >
         <CheckboxHiddenInput />
-        <CheckboxControl />
+        <CheckboxControl
+          borderWidth="var(--athens-check-edge)"
+          borderRadius="var(--athens-check-corner)"
+        />
         {children && <CheckboxLabel>{children}</CheckboxLabel>}
       </CheckboxRoot>
     );

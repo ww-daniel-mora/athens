@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, isNarrow, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, isNarrow, pageScroller, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 import { chooseInAccountMenu, openLeftSidebar, openSettings, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Nothing sits under a display cutout or the gesture bar.
@@ -93,7 +93,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
     });
 
     await test.step('end of the page', async () => {
-        await scrollToEnd(page.locator('#main-layout'));
+        await scrollToEnd(pageScroller(page));
         await insideSafeArea(page, 'last block', page.locator('.main-content .block-container:visible').last());
         expect.soft(await endOfContent(page.locator('.main-content')), 'end of page content')
             .toBeLessThanOrEqual(480 - INSET.bottom + 0.5);
@@ -163,7 +163,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         await visit(page, '/graph');
         await waitForStableLayout(page);
         await insideSafeArea(page, 'graph controls', page.getByTestId('graph-controls'));
-        expect.soft(await page.locator('#main-layout').evaluate(el => el.scrollHeight - el.clientHeight),
+        expect.soft(await pageScroller(page).evaluate(el => el.scrollHeight - el.clientHeight),
             'the graph page does not scroll').toBeLessThanOrEqual(0);
     });
 });

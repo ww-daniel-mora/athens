@@ -32,7 +32,8 @@ export const bottomBarHeight = () =>
 export const scrollBehavior = (): ScrollBehavior =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
 
-const scrollingAncestor = (element: Element) => {
+/** The nearest box around `element` that has something to scroll, or null. */
+export const scrollingAncestor = (element: Element) => {
   for (let el = element.parentElement; el; el = el.parentElement) {
     if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
   }

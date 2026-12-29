@@ -1,10 +1,23 @@
 import React, { ReactNode } from 'react';
-import { mergeRefs, ButtonProps } from '@chakra-ui/react';
+import { chakra, mergeRefs, ButtonProps } from '@chakra-ui/react';
 import { RowButton } from '@/Row/Row';
-import { ColonIcon, BulletIcon, DashIcon } from '@/Icons/Icons';
+import { ColonIcon, DashIcon } from '@/Icons/Icons';
+
+// Drawn with a picture of the theme.
+const Bullet = () => <chakra.span
+  data-bullet
+  css={{
+    width: '1em',
+    height: '1em',
+    background: 'var(--athens-bullet-color)',
+    mask: 'var(--athens-bullet)',
+    '.closed-with-children > &': { mask: 'var(--athens-bullet-closed)' },
+    '@media (forced-colors: active)': { background: 'CanvasText', forcedColorAdjust: 'none' },
+  }}
+/>;
 
 const ANCHORS = {
-  "bullet": <BulletIcon />,
+  "bullet": <Bullet />,
   "colon": <ColonIcon />,
   "dash": <DashIcon />
 }

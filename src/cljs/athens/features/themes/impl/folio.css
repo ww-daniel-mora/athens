@@ -1,0 +1,116 @@
+/* Folio: a page of a well-made book. One narrow column in the middle of warm paper. */
+
+:root {
+  /* Surfaces */
+  --athens-name: "Folio";
+  --athens-page: #f3ead8;
+  --athens-page-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .1 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+  --athens-menu: #f3ead8;
+  --athens-menu-image: var(--athens-page-image);
+  --athens-card: #ebe0c9;
+  --athens-raised: #fbf4e4;
+  --athens-sunken: #e6dac1;
+  --athens-popup: #fbf4e4;
+
+  /* Words */
+  --athens-text: #2b2118;
+  --athens-text-quiet: #65543f;
+  --athens-text-faint: #b9a888;
+  --athens-link: #8a1c1c;
+
+  /* Edges and shape */
+  --athens-divider: rgb(60 40 10 / 22%);
+  --athens-border: rgb(60 40 10 / 35%);
+  --athens-menu-edge: 0 0 transparent;
+  --athens-corner-small: 2px;
+  --athens-corner: 2px;
+  --athens-corner-large: 2px;
+
+  /* Buttons and rows */
+  --athens-fill: transparent;
+  --athens-hover: rgb(138 28 28 / 8%);
+  --athens-press: rgb(138 28 28 / 16%);
+  --athens-current: transparent;
+  --athens-current-text: #8a1c1c;
+  --athens-current-shadow: inset 0 -1px #8a1c1c;
+  --athens-current-corner: 0;
+  --athens-current-end: 0.625rem;
+  --athens-current-curve: 0px;
+  --athens-accent: #8a1c1c;
+  --athens-accent-text: #fbf3e2;
+  --athens-focus: #8a1c1c;
+  --athens-icon-weight: 1.25;
+
+  /* Signs */
+  --athens-badge: #8a1c1c;
+  --athens-badge-text: #fbf3e2;
+  --athens-highlight: #ecd58a;
+  --athens-highlight-text: #2b2118;
+
+  /* Letters */
+  --athens-font: "Newsreader", Georgia, serif;
+  --athens-font-menu: "EB Garamond", Georgia, serif;
+  --athens-font-title: "EB Garamond", Georgia, serif;
+  --athens-text-size: 1.125rem;
+  --athens-text-line: 1.62;
+  --athens-menu-size: 1.0312rem;
+  --athens-block-gap: 0.75rem;
+  --athens-page-width: 42rem;
+  --athens-page-margin: auto;
+  --athens-label-case: uppercase;
+  --athens-label-spacing: 0.08em;
+
+  /* Title */
+  --athens-title-size: 3.25rem;
+  --athens-title-weight: 500;
+  --athens-title-style: italic;
+  --athens-title-spacing: 0;
+  --athens-title-variation: normal;
+  --athens-title-align: center;
+  --athens-title-rule: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='20' fill='none' stroke='%238a1c1c'%3E%3Cpath d='M0 10h128M172 10h128'/%3E%3Cpath d='M150 3l7 7-7 7-7-7z' fill='%238a1c1c'/%3E%3Cpath d='M136 10l4-4 4 4-4 4zM156 10l4-4 4 4-4 4z'/%3E%3C/svg%3E") center / auto 100% no-repeat;
+  --athens-title-rule-height: 20px;
+
+  /* Marks in the text */
+  --athens-bullet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='2.4' fill='none' stroke='%23000' stroke-width='1.1'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Ccircle cx='7' cy='7' r='3'/%3E%3C/svg%3E") center / contain no-repeat;
+  --athens-bullet-color: #8a1c1c;
+  --athens-guide: transparent;
+  --athens-link-line: underline 1px;
+  --athens-bracket-size: 0;
+  --athens-tag-text: #8a1c1c;
+}
+
+.dark {
+  --athens-page: #1d1812;
+  --athens-menu: #1d1812;
+  --athens-card: #27201a;
+  --athens-raised: #332a20;
+  --athens-sunken: #15110c;
+  --athens-popup: #27201a;
+
+  --athens-text: #e9dcc3;
+  --athens-text-quiet: #b3a184;
+  --athens-text-faint: #5e5140;
+  --athens-link: #e39a7c;
+
+  --athens-divider: rgb(255 230 180 / 18%);
+  --athens-border: rgb(255 230 180 / 32%);
+
+  --athens-hover: rgb(255 230 180 / 9%);
+  --athens-press: rgb(255 230 180 / 18%);
+  --athens-current-text: #e39a7c;
+  --athens-current-shadow: inset 0 -1px #e39a7c;
+  --athens-accent: #e39a7c;
+  --athens-accent-text: #1d1812;
+  --athens-focus: #e39a7c;
+
+  --athens-badge: #e39a7c;
+  --athens-badge-text: #1d1812;
+  --athens-highlight: #6b5518;
+  --athens-highlight-text: #f6ead2;
+
+  --athens-title-rule: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='20' fill='none' stroke='%23e39a7c'%3E%3Cpath d='M0 10h128M172 10h128'/%3E%3Cpath d='M150 3l7 7-7 7-7-7z' fill='%23e39a7c'/%3E%3Cpath d='M136 10l4-4 4 4-4 4zM156 10l4-4 4 4-4 4z'/%3E%3C/svg%3E") center / auto 100% no-repeat;
+
+  --athens-bullet-color: #e39a7c;
+  --athens-tag-text: #e39a7c;
+}
