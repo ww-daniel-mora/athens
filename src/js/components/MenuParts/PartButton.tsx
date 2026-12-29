@@ -71,7 +71,8 @@ export const PartButton = React.forwardRef<HTMLButtonElement, PartButtonProps>(
             size="xs"
             {...(isBar && { position: 'absolute', top: '2px', left: 'calc(50% + 8px)' })}
           >
-            {badge}
+            {/* The space keeps it apart from the word for those who hear it. */}
+            {` ${badge}`}
           </Badge>
         )}
       </Button>
