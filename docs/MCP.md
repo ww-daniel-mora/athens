@@ -69,16 +69,18 @@ Tokens of Athens work next to this. When an agent is refused, the log of Athens 
 | Tool | What it does | Needs a token that can write |
 |---|---|---|
 | `graphs` | lists the graphs that are open to the agent, and whether it can write there | |
-| `find` | finds pages by title and blocks by text, and by what they mean when Athens [has that](API.md#find-blocks-by-what-they-mean) | |
-| `read` | reads a page or a block as an outline, also as it was before | |
+| `pages` | lists all pages, those with a text in the title, or those around a page | |
+| `find` | finds blocks by text, or by what they mean when Athens [has that](API.md#find-blocks-by-what-they-mean) | |
+| `read` | reads a page, up to 50 pages or a block as an outline, and a page also as it was before | |
 | `what_links_here` | lists the blocks that link to a page or refer to a block | |
-| `look_around` | lists the pages a few links away, and their links | |
+| `links` | lists which pages link to which, in the whole graph or around a page | |
 | `page_history` | lists the changes to a page | |
 | `add` | adds blocks, and a page when asked to | yes |
 | `edit` | replaces the text of a block, unless someone changed it since it was read | yes |
 | `move` | moves a block with all that is under it | yes |
 
-When the service behind the search by meaning is away or slow, `find` says so after at most
-five seconds, and gives what it found by title and text.
+Every tool that reads a graph answers with one list. It takes `limit`, how many to answer with,
+and `cursor`. An answer that is not the end of the list says so and has the cursor for what
+follows. `graphs` answers with all graphs at once.
 
 No tool deletes anything, and none knows accounts.

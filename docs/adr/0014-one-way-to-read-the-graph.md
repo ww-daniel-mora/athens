@@ -19,6 +19,8 @@ as much of it as fits.
   go (`distance`), and how many levels down (`depth`). What is under a block is what is
   no link away from it. So reading a tree and exploring the graph is one question, and one
   function answers it (`athens.self-hosted.near`).
+- Several pages can be the centre. They come first, in the order in which they are named, so
+  reading several pages is one list with one cursor.
 - A tree is a list, depth first or breadth first. A cursor is a place in it, and what
   follows is what comes after that place now. The place is known by the key of the block
   that was read last ([12](0012-a-key-for-the-order-of-blocks.md)), so reading goes on
