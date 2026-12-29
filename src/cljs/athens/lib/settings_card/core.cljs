@@ -16,7 +16,7 @@
                   :minWidth 0
                   :_notLast {:borderBottom "1px solid" :borderColor "separator.divider"}}
          (when (or title glance)
-           [:> Box
+           [:> Box {}
             (when title [:> Heading {:as "h4" :size "sm"} title])
             (when glance [:> Text {:fontSize "sm" :color "foreground.secondary"} glance])])]
         (concat children

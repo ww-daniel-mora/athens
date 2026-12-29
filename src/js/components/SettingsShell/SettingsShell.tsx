@@ -97,7 +97,7 @@ const SectionList = ({ groups, current, onSection }: SectionListProps) => {
                     variant="ghost"
                     width="100%"
                     height="auto"
-                    minHeight={{ base: '44px', md: '36px' }}
+                    css={{ minHeight: '36px', '@media (pointer: coarse)': { minHeight: 'var(--touch-target)' } }}
                     paddingInline={3}
                     paddingBlock={1}
                     gap={3}
