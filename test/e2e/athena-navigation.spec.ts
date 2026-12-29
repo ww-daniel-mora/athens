@@ -29,7 +29,7 @@ test('clearing the search box clears the results and leaves the caret in it', as
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(page.locator(athenaInputFieldLocator)).toHaveValue('');
   await expect(page.locator(athenaInputFieldLocator)).toBeFocused();
-  await expect(page.getByText('Recent', { exact: true })).toBeVisible();
+  await expect(page.getByText('Results', { exact: true })).toHaveCount(0);
 });
 
 test('athena create new page then click create page', async ({ page }) => {

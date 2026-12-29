@@ -1,9 +1,9 @@
 (ns athens.views.athena
   (:require
-    ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon]]
+    ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon ChevronLeftIcon]]
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
-    ["@chakra-ui/react" :refer [Dialog VStack Button CloseButton IconButton Input HStack Heading Text Box]]
+    ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text Box]]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.graphs.core :as graphs]
@@ -218,21 +218,24 @@
   [state]
   (let [no-query? (str/blank? (:query @state))
         recent-items @(subscribe [:athena/get-recent])]
-    [:<> [:> HStack {:flexShrink 0
-                     :fontSize "sm"
-                     :px 6
-                     :py 2
-                     :color "foreground.secondary"
-                     :borderTop "1px solid"
-                     :borderColor "separator.divider"
-                     :justifyContent "space-between"}
-          [:> Heading {:size "xs"}
-           (if no-query? "Recent" "Results")]
-          ;; There is no shift key to press without a keyboard.
-          [:> Text {:css {"@media (pointer: coarse)" {:display "none"}}}
-           "Press "
-           [:kbd "shift + enter"]
-           " to open in right sidebar."]]
+    [:<> {}
+     ;; Without a question and without recent pages there is no list to name.
+     (when (or (not no-query?) (seq recent-items))
+       [:> HStack {:flexShrink 0
+                   :fontSize "sm"
+                   :px 6
+                   :py 2
+                   :color "foreground.secondary"
+                   :borderTop "1px solid"
+                   :borderColor "separator.divider"
+                   :justifyContent "space-between"}
+        [:> Heading {:size "xs"}
+         (if no-query? "Recent" "Results")]
+        ;; There is no shift key to press without a keyboard.
+        [:> Text {:css {"@media (pointer: coarse)" {:display "none"}}}
+         "Press "
+         [:kbd "shift + enter"]
+         " to open in right sidebar."]])
      (when no-query?
        [:> VStack {:align "stretch"
                    :gap 1
@@ -382,13 +385,16 @@
                                            (assoc-in [:maxHeight :md] "60vh")))
           ;; From md up a click beside the dialog closes it; a full screen has no
           ;; beside.
-          [:> CloseButton {:aria-label "Close search"
-                           :display {:base "inline-flex" :md "none"}
-                           :position "absolute"
-                           :zIndex 1
-                           :top "calc(var(--safe-area-inset-top) + 1.75rem)"
-                           :right "calc(var(--safe-area-inset-right) + 0.5rem)"
-                           :onClick #(dispatch [:athena/close])}]
+          [:> IconButton {:aria-label "Close search"
+                          :variant "ghost"
+                          :colorPalette "subtle"
+                          :display {:base "inline-flex" :md "none"}
+                          :position "absolute"
+                          :zIndex 1
+                          :top "calc(var(--safe-area-inset-top) + 1.25rem)"
+                          :left "calc(var(--safe-area-inset-left) + 0.5rem)"
+                          :onClick #(dispatch [:athena/close])}
+           [:> ChevronLeftIcon {:boxSize 6}]]
           [:> Input
            {:type "search"
             :inputMode "search"
@@ -399,7 +405,7 @@
             ;; A long list below takes nothing from this, so its rows stay where they are.
             :flexShrink 0
             :border 0
-            :fontSize "4xl"
+            :fontSize {:base "2xl" :md "4xl"}
             :fontWeight "300"
             :lineHeight "1.3"
             :letterSpacing "-0.03em"
@@ -407,7 +413,7 @@
             :background "none"
             :borderRadius 0
             :height "auto"
-            :padding {:base "1.5rem 7rem 1.5rem 1.5rem" :md "1.5rem 4rem 1.5rem 1.5rem"}
+            :padding {:base "1.5rem 4rem 1.5rem 3.5rem" :md "1.5rem 4rem 1.5rem 1.5rem"}
             :cursor "text"
             :id "athena-input"
             :required true
@@ -425,14 +431,14 @@
                             :transition "opacity 0.1s ease, background 0.1s ease"
                             :cursor "pointer"
                             :border 0
-                            :right {:base "4rem" :md "2rem"}
+                            :right {:base "calc(var(--safe-area-inset-right) + 1rem)" :md "2rem"}
                             :placeItems "center"
                             :placeContent "center"
                             :height "2.5rem"
                             :width "2.5rem"
                             :borderRadius "full"
                             :display "flex"
-                            :top {:base "calc(var(--safe-area-inset-top) + 1.75rem)" :md "2rem"}
+                            :top {:base "calc(var(--safe-area-inset-top) + 1.25rem)" :md "2rem"}
                             :onClick (fn []
                                        (search-handler "")
                                        (doto (getElement "athena-input")
