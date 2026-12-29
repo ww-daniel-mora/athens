@@ -92,6 +92,35 @@
                     :password "a sufficiently long password"}))))))))
 
 
+(deftest an-invitation-works-only-while-its-maker-is-an-admin
+  (helpers/with-store
+    (fn [store]
+      (let [first-admin (:user/uid (helpers/bootstrap-admin! store))
+            join        (fn [raw-token email]
+                          (secure-store/consume-password-invite!
+                            store raw-token
+                            {:email email :display-name "Someone" :password "a sufficiently long password"}))
+            new-admin   (fn [email]
+                          (:user/uid (join (:raw-token (secure-store/create-link-invite! store first-admin :admin)) email)))
+            invite-by   #(:raw-token (secure-store/create-link-invite! store % :admin))]
+        (testing "not after that admin was taken away"
+          (let [removed (new-admin "removed@example.com")
+                kept    (invite-by removed)]
+            (secure-store/revoke-account! store first-admin removed)
+            (is (= :invite-unavailable (domain-error #(join kept "again@example.com"))))
+            (is (= :invite-unavailable
+                   (domain-error #(secure-store/consume-oidc-invite!
+                                    store kept {:email "again@example.com" :display-name "Someone"
+                                                :issuer "https://id.example.com" :subject "again"}))))))
+        (testing "not after that admin was made a member"
+          (let [demoted (new-admin "demoted@example.com")
+                kept    (invite-by demoted)]
+            (secure-store/update-account! store first-admin demoted {:role :member})
+            (is (= :invite-unavailable (domain-error #(join kept "second@example.com"))))))
+        (testing "and the invitations of others still work"
+          (is (= :admin (:user/role (join (invite-by first-admin) "third@example.com")))))))))
+
+
 (deftest concurrent-claim-has-exactly-one-winner
   (helpers/with-store
     (fn [store]

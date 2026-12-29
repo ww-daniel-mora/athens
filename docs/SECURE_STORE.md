@@ -57,7 +57,8 @@ must never contain addresses, UIDs, token material, hashes, prefixes, or URLs.
 ## Invitation behavior
 
 Invitations expire after seven days by default (`:secure-store
-:invite-ttl-days`). A link invitation returns its raw URL once. An email
+:invite-ttl-days`). They stop working when the admin who made them is
+removed or made a member. A link invitation returns its raw URL once. An email
 invitation never returns the URL. A failed send revokes the token. If the
 process dies while a send is pending, an administrator uses resend, which
 revokes the old row and creates a new token.

@@ -122,12 +122,15 @@ FROM invites
 ORDER BY created_at DESC;
 
 -- :name claim-invite! :? :1
+-- Only while whoever made it could still make one.
 UPDATE invites
 SET consumed_at = :now
 WHERE token_hash = :token_hash
   AND consumed_at IS NULL
   AND revoked_at IS NULL
   AND expires_at > :now
+  AND EXISTS (SELECT 1 FROM accounts
+              WHERE user_uid = inviter_user_uid AND status = 'active' AND role = 'admin')
 RETURNING *;
 
 -- :name revoke-invite-row! :! :n
