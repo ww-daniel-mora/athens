@@ -122,6 +122,9 @@ jobs:
        - name: Static checks
          run: yarn lint
 
+       - name: Tests of the scripts
+         run: yarn test:scripts
+
        - name: The reference of the API is up to date
          run: yarn api:reference && git diff --exit-code
 

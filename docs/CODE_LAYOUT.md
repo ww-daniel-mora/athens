@@ -22,7 +22,11 @@ and a few files own most of the application.
 Rule 5 comes from this repository: `events.cljs` and `features/editor/impl/keydown.cljs`
 have more than a thousand lines each.
 
-`npm run -s lint:bricks` enforces rules 2 and 3. Rule 4 has no check yet.
+`npm run -s lint:bricks` enforces rules 2 and 3, and `npm run -s lint:re-frame-names`
+rule 4: each event, effect, coeffect and subscription is registered in one place.
+A name after a brick (`:athens.features.x/y`, or `::name` in the brick) is
+registered in that brick, and only the brick names it. A plain name that a brick
+registers and other code uses is in the docstring of the brick's `core`.
 
 The tables give each folder and what belongs in it. A row marked *in place*
 exists. For the others, the last column says where that code is.

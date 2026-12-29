@@ -35,7 +35,9 @@ from; a number on its own means little.
 ## Search by meaning
 
 Describe one idea in plain words, such as "close the right sidebar", and search
-for it by meaning. One folder should answer. When many do, and the code is
+for it by meaning: `node scripts/search-by-meaning.mjs "close the right sidebar"`
+prints the ten nearest pieces of code and the number of areas that they come from.
+One folder should answer. When many do, and the code is
 documented, details have leaked: open the results and name what each of them
 knows that it should not. Callers that only ask the brick to act are fine.
 

@@ -27,6 +27,9 @@
     beside it.
   - `[:editing/draw]`: draws the changes of the graph at once.
 
+  An event that makes the block with the cursor moves focus to it with the effect
+  `{:editing/focus [uid]}`.
+
   `:undo` and `:redo` are events of `athens.events`. The subscription
   `:editing/uid` is the uid with the cursor, and `[:editing/is-editing uid]` checks
   for one."

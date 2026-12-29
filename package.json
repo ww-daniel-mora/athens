@@ -21,6 +21,7 @@
     "lint:input-signals": "scripts/check-input-signals.sh",
     "lint:color-tokens": "node scripts/check-color-tokens.mjs",
     "lint:re-frame-names": "node scripts/check-re-frame-names.mjs",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
     "style": "clojure -M:cljstyle check",
     "style:fix": "clojure -M:cljstyle fix",
     "carve": "clojure -M:carve --opts '{:paths [\"src\" \"test\"] :report {:format :text}}'",
