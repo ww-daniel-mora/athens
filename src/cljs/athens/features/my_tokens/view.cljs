@@ -3,7 +3,6 @@
   (:require
     ["@chakra-ui/react" :refer [Box Button Flex Input NativeSelectField
                                 NativeSelectRoot Text]]
-    [athens.features.my-tokens.core        :as my-tokens]
     [athens.features.my-tokens.impl.events :as events]
     [athens.lib.settings-card.core         :as settings-card]
     [athens.util                           :as util]
@@ -11,12 +10,16 @@
     [reagent.core                          :as r]))
 
 
+(def ^:private access-names
+  {:read "read" :write "read and write"})
+
+
 (defn- token-row
   [{:token/keys [uid prefix display-name access status]}]
   [:> Flex {:key uid :gap 2 :align "center" :py 1 :wrap "wrap"}
    [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or display-name prefix)]
    [:> Text {:flexShrink 0 :truncate true :color "foreground.secondary" :fontFamily "mono"} prefix]
-   [:> Text {:flexShrink 0 :color "foreground.secondary"} (my-tokens/access-names access)]
+   [:> Text {:flexShrink 0 :color "foreground.secondary"} (access-names access)]
    [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
    (when-not (= status :revoked)
      [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [::events/revoke uid])} "Revoke"])])
@@ -38,7 +41,7 @@
                                      :value      (name @access)
                                      :onChange   #(reset! access (keyword (.. % -target -value)))}]
               (map (fn [[access title]] [:option {:value (name access)} title]))
-              my-tokens/access-names)]
+              access-names)]
        [:> Button {:onClick #(dispatch [::events/create @display-name @access])} "Create Token"]])))
 
 

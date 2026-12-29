@@ -27,8 +27,8 @@
     (assoc db ::error (problem/detail response))))
 
 
-(defn- change
-  "Sends a change. The message of the change before goes away."
+(defn- ask
+  "Sends a request. The message of the one before goes away."
   [db request]
   {:db  (dissoc db ::error)
    :api (assoc request :on-failure [::refused])})
@@ -36,12 +36,11 @@
 
 (rf/reg-event-fx
   ::fetch-users
-  (fn [_ _]
-    {:api {:path       "/admin/users"
-           :all?       true
-           :read       session/read-account
-           :on-success [::users-fetched]
-           :on-failure [::refused]}}))
+  (fn [{:keys [db]} _]
+    (ask db {:path       "/admin/users"
+             :all?       true
+             :read       session/read-account
+             :on-success [::users-fetched]})))
 
 
 (rf/reg-event-db
@@ -52,12 +51,11 @@
 
 (rf/reg-event-fx
   ::fetch-invites
-  (fn [_ _]
-    {:api {:path       "/admin/invites"
-           :all?       true
-           :read       read-invite
-           :on-success [::invites-fetched]
-           :on-failure [::refused]}}))
+  (fn [{:keys [db]} _]
+    (ask db {:path       "/admin/invites"
+             :all?       true
+             :read       read-invite
+             :on-success [::invites-fetched]})))
 
 
 (rf/reg-event-db
@@ -69,11 +67,11 @@
 (rf/reg-event-fx
   ::invite
   (fn [{:keys [db]} [_ kind email role]]
-    (change db {:method     :post
-                :path       "/admin/invites"
-                :body       (cond-> {:kind kind :role role}
-                              (= kind "email") (assoc :email email))
-                :on-success [::invited]})))
+    (ask db {:method     :post
+             :path       "/admin/invites"
+             :body       (cond-> {:kind kind :role role}
+                           (= kind "email") (assoc :email email))
+             :on-success [::invited]})))
 
 
 (rf/reg-event-fx
@@ -96,31 +94,31 @@
 (rf/reg-event-fx
   ::revoke-invite
   (fn [{:keys [db]} [_ uid]]
-    (change db {:method     :delete
-                :path       (str "/admin/invites/" uid)
-                :on-success [::fetch-invites]})))
+    (ask db {:method     :delete
+             :path       (str "/admin/invites/" uid)
+             :on-success [::fetch-invites]})))
 
 
 (rf/reg-event-fx
   ::resend-invite
   (fn [{:keys [db]} [_ uid]]
-    (change db {:method     :post
-                :path       (str "/admin/invites/" uid "/resend")
-                :on-success [::fetch-invites]})))
+    (ask db {:method     :post
+             :path       (str "/admin/invites/" uid "/resend")
+             :on-success [::fetch-invites]})))
 
 
 (rf/reg-event-fx
   ::update-role
   (fn [{:keys [db]} [_ uid role]]
-    (change db {:method     :patch
-                :path       (str "/users/" uid)
-                :body       {:role role}
-                :on-success [::fetch-users]})))
+    (ask db {:method     :patch
+             :path       (str "/users/" uid)
+             :body       {:role role}
+             :on-success [::fetch-users]})))
 
 
 (rf/reg-event-fx
   ::revoke
   (fn [{:keys [db]} [_ uid]]
-    (change db {:method     :delete
-                :path       (str "/users/" uid)
-                :on-success [::fetch-users]})))
+    (ask db {:method     :delete
+             :path       (str "/users/" uid)
+             :on-success [::fetch-users]})))

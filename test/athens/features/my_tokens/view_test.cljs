@@ -63,5 +63,17 @@
                               (testing "and asks for the tokens again"
                                 (is (= [:get "/tokens" nil] (last (stage/request)))))
                               (stage/click! el "Dismiss")))
-                     (.then #(testing "shows the token once: not after it is dismissed"
-                               (is (not (re-find #"ath_secret|shown again" (stage/text el)))))))))))))
+                     (.then (fn []
+                              (testing "shows the token once: not after it is dismissed"
+                                (is (not (re-find #"ath_secret|shown again" (stage/text el)))))
+                              (stage/refuse! "/tokens" "No tokens now.")))
+                     (.then (fn []
+                              (testing "says why there are no tokens"
+                                (is (re-find #"No tokens now\." (stage/text el))))
+                              (stage/click! el "Revoke")))
+                     (.then (fn []
+                              (testing "takes that message away at the next revoke"
+                                (is (not (re-find #"No tokens now" (stage/text el)))))
+                              (stage/refuse! "/tokens/t-1" "Not this one.")))
+                     (.then #(testing "says why a token was not revoked"
+                               (is (re-find #"Not this one\." (stage/text el))))))))))))

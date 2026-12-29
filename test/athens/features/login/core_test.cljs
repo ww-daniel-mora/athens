@@ -238,4 +238,16 @@
       (is (= :signed-out (session/status)))
       (is (nil? (session/me)))
       (is (= "else" (:something @rf-db/app-db)))
+      (is (= [(sync/logged-out "u-ada9") (notifications/forget-remembered "u-ada9")] (heard)))))
+
+  (testing "does the same when the server does not answer"
+    (run-test-sync
+      (outside!)
+      (swap! rf-db/app-db session/signed-in answer)
+      (rf/dispatch (login/log-out))
+      (rf/dispatch (second (first (heard))))
+      (swap! world assoc :heard [])
+      (refuse! nil)
+      (is (= :signed-out (session/status)))
+      (is (nil? (session/me)))
       (is (= [(sync/logged-out "u-ada9") (notifications/forget-remembered "u-ada9")] (heard))))))

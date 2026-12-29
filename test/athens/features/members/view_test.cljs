@@ -134,4 +134,7 @@
                                       (last (stage/request))))))
                      (.then #(stage/refuse! "/admin/users" nil))
                      (.then #(testing "says so when the server gives no reason for no accounts"
-                               (is (re-find #"Something went wrong\." (stage/text el))))))))))))
+                               (is (re-find #"Something went wrong\." (stage/text el)))))
+                     (.then #(stage/refuse! "/admin/invites" "No invites now."))
+                     (.then #(testing "says why there are no invites"
+                               (is (re-find #"No invites now\." (stage/text el))))))))))))

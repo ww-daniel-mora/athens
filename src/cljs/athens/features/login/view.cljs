@@ -11,12 +11,12 @@
                                 Stack Text]]
     [athens.features.login.core        :as login]
     [athens.features.login.impl.events :as events]
-    [athens.features.session.core :as session]
+    [athens.features.session.core      :as session]
     [athens.lib.settings-card.core     :as settings-card]
     [athens.self-hosted.presence.events]
     [athens.subs]
-    [re-frame.core :as rf :refer [dispatch subscribe]]
-    [reagent.core :as r]))
+    [re-frame.core                     :refer [dispatch subscribe]]
+    [reagent.core                      :as r]))
 
 
 (defn- invite-path?
@@ -115,7 +115,7 @@
           "It shows that you run this server. The notes of the Helm install print the command that shows it. Without Helm, it is in the server's startup log, unless you set one yourself."]]]])))
 
 
-(defn login-page
+(defn- login-page
   []
   (let [bootstrap? (subscribe [::events/first-account?])]
     (fn []
@@ -123,7 +123,7 @@
        (if @bootstrap? [bootstrap-form] [login-form])])))
 
 
-(defn invite-page
+(defn- invite-page
   []
   (let [token        (invite-token)
         email        (r/atom "")

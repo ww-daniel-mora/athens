@@ -3,7 +3,6 @@
   (:require
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
     ["@chakra-ui/react" :refer [Box Field Flex Grid Text]]
-    [athens.features.server-settings.core        :as server-settings]
     [athens.features.server-settings.impl.events :as events]
     [athens.features.session.core                :as session]
     [athens.lib.settings-card.core               :as settings-card]
@@ -56,6 +55,13 @@
    label])
 
 
+(defn- storage-text
+  "Where assets are, and how large an upload may be, in whole megabytes."
+  [backend limit-bytes]
+  (str (name (or backend "disk")) " · "
+       (quot (or limit-bytes 0) (* 1024 1024)) " MB limit"))
+
+
 (defn status-card
   "Draws the version, and what is set up and working. Asks the server for them when it
   appears."
@@ -75,7 +81,7 @@
         [:> Box
          [:> Text {:textStyle "overline" :color "foreground.secondary"} "Assets storage"]
          [:> Text {:fontSize "sm" :fontFamily "mono"}
-          (server-settings/storage-text assets-backend upload-limit-bytes)]]]
+          (storage-text assets-backend upload-limit-bytes)]]]
        [:> Flex {:wrap "wrap" :gap "0.5rem"}
         [status-pill {:ok? oidc-enabled :label (if oidc-enabled "OIDC on" "OIDC off")}]
         [status-pill {:ok? smtp-enabled :label (if smtp-enabled "SMTP configured" "SMTP not configured")}]

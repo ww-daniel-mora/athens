@@ -93,9 +93,9 @@
             [graphs.view/form]
             (cond
               ;; Checked before @loading: a logged-out visitor should see
-              ;; the login/invite page, not an indefinite boot spinner - see
-              ;; boot waits for a connection
-              ;; that such a visitor does not get.
+              ;; the login/invite page, not an indefinite boot spinner:
+              ;; boot waits for a connection that such a visitor does not
+              ;; get.
               (= (session/status) :signed-out)
               [login.view/page]
 

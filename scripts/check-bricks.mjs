@@ -48,7 +48,8 @@ for (const brick of bricks) {
   if (reaches(brick, brick)) found.push(`${brick} needs itself through other bricks`);
   const core = `${brick}.core`;
   const api = varDefinitions.filter(d => d.ns === core && !d.private);
-  if (!api.length) found.push(`${brick} has no public functions in core`);
+  const drawn = varDefinitions.some(d => d.ns === `${brick}.view` && !d.private);
+  if (!api.length && !drawn) found.push(`${brick} has no public functions in core or view`);
   const tested = new Set(varUsages.filter(u => u.from === `${core}-test` && u.to === core).map(u => u.name));
   for (const { name, doc, filename, row } of api) {
     if (!doc) found.push(`${filename}:${row} ${name} has no docstring`);

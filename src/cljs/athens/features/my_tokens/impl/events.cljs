@@ -30,8 +30,9 @@
 
 (rf/reg-event-fx
   ::fetch
-  (fn [_ _]
-    {:api {:path       "/tokens"
+  (fn [{:keys [db]} _]
+    {:db  (dissoc db ::error)
+     :api {:path       "/tokens"
            :all?       true
            :read       read-token
            :on-success [::fetched]
