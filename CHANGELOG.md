@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.45 (2026-12-29)
+
+### Feat
+
+- a theme says where the parts of the menus are
+
+### Fix
+
+- choosing from a menu closes the menu that it is in
+- the number on a menu button is a word of its own
+
 ## v3.0.0-beta.44 (2026-12-29)
 
 ### Feat
