@@ -235,7 +235,10 @@ export const Autocomplete = ({ isOpen, onClose, event, children }) => {
             bg="background.vibrancy"
             borderColor="separator.divider"
             backdropFilter="blur(20px)"
-            maxWidth="max-content"
+            // As wide as its longest item, where the screen has room.
+            width="max-content"
+            minWidth="10rem"
+            maxWidth="min(24rem, calc(100vw - 1rem))"
             ref={menuRef}
             p={0}
             overflow="auto"

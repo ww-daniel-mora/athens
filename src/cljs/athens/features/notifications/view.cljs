@@ -90,8 +90,8 @@
        (not (graph/loading? :page user-page))
        [:> Empty {:size "sm" :py 8}
         [:> EmptyIcon]
-        [:> EmptyTitle "All caught up"]
-        [:> EmptyMessage "Unread notifications will appear here."]]))
+        [:> EmptyTitle "No notifications"]
+        [:> EmptyMessage "Mentions, comments and tasks for you show here."]]))
    [loading/lines :page user-page]])
 
 

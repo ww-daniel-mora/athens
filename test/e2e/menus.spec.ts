@@ -36,7 +36,7 @@ test('the line at the top has the name and the menu of a page whose title is scr
     await pageScroller(page).evaluate(e => e.scrollTo(0, e.scrollHeight));
     await expect(toolbar.getByText(title)).toBeVisible();
     await toolbar.getByRole('button', { name: 'Page menu' }).click();
-    await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+    await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
     const sidebar = page.locator('#right-sidebar');
     await expect(sidebar.getByRole('button', { name: title, exact: true })).toBeVisible();
     // Saved on the user's page, so take it out again.

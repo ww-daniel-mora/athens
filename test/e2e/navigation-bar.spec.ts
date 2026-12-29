@@ -480,7 +480,7 @@ test.describe('on a narrow screen', () => {
             const pageName = await open(page, 'nav sidebar');
             await stopEditing(page);
             await page.getByRole('button', { name: 'Page menu' }).first().tap();
-            await page.getByRole('menuitem', { name: 'Open in Sidebar' }).tap();
+            await page.getByRole('menuitem', { name: 'Open in right sidebar' }).tap();
             const sidebar = page.locator('#right-sidebar');
             await expect(sidebar.getByRole('button', { name: 'Close right sidebar' })).toBeVisible();
             await fillsTheScreen(page, sidebar);

@@ -102,7 +102,7 @@ test('a page that is deleted before its blocks are here comes back whole', async
   await later.goto(`/#/page-t/${encodeURIComponent(title)}`);
   await expect(lines(later)).toBeVisible();
   await later.getByRole('button', { name: 'Page menu' }).first().click();
-  await later.getByRole('menuitem', { name: 'Delete Page' }).click();
+  await later.getByRole('menuitem', { name: 'Delete page' }).click();
   const pages = () => later.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
     .map((p: any) => p.children.map((block: any) => block.string)), title);
   expect(await pages()).toHaveLength(1);

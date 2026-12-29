@@ -46,7 +46,7 @@ const openWelcomePage = async (page: Page) => {
   await expect(page.getByText(/^Linked References/)).toBeVisible();
   await expect(page.getByText('Markup Features', { exact: true })).toBeVisible();
   // The seeded pinned query in the sidebar runs on its own schedule.
-  await expect(page.getByText('All caught up', { exact: true })).toBeVisible();
+  await expect(page.getByText('Nothing matches now', { exact: true })).toBeVisible();
   await waitForStableLayout(page);
 };
 
