@@ -1,0 +1,16 @@
+suite: ready-made setups
+tests:
+  - it: dictation runs the speech server and nothing else
+    values: [../values/dictation.yaml]
+    template: templates/deployment.yaml
+    asserts:
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':transcription \{:url "http://RELEASE-NAME-athens-transcription:8080/v1"'}
+      - notMatchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':embeddings|:language-model'}
+  - it: self-hosted runs every service in the cluster
+    values: [../values/self-hosted.yaml]
+    template: templates/deployment.yaml
+    asserts:
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':fluree \{:url "http://RELEASE-NAME-athens-fluree:8090"'}
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':transcription \{:url "http://RELEASE-NAME-athens-transcription:8080/v1"'}
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':embeddings \{:url "http://RELEASE-NAME-athens-embeddings:8080/v1"'}
+      - matchRegex: {path: 'spec.template.spec.containers[0].env[0].value', pattern: ':language-model \{:url "http://RELEASE-NAME-athens-language-model:8080/v1"'}

@@ -1,3 +1,2 @@
-# The defaults, with the Fluree server that CI starts.
-fluree:
-  url: http://fluree.default:8090
+# The defaults: Athens with the Fluree server of the chart.
+{}

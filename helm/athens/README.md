@@ -2,15 +2,49 @@
 
 A self-hosted, multiplayer knowledge graph
 
-![Version: 3.0.0-beta.29](https://img.shields.io/badge/Version-3.0.0--beta.29-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.29](https://img.shields.io/badge/AppVersion-3.0.0--beta.29-informational?style=flat-square)
+![Version: 3.0.0-beta.34](https://img.shields.io/badge/Version-3.0.0--beta.34-informational?style=flat-square)  ![AppVersion: 3.0.0-beta.34](https://img.shields.io/badge/AppVersion-3.0.0--beta.34-informational?style=flat-square)
 
 ## Install
 
-Athens keeps its graph in a [Fluree](https://flur.ee) 5 server, which this chart
-does not install. Give its address:
+```sh
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace
+```
+
+This installs Athens and the [Fluree](https://flur.ee) 5 server that keeps its graph.
+`--devel` lets Helm choose a beta version. There is no other yet.
+
+On a new installation, open Athens and create the first administrator with the
+token from the `athens-bootstrap` secret; the install notes show the command.
+
+Athens runs as one replica: the graph lives in its memory. The volume claims of Athens and of Fluree are kept when the release is uninstalled.
+
+## Ready-made setups
+
+The chart can run more services beside Athens. Each file in [`values/`](values) turns some on:
+
+| File | What it adds | Memory limits together |
+|---|---|---|
+| none | Athens and Fluree | 5 GiB |
+| `dictation.yaml` | Dictation | 6.5 GiB |
+| `self-hosted.yaml` | Dictation, search by meaning, and the language model. No note leaves the cluster. It needs an x86-64 node | 12.5 GiB |
 
 ```sh
-helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace \
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace \
+  --values https://raw.githubusercontent.com/ww-daniel-mora/athens/main/helm/athens/values/self-hosted.yaml
+```
+
+They run on the processor. The sections below say what each service needs, and how to use an NVIDIA card.
+
+## Fluree
+
+The Fluree server of the chart asks for a token. The chart generates a private key at the first
+install, in a secret of the same name as the server, and Athens signs its token with it. A network
+policy also lets only Athens reach the server, in clusters that enforce those.
+
+To use a Fluree 5 server of your own, set `fluree.url` to its address. The chart then runs none:
+
+```sh
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace \
   --set fluree.url=http://fluree:8090
 ```
 
@@ -18,10 +52,12 @@ If the server asks for a token, name the secret that holds one in
 `fluree.existingSecret`. The token must not name a user: Athens decides who may do
 what, and Fluree applies its own rules to a named user.
 
-On a new installation, open Athens and create the first administrator with the
-token from the `athens-bootstrap` secret; the install notes show the command.
+A release that uses your own server cannot change to the one of the chart, which would be
+empty. Install a second release, and copy the graph as in [Back up](#back-up).
 
-Athens runs as one replica: the graph lives in its memory. The volume claim is kept when the release is uninstalled.
+Fluree is not part of Athens and has its own license, the
+[Business Source License 1.1](https://github.com/fluree/db/blob/main/LICENSE). You may use it
+for your own Athens. You may not sell it as a hosted database.
 
 ## Dictation
 
@@ -219,10 +255,25 @@ Kubernetes: `>=1.29.0-0`
 | embeddings.textPrefix | string | `""` | what the model wants before a text of the graph |
 | embeddings.url | string | `""` | where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block and of every search |
 | extraEnv | list | `[]` | extra environment variables for the Athens container |
-| fluree.existingSecret | string | `""` | secret that holds the token; none is sent when empty |
+| fluree.existingSecret | string | `""` | secret that holds the token for the server at `url`; none is sent when empty |
 | fluree.ledger | string | `"athens"` | ledger of the graph; Athens creates it |
+| fluree.server.affinity | object | `{}` | affinity for scheduling |
+| fluree.server.cacheMaxMb | int | `512` | how much of the graph Fluree keeps in memory, in MB |
+| fluree.server.enabled | bool | `true` | run Fluree beside Athens; used when `url` and `configEdn` are empty. It asks for a token that Athens has, and a network policy lets only Athens reach it |
+| fluree.server.existingSecret | string | `""` | secret that holds the private key for the token, 64 hexadecimal digits; one is generated when empty |
+| fluree.server.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
+| fluree.server.image.repository | string | `"fluree/server"` | image repository |
+| fluree.server.image.tag | string | `"5.0.3"` | image tag |
+| fluree.server.nodeSelector | object | `{}` | node labels for scheduling |
+| fluree.server.persistence.enabled | bool | `true` | keep the graph on a persistent volume; without one it is lost when the pod stops |
+| fluree.server.persistence.size | string | `"20Gi"` | volume size |
+| fluree.server.persistence.storageClassName | string | `""` | storage class; the cluster default when empty |
+| fluree.server.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | security context for the pod |
+| fluree.server.privateKeyKey | string | `"private-key"` | key of the private key in the secret |
+| fluree.server.resources | object | `{"limits":{"memory":"1536Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | requests and limits; search by meaning takes more memory for a large graph |
+| fluree.server.tolerations | list | `[]` | tolerations for scheduling |
 | fluree.tokenKey | string | `"token"` | key of the token in the secret |
-| fluree.url | string | `""` | address, for example `http://fluree:8090`; required, and not used with `configEdn` |
+| fluree.url | string | `""` | address of a Fluree 5 server of your own, for example `http://fluree:8090`; the chart runs one when this is empty. Not used with `configEdn` |
 | fullnameOverride | string | `""` | replaces the full resource name |
 | image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
 | image.repository | string | `"ghcr.io/ww-daniel-mora/athens"` | image repository |
