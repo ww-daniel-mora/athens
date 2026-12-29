@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.49 (2026-12-29)
+
+### Feat
+
+- **mcp**: a refusal says what to send when a page and a block are mixed up
+- **mcp**: every reading tool answers with one list that can be continued
+
 ## v3.0.0-beta.48 (2026-12-29)
 
 ### Feat
