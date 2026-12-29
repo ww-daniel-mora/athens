@@ -62,5 +62,13 @@ them when writing code and when reviewing it. Security rules are in
     layout and its names. Someone who knows the tool should find everything
     where they expect it.
 
-11. **Remove what is not used**, and first ask what it was for. Something that
+11. **A part is given the values that it needs**, and never something larger that it
+    has to look them up in. Whoever hands over a changed copy of the larger thing has
+    to know how each reader treats it. The first of a kind goes through the same door
+    as the others, so that its tests speak for them too.
+    *Bug: to open a second graph, the settings of the server were copied with another
+    ledger in them. Starting that copy loaded the settings again, and the second graph
+    opened the ledger of the first.*
+
+12. **Remove what is not used**, and first ask what it was for. Something that
     nothing reaches may be unfinished, not dead.

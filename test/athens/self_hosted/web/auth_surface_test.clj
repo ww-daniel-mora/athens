@@ -55,8 +55,8 @@
   (let [conn   (common-db/create-conn)
         config {:config {:in-memory? true}}]
     (web/make-handler
-      {:datascript        {:conn conn}
-       :op-log            (op-log-helpers/new-op-log)
+      {:graphs            {:first-graph {:datascript {:conn conn}
+                                         :op-log     (op-log-helpers/new-op-log)}}
        :config            config
        :metrics           {:registry (test-registry)}
        :secure-store      *secure-store*

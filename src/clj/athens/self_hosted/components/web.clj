@@ -431,8 +431,9 @@
   docstring for why the Bearer exemption is structural, not configured)
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
-  [{:keys [datascript op-log config metrics oidc secure-store invitation-mailer meaning graphs]}]
-  (let [asset-store   (web.assets/make-store (-> config :config :assets) (-> config :config :encryption :key))
+  [{:keys [config metrics oidc secure-store invitation-mailer graphs]}]
+  (let [{:keys [datascript op-log] :as first-graph} (:first-graph graphs)
+        asset-store   (web.assets/make-store (-> config :config :assets) (-> config :config :encryption :key))
         blocks-of     (fn [{:graph/keys [uid ledger]}]
                         (if (= graph-access/first-graph uid)
                           (graphs/count-blocks @(:conn datascript))
@@ -443,7 +444,7 @@
                                                    {:read-access-token (:read-access-token oidc)
                                                     :meaning           (:meaning meaning)
                                                     :blocks-of         blocks-of})})
-        {:keys [ws api]} (graph-handler {:datascript datascript :op-log op-log :meaning meaning})]
+        {:keys [ws api]} (graph-handler first-graph)]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
                           (single-sign-on/routes secure-store oidc (-> config :config :oidc :issuer) directory/welcome!)
@@ -467,7 +468,7 @@
 
 
 (defrecord WebServer
-  [config httpkit metrics-httpkit datascript op-log meaning graphs metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit graphs metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 

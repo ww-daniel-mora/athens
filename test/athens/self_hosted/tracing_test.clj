@@ -87,8 +87,8 @@
 (deftest requests-are-named-by-route-without-query-path-or-address
   (helpers/with-store
     (fn [store]
-      (let [handler (web/make-handler {:datascript   {:conn (common-db/create-conn)}
-                                       :op-log       (op-log-helpers/new-op-log)
+      (let [handler (web/make-handler {:graphs       {:first-graph {:datascript {:conn (common-db/create-conn)}
+                                                                    :op-log     (op-log-helpers/new-op-log)}}
                                        :config       {:config {:in-memory? true}}
                                        :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
                                        :secure-store store})

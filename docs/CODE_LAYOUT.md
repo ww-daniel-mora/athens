@@ -76,7 +76,7 @@ exists. For the others, the last column says where that code is.
 |---|---|---|
 | `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
 | `src/cljc/athens/features/properties/` | working out a change to the properties of a block or page; it needs the graph operations, so it is not in `lib`, and nothing of the browser | in place |
-| `src/clj/athens/self_hosted/` | the server; `op_log`, `components/graphs` (the graphs besides the first) and `web` say what they own | in place |
+| `src/clj/athens/self_hosted/` | the server; `op_log`, `components/graphs` (every graph is opened there, the first one too) and `web` say what they own | in place |
 | `mcp/` | the MCP server for AI agents, a program of its own that uses the API | in place |
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |
