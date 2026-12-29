@@ -126,13 +126,17 @@ fluree:
   url: ""
   # -- ledger of the graph; Athens creates it
   ledger: athens
-  # -- secret that holds the token; none is sent when empty
+  # -- secret that holds the token for the server at `url`; none is sent when empty
   existingSecret: ""
   # -- key of the token in the secret
   tokenKey: token
   server:
-    # -- run Fluree beside Athens; used when `url` and `configEdn` are empty. It asks for no token, and a network policy lets only Athens reach it
+    # -- run Fluree beside Athens; used when `url` and `configEdn` are empty. It asks for a token that Athens has, and a network policy lets only Athens reach it
     enabled: true
+    # -- secret that holds the private key for the token, 64 hexadecimal digits; one is generated when empty
+    existingSecret: ""
+    # -- key of the private key in the secret
+    privateKeyKey: private-key
     image:
       # -- image repository
       repository: fluree/server

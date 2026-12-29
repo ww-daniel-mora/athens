@@ -131,13 +131,9 @@ Athens would otherwise open an empty graph. The upgrade command in
 
 ## Access to Fluree
 
-The Fluree server that the chart installs doesn't require a token. Instead, a network policy allows only
-Athens to connect to it.
-
-:::caution
-If your cluster doesn't enforce network policies, any pod in it can read and change the graph. In that
-case, [use your own Fluree server](#use-your-own-fluree-server) with a token.
-:::
+The Fluree server that the chart installs requires a token. The chart generates the key for it at the
+first installation, and Athens uses it, so you don't need to configure anything. A network policy also
+allows only Athens to connect to Fluree, if your cluster enforces network policies.
 
 ## License of Fluree
 

@@ -3,7 +3,31 @@ templates:
   - templates/fluree-statefulset.yaml
   - templates/fluree-service.yaml
   - templates/fluree-networkpolicy.yaml
+  - templates/fluree-secret.yaml
+  - templates/deployment.yaml
 tests:
+  - it: requires a token everywhere, for which the chart makes a key
+    template: templates/fluree-statefulset.yaml
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_DATA_AUTH_MODE, value: required}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_EVENTS_AUTH_MODE, value: required}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_ADMIN_AUTH_MODE, value: required}}
+      - equal: {path: 'spec.template.spec.volumes[0].secret.secretName', value: RELEASE-NAME-athens-fluree}
+  - it: makes a key of 32 bytes
+    template: templates/fluree-secret.yaml
+    asserts:
+      - matchRegex: {path: 'data["private-key"]', pattern: '^[A-Za-z0-9+/]{86}==$'}
+  - it: gives Athens the token in a file, and the key only to what makes the token
+    template: templates/deployment.yaml
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_TOKEN_FILE, value: /var/run/fluree/token}}
+      - notContains: {path: 'spec.template.spec.containers[0].volumeMounts', content: {name: fluree-private-key}, any: true}
+      - contains: {path: 'spec.template.spec.initContainers[0].volumeMounts', content: {name: fluree-private-key}, any: true}
+  - it: takes the key from an existing secret
+    set: {fluree.server.existingSecret: mine}
+    template: templates/deployment.yaml
+    asserts:
+      - contains: {path: spec.template.spec.volumes, content: {name: fluree-private-key, secret: {secretName: mine, items: [{key: private-key, path: private-key}]}}}
   - it: runs by itself, with a volume that outlives the release
     template: templates/fluree-statefulset.yaml
     asserts:
@@ -13,10 +37,12 @@ tests:
       - isNull: {path: spec.persistentVolumeClaimRetentionPolicy}
   - it: is not there when Athens uses another one
     set: {fluree.url: 'http://fluree:8090'}
+    templates: &server [templates/fluree-statefulset.yaml, templates/fluree-service.yaml, templates/fluree-networkpolicy.yaml, templates/fluree-secret.yaml]
     asserts:
       - hasDocuments: {count: 0}
   - it: is not there when the configuration names one
     set: {configEdn: '{:fluree {:url "http://fluree:8090"}}'}
+    templates: *server
     asserts:
       - hasDocuments: {count: 0}
   - it: runs without root, and without the variables that Kubernetes makes for services

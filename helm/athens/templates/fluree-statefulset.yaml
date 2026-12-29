@@ -44,7 +44,21 @@ spec:
             capabilities:
               drop:
                 - ALL
+          command: [sh, -ec]
+          args:
+            # Fluree trusts tokens by the public key of who signed them.
+            - |
+              issuer="$(fluree token create --all --output json --private-key @/var/run/secrets/fluree/private-key | sed -n 's/^  "issuer": "\(.*\)",$/\1/p')"
+              test -n "$issuer"
+              export FLUREE_DATA_AUTH_TRUSTED_ISSUERS="$issuer" FLUREE_EVENTS_AUTH_TRUSTED_ISSUERS="$issuer" FLUREE_ADMIN_AUTH_TRUSTED_ISSUERS="$issuer"
+              exec /usr/local/bin/fluree-entrypoint.sh
           env:
+            - name: FLUREE_DATA_AUTH_MODE
+              value: required
+            - name: FLUREE_EVENTS_AUTH_MODE
+              value: required
+            - name: FLUREE_ADMIN_AUTH_MODE
+              value: required
             - name: FLUREE_INDEXING_ENABLED
               value: "true"
             - name: FLUREE_REINDEX_MIN_BYTES
@@ -80,9 +94,18 @@ spec:
           volumeMounts:
             - name: data
               mountPath: /var/lib/fluree
+            - name: private-key
+              mountPath: /var/run/secrets/fluree
+              readOnly: true
             - name: tmp
               mountPath: /tmp
       volumes:
+        - name: private-key
+          secret:
+            secretName: {{ include "athens.flureeSecretName" $ }}
+            items:
+              - key: {{ .privateKeyKey }}
+                path: private-key
         - name: tmp
           emptyDir: {}
         {{- if not .persistence.enabled }}

@@ -37,8 +37,9 @@ They run on the processor. The sections below say what each service needs, and h
 
 ## Fluree
 
-The Fluree server of the chart asks for no token. A network policy lets only Athens reach
-it. In a cluster that does not enforce network policies, every pod can read and change the graph.
+The Fluree server of the chart asks for a token. The chart generates a private key at the first
+install, in a secret of the same name as the server, and Athens signs its token with it. A network
+policy also lets only Athens reach the server, in clusters that enforce those.
 
 To use a Fluree 5 server of your own, set `fluree.url` to its address. The chart then runs none:
 
@@ -254,11 +255,12 @@ Kubernetes: `>=1.29.0-0`
 | embeddings.textPrefix | string | `""` | what the model wants before a text of the graph |
 | embeddings.url | string | `""` | where the API of an embedding service starts, for example `https://api.example.com/v1`; it gets the text of every block and of every search |
 | extraEnv | list | `[]` | extra environment variables for the Athens container |
-| fluree.existingSecret | string | `""` | secret that holds the token; none is sent when empty |
+| fluree.existingSecret | string | `""` | secret that holds the token for the server at `url`; none is sent when empty |
 | fluree.ledger | string | `"athens"` | ledger of the graph; Athens creates it |
 | fluree.server.affinity | object | `{}` | affinity for scheduling |
 | fluree.server.cacheMaxMb | int | `512` | how much of the graph Fluree keeps in memory, in MB |
-| fluree.server.enabled | bool | `true` | run Fluree beside Athens; used when `url` and `configEdn` are empty. It asks for no token, and a network policy lets only Athens reach it |
+| fluree.server.enabled | bool | `true` | run Fluree beside Athens; used when `url` and `configEdn` are empty. It asks for a token that Athens has, and a network policy lets only Athens reach it |
+| fluree.server.existingSecret | string | `""` | secret that holds the private key for the token, 64 hexadecimal digits; one is generated when empty |
 | fluree.server.image.pullPolicy | string | `"IfNotPresent"` | image pull policy |
 | fluree.server.image.repository | string | `"fluree/server"` | image repository |
 | fluree.server.image.tag | string | `"5.0.3"` | image tag |
@@ -267,6 +269,7 @@ Kubernetes: `>=1.29.0-0`
 | fluree.server.persistence.size | string | `"20Gi"` | volume size |
 | fluree.server.persistence.storageClassName | string | `""` | storage class; the cluster default when empty |
 | fluree.server.podSecurityContext | object | `{"fsGroup":1000,"fsGroupChangePolicy":"OnRootMismatch","runAsGroup":1000,"runAsNonRoot":true,"runAsUser":1000,"seccompProfile":{"type":"RuntimeDefault"}}` | security context for the pod |
+| fluree.server.privateKeyKey | string | `"private-key"` | key of the private key in the secret |
 | fluree.server.resources | object | `{"limits":{"memory":"1536Mi"},"requests":{"cpu":"100m","memory":"256Mi"}}` | requests and limits; search by meaning takes more memory for a large graph |
 | fluree.server.tolerations | list | `[]` | tolerations for scheduling |
 | fluree.tokenKey | string | `"token"` | key of the token in the secret |

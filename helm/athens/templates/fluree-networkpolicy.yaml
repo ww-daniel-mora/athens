@@ -1,5 +1,5 @@
 {{- with include "athens.flureeServer" . }}
-# This server asks for no token. Only Athens may reach it, where the cluster enforces network policies.
+# Besides the token: only Athens may reach the server, where the cluster enforces network policies.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

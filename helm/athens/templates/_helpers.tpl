@@ -170,6 +170,13 @@ app.kubernetes.io/name: {{ include "athens.name" . | trunc 56 | trimSuffix "-" }
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
+{{/*
+The secret with the private key that Fluree trusts. Athens signs its token with it.
+*/}}
+{{- define "athens.flureeSecretName" -}}
+{{- .Values.fluree.server.existingSecret | default (include "athens.flureeServer" .) }}
+{{- end }}
+
 {{- define "athens.flureeUrl" -}}
 {{- if include "athens.flureeServer" . }}
 {{- printf "http://%s:8090" (include "athens.flureeServer" .) }}

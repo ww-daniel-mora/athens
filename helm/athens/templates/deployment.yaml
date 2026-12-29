@@ -34,6 +34,26 @@ spec:
       securityContext:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      {{- if include "athens.flureeServer" . }}
+      initContainers:
+        - name: fluree-token
+          {{- with .Values.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: "{{ .Values.fluree.server.image.repository }}:{{ .Values.fluree.server.image.tag }}"
+          imagePullPolicy: {{ .Values.fluree.server.image.pullPolicy }}
+          command: [sh, -ec]
+          args:
+            # It names no user: Fluree would apply its own rules to one. Each start of the pod makes another.
+            - fluree token create --all --expires-in 5200w --private-key @/var/run/secrets/fluree/private-key > /var/run/fluree/token
+          volumeMounts:
+            - name: fluree-private-key
+              mountPath: /var/run/secrets/fluree
+              readOnly: true
+            - name: fluree-token
+              mountPath: /var/run/fluree
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           {{- with .Values.securityContext }}
@@ -59,7 +79,10 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }}
                   key: {{ .Values.bootstrap.tokenKey }}
-            {{- if .Values.fluree.existingSecret }}
+            {{- if include "athens.flureeServer" . }}
+            - name: FLUREE_TOKEN_FILE
+              value: /var/run/fluree/token
+            {{- else if .Values.fluree.existingSecret }}
             - name: FLUREE_TOKEN
               valueFrom:
                 secretKeyRef:
@@ -178,6 +201,11 @@ spec:
               subPath: logs
             - name: tmp
               mountPath: /tmp
+            {{- if include "athens.flureeServer" . }}
+            - name: fluree-token
+              mountPath: /var/run/fluree
+              readOnly: true
+            {{- end }}
             {{- if and .Values.smtp.enabled .Values.smtp.username }}
             - name: smtp-password
               mountPath: /var/run/secrets/athens
@@ -196,6 +224,17 @@ spec:
           {{- end }}
         - name: tmp
           emptyDir: {}
+        {{- if include "athens.flureeServer" . }}
+        - name: fluree-private-key
+          secret:
+            secretName: {{ include "athens.flureeSecretName" . }}
+            items:
+              - key: {{ .Values.fluree.server.privateKeyKey }}
+                path: private-key
+        - name: fluree-token
+          emptyDir:
+            medium: Memory
+        {{- end }}
         {{- if and .Values.smtp.enabled .Values.smtp.username }}
         - name: smtp-password
           secret:

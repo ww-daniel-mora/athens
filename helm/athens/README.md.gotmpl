@@ -37,8 +37,9 @@ They run on the processor. The sections below say what each service needs, and h
 
 ## Fluree
 
-The Fluree server of the chart asks for no token. A network policy lets only Athens reach
-it. In a cluster that does not enforce network policies, every pod can read and change the graph.
+The Fluree server of the chart asks for a token. The chart generates a private key at the first
+install, in a secret of the same name as the server, and Athens signs its token with it. A network
+policy also lets only Athens reach the server, in clusters that enforce those.
 
 To use a Fluree 5 server of your own, set `fluree.url` to its address. The chart then runs none:
 
