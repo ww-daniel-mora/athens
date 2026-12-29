@@ -2,8 +2,7 @@ import { createSystem, defaultConfig, defineConfig, defineRecipe, defineSlotReci
 import { spacing } from './spacing'
 import { semanticTokensV2Shape } from '../components/theme/rawSemanticTokens'
 
-// Overrides of Chakra's own theme. Semantic tokens are kept as {default, _dark}
-// and turned into Chakra's shape by toSemanticTokenValue() below.
+// Overrides of Chakra's own theme.
 
 const buttonIconFontSize = {
   xs: "16px",
@@ -12,27 +11,19 @@ const buttonIconFontSize = {
   lg: "32px",
 }
 
-const shadows = {
-  focusLight: '0 0 0 3px #0071DB',
-  focusDark: '0 0 0 3px #498eda',
-
-  focusInsetLight: 'inset 0 0 0 3px #0071DB',
-  focusInsetDark: 'inset 0 0 0 3px #498eda',
-
-  page: '0 0.25rem 1rem #00000055',
-}
-
+// What a theme can change is a custom property of its own (components/theme/themeFile.ts).
 const fonts = {
-  body: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',
-  default: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen-Sans,Ubuntu,Cantarell,"Helvetica Neue",sans-serif',
-  code: 'ui-monospace, Menlo, Monaco, "Cascadia Mono", "Segoe UI Mono", "Roboto Mono", "Oxygen Mono", "Ubuntu Monospace", "Source Code Pro","Fira Mono", "Droid Sans Mono", "Courier New", monospace;',
+  body: 'var(--athens-font)',
+  default: 'var(--athens-font)',
+  heading: 'var(--athens-font-title)',
+  code: 'var(--athens-font-code)',
 }
 
 const radii = {
   none: '0',
-  sm: '0.25rem',
-  md: '0.5rem',
-  lg: '1rem',
+  sm: 'var(--athens-corner-small)',
+  md: 'var(--athens-corner)',
+  lg: 'var(--athens-corner-large)',
   full: '9999px',
 }
 
@@ -45,6 +36,12 @@ const touchTarget = {
     minWidth: 'var(--touch-target)',
     minHeight: 'var(--touch-target)',
   },
+}
+
+// The picture and the edge that a theme can give to a button.
+const buttonFace = {
+  backgroundImage: 'var(--athens-button-image)',
+  boxShadow: 'var(--athens-button-shadow)',
 }
 
 const layerStyles = {
@@ -69,6 +66,38 @@ const layerStyles = {
       },
     },
   },
+  // A row of a menu. The one of what is open can reach the page, with a curve above and below.
+  menuRow: {
+    value: {
+      position: 'relative',
+      '&[data-active], &[data-active]:hover': {
+        color: 'var(--athens-current-text)',
+        background: 'var(--athens-current)',
+        borderRadius: 'var(--athens-current-corner)',
+        marginInlineEnd: 'calc(var(--athens-current-end) - var(--menu-gutter))',
+        overflow: 'visible',
+      },
+      '&[data-active]:not(:focus-visible)': {
+        boxShadow: 'var(--athens-current-shadow)',
+      },
+      '&[data-active]::before, &[data-active]::after': {
+        content: '""',
+        position: 'absolute',
+        insetInlineEnd: 0,
+        width: 'var(--athens-current-curve)',
+        height: 'var(--athens-current-curve)',
+        background: 'radial-gradient(circle at 0 0, transparent calc(var(--athens-current-curve) - 0.4px), var(--athens-current) var(--athens-current-curve))',
+        pointerEvents: 'none',
+      },
+      '&[data-active]::before': {
+        bottom: '100%',
+      },
+      '&[data-active]::after': {
+        top: '100%',
+        transform: 'scaleY(-1)',
+      },
+    },
+  },
   card: {
     value: {
       bg: 'background.upper',
@@ -83,22 +112,38 @@ const layerStyles = {
   },
 }
 
-// v2 semantic token shape: {default: X, _dark: Y}.
-// v3 semantic token shape: {value: X} (single value) or {value: {_light: X, _dark: Y}}
-// (condition-based) - see @chakra-ui/react's own theme/semantic-tokens/colors.js for the
-// authoritative example this matches.
-const toSemanticTokenValue = (entry) => {
-  const { default: base, ...conditions } = entry
-  const hasConditions = Object.keys(conditions).length > 0
-  return { value: hasConditions ? { _light: base, ...conditions } : base }
-}
-
 const toSemanticTokenGroup = (group) =>
-  Object.fromEntries(Object.entries(group).map(([key, entry]) => [key, toSemanticTokenValue(entry)]))
+  Object.fromEntries(Object.entries(group).map(([key, { default: value }]) => [key, { value }]))
+
+// Chakra's own names for colors. Its components use them wherever no recipe below says
+// otherwise, and its values would not follow a theme.
+const chakraColors = {
+  bg: {
+    DEFAULT: 'page', subtle: 'card', muted: 'fill', emphasized: 'hover', panel: 'popup',
+  },
+  fg: {
+    DEFAULT: 'text', muted: 'text-quiet', subtle: 'text-quiet',
+    error: 'error', warning: 'warning', success: 'success', info: 'info',
+  },
+  border: {
+    DEFAULT: 'divider', muted: 'divider', subtle: 'divider', emphasized: 'border',
+    error: 'error', warning: 'warning', success: 'success', info: 'info',
+  },
+  gray: {
+    contrast: 'page', fg: 'text', subtle: 'fill', muted: 'hover', emphasized: 'press',
+    solid: 'text', focusRing: 'focus', border: 'divider',
+  },
+}
 
 const semanticTokens = {
   shadows: toSemanticTokenGroup(semanticTokensV2Shape.shadows),
-  colors: toSemanticTokenGroup(semanticTokensV2Shape.colors),
+  colors: {
+    ...Object.fromEntries(Object.entries(chakraColors).map(([group, names]) => [
+      group,
+      Object.fromEntries(Object.entries(names).map(([key, name]) => [key, { value: `var(--athens-${name})` }])),
+    ])),
+    ...toSemanticTokenGroup(semanticTokensV2Shape.colors),
+  },
 }
 
 const sizes = {
@@ -158,6 +203,7 @@ const recipes = {
           },
         },
         solid: {
+          ...buttonFace,
           bg: 'interaction.surface',
           color: 'inherit',
           _hover: {
@@ -183,6 +229,7 @@ const recipes = {
           },
         },
         outline: {
+          ...buttonFace,
           bg: 'transparent',
           // Chakra's own outline text color resolves to a near-black in dark
           // mode (1.06:1 on background.upper); take it from the semantic tokens.
@@ -340,6 +387,10 @@ const slotRecipes = {
         color: 'foreground.secondary',
         fontSize: '0.75em',
         fontWeight: '700',
+      },
+      itemCommand: {
+        color: 'foreground.secondary',
+        opacity: 1,
       },
       item: {
         ...touchTarget,
@@ -702,7 +753,44 @@ const config = defineConfig({
     '::highlight(link-offer-other)': {
       textDecoration: 'underline dashed 2px var(--link-offer-line)',
     },
+    // Icons take the weight of their lines from the theme.
+    'svg.tabler-icon': {
+      strokeWidth: 'var(--athens-icon-weight)',
+    },
+    // Chakra declares its tokens again on `.chakra-theme`, so inside these they follow the
+    // properties set here. A menu, and the page's line, can have letters of their own.
+    '.menu-letters': {
+      '--athens-text': 'var(--athens-menu-text)',
+      '--athens-text-quiet': 'var(--athens-menu-text-quiet)',
+      color: 'var(--athens-menu-text)',
+    },
+    '.menu-surface': {
+      backgroundColor: 'var(--athens-menu)',
+      backgroundImage: 'var(--athens-menu-image)',
+    },
+    '.line-surface': {
+      '--athens-text': 'var(--athens-line-text)',
+      '--athens-text-quiet': 'var(--athens-line-text-quiet)',
+      color: 'var(--athens-line-text)',
+    },
+    // A page inside a menu, such as an item of the right sidebar.
+    '.page-surface': {
+      '--athens-text': 'var(--page-text)',
+      '--athens-text-quiet': 'var(--page-text-quiet)',
+      color: 'var(--page-text)',
+    },
+    // Over the page, the menu has no page to reach.
+    '@media (max-width: 767.98px)': {
+      '.menu-surface': {
+        '--athens-current-end': 'var(--menu-gutter)',
+        '--athens-current-curve': '0px',
+        '--athens-current-corner': 'var(--athens-corner-small)',
+      },
+    },
     ':root': {
+      '--menu-gutter': '0.625rem',
+      '--page-text': 'var(--athens-text)',
+      '--page-text-quiet': 'var(--athens-text-quiet)',
       '--navigation-bar-height': 'calc(48px + var(--safe-area-inset-bottom))',
       // On top of a keyboard it is not at the edge of the screen.
       '--editing-bar-height':
@@ -713,7 +801,7 @@ const config = defineConfig({
       // The height of the bar in the document; the rules above set it. Nothing
       // scrolls or opens underneath the bar, since --app-height leaves it out.
       '--bottom-bar-height': '0px',
-      '--link-offer-line': 'var(--chakra-colors-highlight)',
+      '--link-offer-line': 'var(--athens-badge)',
       // What the messages leave free over that for the dictation bar or the offered links.
       '--dictation-room': '0px',
       '--touch-target': '44px',
@@ -744,6 +832,9 @@ const config = defineConfig({
       lineHeight: '1.5',
       height: 'var(--app-height)',
       fontFamily: 'default',
+    },
+    '#main-layout': {
+      backgroundImage: 'var(--athens-page-image)',
     },
     // Design-language principle: motion honors reduced-motion preferences.
     // One rule here replaces per-component handling.
@@ -781,7 +872,6 @@ const config = defineConfig({
     tokens: {
       radii: toTokenGroup(radii),
       fonts: toTokenGroup(fonts),
-      shadows: toTokenGroup(shadows),
       sizes: toTokenGroup(sizes),
     },
     semanticTokens,

@@ -3,8 +3,8 @@
 Athens should feel like a calm, precise thinking surface: the graph and the
 user's words are primary; application chrome stays quiet until it is useful.
 This document records durable interface decisions. The Chakra semantic tokens
-in `src/js/components/theme/rawSemanticTokens.ts` remain the implementation
-source of truth.
+in `src/js/components/theme/rawSemanticTokens.ts` name what a color or shadow is
+for, and a theme gives its value.
 
 ## Principles
 
@@ -28,7 +28,7 @@ source of truth.
 
 ## Foundations
 
-- Use the system font stack and existing type scale. Task titles inherit block
+- Use the typefaces of the theme and the existing type scale. Task titles inherit block
   typography; metadata uses `sm` or `xs`, never illegibly faint helper text.
 - Use the existing 4/8px rhythm and `sm`/`md` radii. Fully round shapes are for
   avatars, status dots, and true pills—not every piece of metadata.
@@ -41,6 +41,25 @@ source of truth.
 - Compact task status glyphs remain 16px visually but sit inside at least a
   24px pointer/keyboard target. Align the glyph with the title's first line,
   never with the full height of a wrapped title.
+
+## Themes
+
+- **Nameplate is the voice.** Athens ships with it. The menus take the color of
+  the graph, the open row leads into the white page, and titles have flared
+  letters.
+- **A theme changes the look, not the place.** It is a CSS file that sets the
+  properties in `src/js/components/theme/themeFile.ts`. A button is in the same
+  place in each theme.
+- **A component uses a token.** A fixed color, corner, shadow or typeface in a
+  component stays behind when the theme changes. When no token fits, ask what the
+  value is for before you add a property, since themes then have to know it.
+- **A menu has letters of its own.** `menu-letters`, `menu-surface`,
+  `line-surface` and `page-surface` in `theme.js`, beside `chakra-theme`, say
+  which surface a part of the screen is.
+- **Every shipped theme can be read.** `test/e2e/themes.spec.ts` checks the
+  contrast of each, in both modes.
+
+The website has a page on building a theme.
 
 ## Menus
 

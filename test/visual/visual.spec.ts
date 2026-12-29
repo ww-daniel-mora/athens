@@ -34,7 +34,7 @@ test.beforeEach(async ({ page }) => {
 
 const toggleTheme = async (page: Page) => {
   await page.getByTestId('account-menu').click();
-  await page.getByRole('menuitemcheckbox', { name: /^Dark theme/ }).click();
+  await page.getByRole('menuitemcheckbox', { name: /^Dark mode/ }).click();
   await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
 };
 

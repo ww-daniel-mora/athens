@@ -18,10 +18,10 @@
                                     (graph/page-title @(rf/subscribe [:current-route/uid])))
         is-open? (left-sidebar-subs/get-widget-open? "shortcuts")]
     [:> Widget
-     {:pr            4
-      :defaultIsOpen is-open?}
+     {:defaultIsOpen is-open?}
      [:> WidgetHeader {:title "Shortcuts"
-                       :pl    6}
+                       :pl    6
+                       :pr    4}
       [:> WidgetToggle {:onClick #(rf/dispatch [:left-sidebar.widgets/toggle-widget "shortcuts"])}]]
 
      [:> WidgetBody

@@ -234,16 +234,6 @@
   (= (get-os) :mac))
 
 
-;; Chakra v3 has no color-mode JS state to sync (useColorMode is gone) - its _dark/_light theme
-;; conditions resolve from a plain .dark/.light CSS class on an ancestor instead (see
-;; @chakra-ui/react's own default conditions: ".dark &" / ":root &, .light &"). Kept alongside
-;; Athens's own pre-existing is-theme-dark/is-theme-light classes (used by Athens's own CSS)
-;; rather than replacing them, so both class systems stay in sync.
-(def ^:private theme-class->color-mode-class
-  {"is-theme-dark"  "dark"
-   "is-theme-light" "light"})
-
-
 (defn app-classes
   ([{:keys [os theme-dark?]}]
    (let [theme-class (if theme-dark? "is-theme-dark" "is-theme-light")]
@@ -253,8 +243,7 @@
         :linux "os-linux"
         "os-linux")
       "is-web"
-      theme-class
-      (theme-class->color-mode-class theme-class)])))
+      theme-class])))
 
 
 (defn add-body-classes
@@ -264,15 +253,16 @@
       (.add cl class))))
 
 
-(defn switch-body-classes
-  [[from to]]
-  (let [cl js/document.body.classList]
-    (.add cl to)
-    (.remove cl from)
-    (when-let [color-mode-to (theme-class->color-mode-class to)]
-      (.add cl color-mode-to))
-    (when-let [color-mode-from (theme-class->color-mode-class from)]
-      (.remove cl color-mode-from))))
+(defn show-mode!
+  "Shows the dark mode, or the light one. The class for themes and Chakra is on the root
+  element, where their properties are; the body has one of its own."
+  [dark?]
+  (doto js/document.documentElement.classList
+    (.toggle "dark" dark?)
+    (.toggle "light" (not dark?)))
+  (doto js/document.body.classList
+    (.toggle "is-theme-dark" dark?)
+    (.toggle "is-theme-light" (not dark?))))
 
 
 (defn shortcut-key?
