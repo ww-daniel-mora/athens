@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.38 (2026-12-29)
+
+### Fix
+
+- an answer of the single sign-on provider that cannot be read is no answer
+- an expired invite says so in the settings
+
+### Refactor
+
+- talking to the single sign-on provider is a library
+- passwords, tokens and comparing secrets are a library
+
 ## v3.0.0-beta.37 (2026-12-29)
 
 ### Feat
