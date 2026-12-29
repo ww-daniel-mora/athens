@@ -12,7 +12,6 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events]
-    [athens.events.users]
     [athens.features.graph.core           :as graph]
     [athens.features.reactions.core       :as reactions]
     [athens.features.records.core         :as records]

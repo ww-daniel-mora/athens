@@ -4,6 +4,7 @@
   (:require
     [athens.features.graphs.core        :as graphs]
     [athens.features.notifications.core :as notifications]
+    [athens.features.people.core        :as people]
     [athens.features.session.core       :as session]
     [athens.features.sync.core          :as sync]
     [athens.lib.logging.core            :as log]
@@ -62,7 +63,7 @@
      :db         (session/signed-in db answer)
      :dispatch-n [(sync/connect server)
                   (graphs/load)
-                  [:users/fetch-directory!]]}))
+                  (people/load)]}))
 
 
 (rf/reg-event-fx
@@ -182,7 +183,7 @@
   ::name-saved
   (fn [{:keys [db]} [_ user]]
     {:db       (session/account-changed db user)
-     :dispatch [:users/fetch-directory!]}))
+     :dispatch (people/load)}))
 
 
 (rf/reg-event-db

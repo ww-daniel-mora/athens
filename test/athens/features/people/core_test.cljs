@@ -109,6 +109,47 @@
                     #(swap! rf-db/app-db dissoc :users/directory)])))))
 
 
+(deftest the-name-of-an-account
+  (testing "is found by its id"
+    (is (= "grace" (people/name-of (state ada [ada grace]) "8b2e7d44-grace")))
+    (reset! rf-db/app-db (state ada [ada grace]))
+    (is (= "grace" (people/name-of "8b2e7d44-grace"))))
+
+  (testing "is nil for an account that is not in the list, for nil, and before there is a list"
+    (is (nil? (people/name-of (state ada [ada]) "8b2e7d44-grace")))
+    (is (nil? (people/name-of (state ada [ada]) nil)))
+    (is (nil? (people/name-of {} "3f9c1a20-ada"))))
+
+  (testing "a view follows the answer"
+    (reset! rf-db/app-db {})
+    (rf/clear-subscription-cache!)
+    (is (= [nil "Ada Lovelace" "Ada King"]
+           (follow #(people/name-of "3f9c1a20-ada")
+                   [#(swap! rf-db/app-db assoc :users/directory [grace ada])
+                    #(swap! rf-db/app-db assoc :unrelated 1)
+                    #(swap! rf-db/app-db assoc :users/directory [(assoc ada :user/display-name "Ada King")])])))))
+
+
+(deftest asking-the-server
+  (let [restore (rf/make-restore-fn)
+        asked   (atom [])]
+    (rf/reg-fx :api #(swap! asked conj %))
+    (try
+      (reset! rf-db/app-db {:users/directory [ada]})
+      (rf/dispatch-sync (people/load))
+      (let [{:keys [path all? read on-success on-failure]} (peek @asked)]
+        (testing "asks for all the active accounts"
+          (is (= ["/users" true] [path all?]))
+          (is (= grace (read {:uid "8b2e7d44-grace" :displayName "grace"}))))
+        (testing "keeps the list when there is no answer"
+          (rf/dispatch-sync (conj on-failure {:status 0}))
+          (is (= ["Ada Lovelace"] (people/everyone @rf-db/app-db))))
+        (testing "takes the list over"
+          (rf/dispatch-sync (conj on-success [grace ada]))
+          (is (= ["grace" "Ada Lovelace"] (people/everyone @rf-db/app-db)))))
+      (finally (restore)))))
+
+
 (deftest writing-the-page-of-a-person
   (testing "the title is @ and the name"
     (is (= "@Ada" (people/page "Ada")))

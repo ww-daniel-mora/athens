@@ -70,7 +70,7 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   await page.goto('/');
   await page.waitForSelector('[data-athens-ready="true"]');
 
-  // The admin's own in-memory user directory (athens.events.users) used
+  // The admin's own in-memory user directory (athens.features.people) used
   // to be fetched only at that session's own login/profile-update, never
   // when a DIFFERENT account joined mid-session - without this,
   // people/mentioned would silently find no match for a brand new

@@ -9,7 +9,6 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events]
-    [athens.events.users]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
@@ -260,7 +259,7 @@
                (rf/reg-event-fx :stage/fail-db-load (fn [_ _] (swap! seen conj :load-failed) nil))
                (rf/reg-event-fx :athens.features.login.impl.events/check-again (fn [_ [_ then]] (swap! seen conj [:verify then]) nil))
                (rf/reg-event-fx :athens.features.login.impl.events/ended (fn [_ _] (swap! seen conj :login) nil))
-               (rf/reg-event-fx :users/directory-fetched (fn [_ [_ users]] (swap! seen conj [:users users]) nil))
+               (rf/reg-event-fx :athens.features.people.impl.events/loaded (fn [_ [_ users]] (swap! seen conj [:users users]) nil))
                (rf/reg-event-fx :alert/js (fn [_ [_ text]] (swap! seen conj [:alert text]) nil))
                (rf/reg-event-fx :navigate (fn [_ [_ to]] (swap! seen conj [:navigate to]) nil))
                (rf/reg-event-fx :athens.features.notifications.impl.telling/connected

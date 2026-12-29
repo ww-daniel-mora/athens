@@ -5,6 +5,7 @@
     [athens.features.graphs.core        :as graphs]
     [athens.features.login.core         :as login]
     [athens.features.notifications.core :as notifications]
+    [athens.features.people.core        :as people]
     [athens.features.session.core       :as session]
     [athens.features.sync.core          :as sync]
     [cljs.test                          :refer-macros [deftest is testing]]
@@ -27,7 +28,7 @@
 
 
 (def ^:private opening
-  [(sync/connect server) (graphs/load) [:users/fetch-directory!]])
+  [(sync/connect server) (graphs/load) (people/load)])
 
 
 (defn- heard!
@@ -43,7 +44,7 @@
   (rf/reg-fx :toast #(swap! world update :toasts conj (js->clj % :keywordize-keys true)))
   (doseq [event [(first (sync/connect server))
                  (first (graphs/load))
-                 :users/fetch-directory!
+                 (first (people/load))
                  (first (sync/log-out [:next]))
                  (first (sync/logged-out "u"))
                  (first (notifications/forget-remembered "u"))

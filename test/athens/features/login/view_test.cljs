@@ -6,6 +6,7 @@
     [athens.card-stage            :as stage]
     [athens.features.login.core   :as login]
     [athens.features.login.view   :as view]
+    [athens.features.people.core  :as people]
     [cljs.test                    :refer-macros [async deftest is testing]]
     [re-frame.core                :as rf]
     [re-frame.db                  :as rf-db]
@@ -181,7 +182,7 @@
   (async done
          (stage/stage
            (stage/signed-in stage/ada {:oidc-enabled true})
-           [:users/fetch-directory! (first (login/log-out))]
+           [(first (people/load)) (first (login/log-out))]
            done
            (fn []
              (let [left (atom 0)]
@@ -215,7 +216,7 @@
                        (.then (fn []
                                 (testing "shows the saved name, and asks for the people again"
                                   (is (re-find #"ProfileAda L" (stage/text el)))
-                                  (is (= [[:users/fetch-directory!]] @stage/heard)))
+                                  (is (= [(people/load)] @stage/heard)))
                                 (reset! stage/asked [])
                                 (stage/click! el "Connect single sign-on")))
                        (.then #(stage/set!* (field el "input[type=password]") "secret one"))

@@ -22,6 +22,7 @@
     [athens.common-db               :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.db                      :as db]
+    [athens.features.people.core    :as people]
     [athens.features.session.core   :as session]
     [re-frame.core                  :as rf]
     [reagent.core                   :as r]))
@@ -77,21 +78,18 @@
   first, and their names. An account that is not in the list has its uid as its
   name."
   [properties]
-  (let [names (into {}
-                    (map (juxt :user/uid :user/display-name))
-                    @(rf/subscribe [:users/directory]))]
-    (->> (get properties ":reactions")
-         :block/properties
-         (map (fn [[emoji {people :block/properties}]]
-                (let [user-ids (->> people
-                                    (map (fn [[user-id block]]
-                                           [(-> block :block/edits last :event/time :time/ts)
-                                            user-id]))
-                                    (sort-by first)
-                                    (mapv second))]
-                  [emoji user-ids (mapv #(or (get names %) %) user-ids)])))
-         (sort-by first)
-         (into []))))
+  (->> (get properties ":reactions")
+       :block/properties
+       (map (fn [[emoji {accounts :block/properties}]]
+              (let [user-ids (->> accounts
+                                  (map (fn [[user-id block]]
+                                         [(-> block :block/edits last :event/time :time/ts)
+                                          user-id]))
+                                  (sort-by first)
+                                  (mapv second))]
+                [emoji user-ids (mapv #(or (people/name-of %) %) user-ids)])))
+       (sort-by first)
+       (into [])))
 
 
 (defn shown

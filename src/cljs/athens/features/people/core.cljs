@@ -4,15 +4,23 @@
   The name of a person is the name of their account. A person has a page, titled
   `@` and the name, such as `@Ada`.
 
-  `me` and `everyone` have two forms. Call them without an argument in a view,
+  `me`, `everyone` and `name-of` have two forms. Call them without an argument in a view,
   which updates when the answer changes. Give them the app state in other code,
   such as an event handler."
+  (:refer-clojure :exclude [load])
   (:require
-    [athens.events.users   :as users]
-    [athens.features.session.core :as session]
-    [athens.lib.links.core :as links]
-    [clojure.string        :as str]
-    [re-frame.core         :as rf]))
+    [athens.features.people.impl.events :as events]
+    [athens.features.session.core       :as session]
+    [athens.lib.links.core              :as links]
+    [clojure.string                     :as str]
+    [re-frame.core                      :as rf]))
+
+
+(defn load
+  "Returns the event that asks the server for the active accounts. Without an answer, the
+  list stays as it was. The server also sends the list by itself when someone joins."
+  []
+  [::events/load])
 
 
 (defn me
@@ -34,7 +42,7 @@
   ([]
    @(rf/subscribe [::everyone]))
   ([db]
-   (names (users/directory-value db))))
+   (names (events/directory db))))
 
 
 (rf/reg-sub
@@ -45,9 +53,25 @@
 
 (rf/reg-sub
   ::everyone
-  :<- [:users/directory]
+  :<- [::events/directory]
   (fn [directory _]
     (names directory)))
+
+
+(defn name-of
+  "Returns the name of the active account with this `:user/uid`, or nil when the list has
+  none."
+  ([user-uid]
+   @(rf/subscribe [::name-of user-uid]))
+  ([db user-uid]
+   (some #(when (= user-uid (:user/uid %)) (:user/display-name %))
+         (events/directory db))))
+
+
+(rf/reg-sub
+  ::name-of
+  (fn [db [_ user-uid]]
+    (name-of db user-uid)))
 
 
 (defn page

@@ -5,7 +5,6 @@
   param, used to share a link to a specific remote graph."
   (:require
     [athens.db                          :as db]
-    [athens.events.users]
     [athens.features.login.core         :as login]
     [athens.features.notifications.core :as notifications]
     [athens.features.sync.core          :as sync]

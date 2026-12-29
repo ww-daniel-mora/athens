@@ -13,7 +13,6 @@
     [athens.db                            :as db]
     [athens.effects]
     [athens.events]
-    [athens.events.users]
     [athens.features.comments.core        :as comments]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
