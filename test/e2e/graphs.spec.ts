@@ -4,7 +4,11 @@ import { bootWithFeatures, createPage, exactBlock, saveLastBlock } from './utils
 
 const switcher = (page: Page) => page.locator('.graph-switcher');
 const row = (page: Page, name: string | RegExp) => page.getByRole('menuitem', { name });
-const ready = (page: Page) => expect(page.locator('[data-athens-ready="true"]')).toBeVisible();
+// Each graph is a load of the whole page, which takes seconds in a build for tests.
+const ready = (page: Page) => expect(page.locator('[data-athens-ready="true"]')).toBeVisible({ timeout: 30_000 });
+
+// A test here loads the page up to eight times.
+test.describe.configure({ timeout: 120_000 });
 
 const newGraph = async (page: Page, name: string, color: string) => {
     await switcher(page).click();
@@ -15,15 +19,16 @@ const newGraph = async (page: Page, name: string, color: string) => {
     await form.locator('label').filter({ has: page.getByRole('radio', { name: color }) }).click();
     await expect(form.getByRole('radio', { name: color })).toBeChecked();
     await form.getByRole('button', { name: 'Make graph' }).click();
-    await expect(page).toHaveURL(/\/g\/[a-z0-9]+\/(#.*)?$/);
+    await expect(page).toHaveURL(/\/g\/[a-z0-9]+\/(#.*)?$/, { timeout: 30_000 });
     await ready(page);
     await expect(switcher(page)).toContainText(name);
 };
 
 const goTo = async (page: Page, name: string) => {
+    await ready(page);
     await switcher(page).click();
     await row(page, new RegExp(name)).click();
-    await expect(switcher(page)).toContainText(name);
+    await expect(switcher(page)).toContainText(name, { timeout: 30_000 });
     await ready(page);
 };
 
