@@ -129,7 +129,7 @@
    [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}} [:> BellIcon]]
    "Notifications"
    (when-let [label (notifications/unread-label unread)]
-     [:> Badge {:bg "gold" :color "goldContrast" :marginStart "auto"} (str label " new")])])
+     [:> Badge {:bg "badge" :color "badgeContrast" :marginStart "auto"} (str label " new")])])
 
 
 (defn- bell
@@ -143,8 +143,8 @@
    [:> BellIcon]
    (when-let [label (notifications/unread-label unread)]
      [:> Badge {:position "absolute"
-                :bg       "gold"
-                :color    "goldContrast"
+                :bg       "badge"
+                :color    "badgeContrast"
                 :right    "-3px"
                 :bottom   "-1px"
                 :zIndex   1} label])])

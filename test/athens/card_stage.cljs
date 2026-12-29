@@ -4,6 +4,7 @@
     ["/theme/theme" :refer [theme]]
     ["@chakra-ui/react" :refer [ChakraProvider]]
     [athens.features.session.core :as session]
+    [athens.features.themes.core  :as themes]
     [athens.subs]
     [cljs.test                    :refer-macros [is]]
     [re-frame.core                :as rf]
@@ -111,19 +112,32 @@
          (every? #(some-> (namespace %) (.startsWith (str "athens.features." brick "."))) holding))))
 
 
+(defn- with-theme!
+  "Gives the document the colors of the theme. Returns a function that takes them away."
+  []
+  (let [style (.. js/document -documentElement -style)
+        theme (js/Object.entries (themes/style (themes/chosen) false))]
+    (doseq [[property value] theme]
+      (.setProperty style property value))
+    #(doseq [[property] theme]
+       (.removeProperty style property))))
+
+
 (defn drawn
   "Draws `component` in a new element, calls `f` with it and removes it. `f` returns a
   promise."
   [component f]
-  (let [el   (js/document.createElement "div")
-        _    (js/document.body.appendChild el)
-        root (rdom/create-root el)]
+  (let [take-theme-away! (with-theme!)
+        el               (js/document.createElement "div")
+        _                (js/document.body.appendChild el)
+        root             (rdom/create-root el)]
     (rdom/render root [:> ChakraProvider {:value theme} component])
     (-> (tick)
         (.then #(f el))
         (.finally (fn []
                     (rdom/unmount root)
-                    (.remove el))))))
+                    (.remove el)
+                    (take-theme-away!))))))
 
 
 (defn stage

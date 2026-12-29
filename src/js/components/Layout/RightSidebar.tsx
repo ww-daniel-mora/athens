@@ -62,7 +62,7 @@ export const RightSidebar = (props: RightSidebarProps) => {
           as={motion.div}
           {...layoutAnimation}
           zIndex={isNarrowViewport ? 2 : 1}
-          bg="background.floor"
+          className="chakra-theme menu-letters menu-surface"
           transitionProperty="background"
           transitionTimingFunction="ease-in-out"
           transitionDuration="fast"
@@ -78,7 +78,7 @@ export const RightSidebar = (props: RightSidebarProps) => {
           // Stands clear of a cutout on the right, where MainContent's reserved
           // space ends too, keeping its width. The shadow paints the strip left.
           right="var(--safe-area-inset-right)"
-          boxShadow="var(--safe-area-inset-right) 0 0 {colors.background.floor}"
+          boxShadow="var(--safe-area-inset-right) 0 0 {colors.background.menu}"
         >
           {/* The drawer's width is not the saved one, so there is nothing to resize. */}
           {!isNarrowViewport && <RightSidebarResizeControl
@@ -125,6 +125,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
   const className = { "page": "node-page", "block": "block-page", "graph": "graph-page" }[type];
   return (
     <VStack
+      className="chakra-theme page-surface"
       bg="background.upper"
       borderRadius="md"
       overflow="hidden"

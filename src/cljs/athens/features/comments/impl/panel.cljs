@@ -164,7 +164,7 @@
                                      :default-verbatim-paste? true
                                      :keyboard-navigation?    false
                                      :style                   {:opacity 1
-                                                               :background-color "var(--chakra-colors-background-attic)"
+                                                               :background-color "var(--athens-raised)"
                                                                :minHeight "100%"
                                                                :border-radius "var(--chakra-radii-sm)"}}]
               [editor/field block-o state-hooks]))]

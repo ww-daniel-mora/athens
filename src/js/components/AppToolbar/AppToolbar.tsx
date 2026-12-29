@@ -7,9 +7,9 @@ import {
   SearchIcon,
 } from '@/Icons/Icons';
 import { Box, Button, ButtonGroup, ButtonGroupProps, ButtonProps, Flex, IconButton, Text } from '@chakra-ui/react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
 import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
-import { LayoutContext, layoutAnimationTransition } from "@/Layout/useLayoutState";
+import { LayoutContext } from "@/Layout/useLayoutState";
 import { reusableToast } from '@/utils/reusableToast';
 import { toaster } from '@/utils/toaster';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
@@ -55,7 +55,7 @@ interface PageButtonProps extends ButtonProps {
 /** A button of the page's line: an icon, and a word where the line has room for it. */
 const PageButton = ({ name, keys, word, children, ...rest }: PageButtonProps) => (
   <SimpleTooltip label={keys ? `${name} (${keys})` : name}>
-    <Button aria-label={name} px={2} gap={1.5} {...rest}>
+    <Button aria-label={name} px={2} gap={1.5} backgroundImage="var(--athens-button-image)" boxShadow="var(--athens-button-shadow)" {...rest}>
       {children}
       <Text as="span" css={{ display: 'none', '@container page-line (min-width: 34rem)': { display: 'inline' } }}>
         {word}
@@ -73,8 +73,9 @@ const DictationToolbarButton = ({ stage, keys, onClick }: { stage: DictationStag
       keys={keys}
       word={label}
       aria-disabled={disabled || undefined}
-      data-active={color ? true : undefined}
-      color={disabled ? 'foreground.tertiary' : color}
+      {...(disabled ? { color: 'foreground.tertiary' }
+        : color ? { color, 'data-active': true }
+          : { color: 'accentContrast', bg: 'accent', _hover: { bg: 'accent', opacity: 0.9 }, ml: 1 })}
       // Taking the press keeps focus and the caret in the editor.
       onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
       onClick={disabled ? undefined : onClick}
@@ -134,6 +135,11 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       // Lines up with a docked sidebar.
       minWidth={isLeftSidebarDocked ? mainSidebarWidth + "px" : 0}
       flexShrink={0}
+      height="100%"
+      alignItems="center"
+      // While the menu is hidden, this corner is what is left of it.
+      className={`chakra-theme menu-letters${isLeftSidebarDocked ? '' : ' menu-surface'}`}
+      borderBottomRightRadius="md"
     >
       <ToolbarButtonGroup pr={3} pl={4}>
         <IconButton
@@ -168,7 +174,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       right={isRightSidebarDocked ? `calc(${unsavedRightSidebarWidth}vw + var(--safe-area-inset-right))` : 0}
       zIndex={2}
       bottom="auto"
-      className="toolbar"
+      className={`toolbar chakra-theme ${isNarrowViewport ? 'menu-letters menu-surface' : 'line-surface'}`}
       // It lies over the top of the page. While that shows through, only its own
       // controls and what they open take the pointer.
       pointerEvents={isScrolledPastTitle["mainContent"] ? "auto" : "none"}
@@ -191,10 +197,29 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
           key="page line"
           flex="1 1 0%"
           minWidth={0}
+          alignSelf="stretch"
           alignItems="center"
           justifyContent="flex-end"
+          position="relative"
           css={{ containerType: 'inline-size', containerName: 'page-line' }}
         >
+          {!isNarrowViewport && (
+            <Box
+              className="header-content-backdrop"
+              position="absolute"
+              zIndex={-1}
+              top="calc(-1 * var(--safe-area-inset-top))"
+              right={isRightSidebarDocked ? 0 : "calc(-1 * var(--safe-area-inset-right))"}
+              bottom={0}
+              left={0}
+              borderBottom="1px solid"
+              borderColor={isScrolledPastTitle["mainContent"] ? 'separator.divider' : 'transparent'}
+              css={{
+                backgroundColor: isScrolledPastTitle["mainContent"] ? 'var(--athens-line)' : 'var(--athens-line-at-top)',
+                backgroundImage: 'var(--athens-line-image)',
+              }}
+            />
+          )}
           <ToolbarButtonGroup key="page name" flex="1 1 0%" minWidth={0} pl={4} pr={2} gap={1}>
             {isScrolledPastTitle["mainContent"] && pageName && (
               <>
@@ -228,41 +253,6 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
             )}
           </ToolbarButtonGroup>
         </Flex>
-
-        {(isScrolledPastTitle["mainContent"] && (
-          <Box
-            as={motion.div}
-            key="header-backdrop"
-            className="header-content-backdrop"
-            backdropFilter={`blur(10px)`}
-            _after={{
-              content: "''",
-              position: "absolute",
-              inset: 0,
-              bg: "background.floor",
-              transitionProperty: "background",
-              transitionTimingFunction: "ease-in-out",
-              transitionDuration: "fast",
-              opacity: 0.7,
-            }}
-            position="absolute"
-            zIndex={-1}
-            borderBottom="1px solid"
-            borderColor="separator.divider"
-            height="100%"
-            top={0}
-            // A docked sidebar starts after the left inset; `left` below does not count it.
-            marginLeft={isLeftSidebarDocked ? "var(--safe-area-inset-left)" : 0}
-            right={0}
-            initial={{ opacity: 0, left: isLeftSidebarDocked ? mainSidebarWidth : 0 }}
-            animate={{
-              opacity: 1,
-              left: isLeftSidebarDocked ? mainSidebarWidth : 0,
-              transition: layoutAnimationTransition,
-            }}
-            exit={{ opacity: 0 }}
-          />
-        ))}
       </AnimatePresence>
     </Flex>);
 };

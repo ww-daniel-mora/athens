@@ -51,7 +51,8 @@ export const MainSidebar = (props) => {
             as={motion.div}
             userSelect="none"
             key="main sidebar"
-            bg="background.upper"
+            className="chakra-theme menu-letters menu-surface"
+            boxShadow="var(--athens-menu-edge)"
             transitionProperty="background"
             transitionTimingFunction="ease-in-out"
             transitionDuration="fast"

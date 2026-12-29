@@ -13,6 +13,7 @@
     [athens.features.install.core :as install]
     ;; Required to be loaded: it registers its entries of the block menu.
     [athens.features.rewriting.core]
+    [athens.features.themes.core :as themes]
     [athens.interceptors]
     [athens.lib.logging.core :as log]
     [athens.listeners :as listeners]
@@ -87,6 +88,7 @@
   (telemetry/init!)
   (style/init)
   (init-styles)
+  (themes/start!)
   (listeners/init)
   (install/start!)
   (when-not (graphs/go-to-last!)

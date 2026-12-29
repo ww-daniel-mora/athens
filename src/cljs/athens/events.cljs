@@ -122,11 +122,8 @@
 (reg-event-fx
   :theme/set
   (fn [{:keys [db]} _]
-    (let [dark? (boolean (-> db :athens/persist :theme/dark))]
-      (util/switch-body-classes (if dark?
-                                  ["is-theme-light" "is-theme-dark"]
-                                  ["is-theme-dark" "is-theme-light"]))
-      (set-theme-color! dark?))
+    (util/show-mode! (boolean (-> db :athens/persist :theme/dark)))
+    (set-theme-color!)
     {}))
 
 

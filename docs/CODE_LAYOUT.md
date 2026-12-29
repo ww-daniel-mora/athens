@@ -47,6 +47,7 @@ exists. For the others, the last column says where that code is.
 | `features/reactions/` | the emoji on a block or comment | in place |
 | `features/editor/` | the field that is typed in and what each key does there, the "/" menu (a feature adds its entries with `add-command!`), autocomplete, paste, and the edits that move a block | in place |
 | `features/help/` | the help: syntax and keyboard shortcuts | in place |
+| `features/themes/` | how Athens looks: the themes that come with it, those people add, and the choice between them | in place |
 | `features/install/` | Athens as an app: installing it, and the page that shows when its server cannot be reached (`resources/public/service-worker.js`) | in place |
 | `features/shortcuts/` | the one list of keyboard shortcuts, and which one a key press is | in place |
 | `features/search/` | finding or making a page | `views/athena.cljs` |

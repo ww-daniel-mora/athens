@@ -50,7 +50,7 @@
                       :alignSelf    "center"
                       :fontSize     "xs"
                       :color        "foreground.secondary"
-                      :bg           "transparent"
+                      :variant      "ghost"
                       :borderRadius "full"
                       :css          {"span" {:display "contents"}}}
        [:> EllipsisHorizontalIcon]]]

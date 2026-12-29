@@ -1,0 +1,108 @@
+/* Nameplate, the default theme of Athens. It has every property that a theme can set, so it
+   is the one to copy. The menus take the color of the graph, and the open row leads into the
+   white page. https://ww-daniel-mora.github.io/athens/themes/build-a-theme/ */
+
+:root {
+  --athens-name: "Nameplate";
+
+  /* Surfaces */
+  --athens-page: #fff;
+  --athens-page-image: none;
+  --athens-menu: color-mix(in srgb, var(--graph-color) 17%, #fff);
+  --athens-menu-image: none;
+  --athens-line: var(--athens-page);
+  --athens-line-at-top: transparent;
+  --athens-line-image: none;
+  --athens-card: #faf8fa;
+  --athens-raised: #fff;
+  --athens-sunken: #f3f0f3;
+  --athens-popup: #fff;
+
+  /* Words */
+  --athens-text: #1f1c1f;
+  --athens-text-quiet: #575257;
+  --athens-text-faint: #c6c1c6;
+  --athens-link: #0062be;
+  --athens-menu-text: var(--athens-text);
+  --athens-menu-text-quiet: var(--athens-text-quiet);
+  --athens-line-text: var(--athens-text);
+  --athens-line-text-quiet: var(--athens-text-quiet);
+
+  /* Edges */
+  --athens-divider: rgb(0 0 0 / 13%);
+  --athens-border: rgb(0 0 0 / 22%);
+  --athens-menu-edge: none;
+  --athens-popup-shadow: 0 6px 22px rgb(0 0 0 / 22%), 0 0 0 1px rgb(0 0 0 / 10%);
+  --athens-dialog-shadow: 0 6px 22px rgb(0 0 0 / 22%);
+
+  /* Buttons and rows */
+  --athens-fill: rgb(0 0 0 / 4%);
+  --athens-hover: rgb(0 0 0 / 7%);
+  --athens-press: rgb(0 0 0 / 12%);
+  --athens-button-image: none;
+  --athens-button-shadow: none;
+  --athens-current: var(--athens-page);
+  --athens-current-text: var(--athens-text);
+  --athens-current-shadow: none;
+  --athens-current-corner: 0.5rem 0 0 0.5rem;
+  --athens-current-end: 0px;
+  --athens-current-curve: 0.5rem;
+  --athens-accent: var(--graph-color);
+  --athens-accent-text: #fff;
+  --athens-focus: #0071db;
+
+  /* Signs */
+  --athens-badge: #f9a132;
+  --athens-badge-text: #000;
+  --athens-alert: #d70015;
+  --athens-highlight: #ffdb8a;
+  --athens-highlight-text: #000;
+  --athens-error: #c80000;
+  --athens-warning: #8a5200;
+  --athens-success: #1a7033;
+  --athens-info: #0062be;
+
+  /* Letters and corners */
+  --athens-font: "Commissioner", system-ui, sans-serif;
+  --athens-font-title: "Commissioner", system-ui, sans-serif;
+  --athens-font-code: ui-monospace, Menlo, Consolas, "Roboto Mono", monospace;
+  --athens-title-weight: 600;
+  --athens-title-spacing: -0.01em;
+  --athens-title-variation: "FLAR" 100;
+  --athens-corner-small: 0.375rem;
+  --athens-corner: 0.5rem;
+  --athens-corner-large: 1rem;
+  --athens-icon-weight: 2;
+}
+
+.dark {
+  --athens-page: #1a1a1a;
+  --athens-menu: color-mix(in srgb, var(--graph-color) 30%, #1b1b1b);
+  --athens-card: #262326;
+  --athens-raised: #353035;
+  --athens-sunken: #141314;
+  --athens-popup: #302a2f;
+
+  --athens-text: #e3e0e3;
+  --athens-text-quiet: #b0a9af;
+  --athens-text-faint: #5c565b;
+  --athens-link: #7ab2f2;
+
+  --athens-divider: rgb(255 255 255 / 14%);
+  --athens-border: rgb(255 255 255 / 22%);
+  --athens-popup-shadow: 0 6px 22px rgb(0 0 0 / 55%), 0 0 0 1px rgb(255 255 255 / 12%);
+  --athens-dialog-shadow: 0 6px 22px rgb(0 0 0 / 55%);
+
+  --athens-fill: rgb(255 255 255 / 6%);
+  --athens-hover: rgb(255 255 255 / 9%);
+  --athens-press: rgb(255 255 255 / 16%);
+  --athens-focus: #7ab2f2;
+
+  --athens-badge: #fbbe63;
+  --athens-alert: #ff6961;
+  --athens-highlight: #fbbe63;
+  --athens-error: #ff8a75;
+  --athens-warning: #f5b73d;
+  --athens-success: #5cc93a;
+  --athens-info: #7ab2f2;
+}
