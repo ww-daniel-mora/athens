@@ -268,6 +268,40 @@
         "required" : [ "uid", "string", "open", "created", "edited", "page", "parent", "childCount" ],
         "type" : "object"
       },
+      "Graph" : {
+        "properties" : {
+          "address" : {
+            "description" : "Where a browser opens it. The API of the graph is there too: `api/v1` after this address.",
+            "type" : "string"
+          },
+          "color" : {
+            "enum" : [ "blue", "purple", "green", "red", "teal", "brown" ],
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 60,
+            "minLength" : 1,
+            "type" : "string"
+          },
+          "people" : {
+            "description" : "Everyone who is in it, you too. All of them can read and change everything in it.",
+            "items" : {
+              "$ref" : "#/components/schemas/User"
+            },
+            "type" : "array"
+          },
+          "role" : {
+            "description" : "What you are in it. An `owner` can change its name and color.",
+            "enum" : [ "owner", "member" ],
+            "type" : "string"
+          },
+          "uid" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "uid", "name", "color", "role", "address", "people" ],
+        "type" : "object"
+      },
       "Instance" : {
         "properties" : {
           "assetsBackend" : {
@@ -3031,6 +3065,298 @@
         "tags" : [ "Graph" ]
       }
     },
+    "/api/v1/graphs" : {
+      "get" : {
+        "operationId" : "listGraphs",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Graph"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The graphs that you are in, the oldest first",
+        "tags" : [ "Graphs" ]
+      },
+      "post" : {
+        "description" : "Only you are in it. No token can use it.",
+        "operationId" : "createGraph",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "color" : {
+                    "enum" : [ "blue", "purple", "green", "red", "teal", "brown" ],
+                    "type" : "string"
+                  },
+                  "name" : {
+                    "maxLength" : 60,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "name", "color" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Graph"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Make a graph",
+        "tags" : [ "Graphs" ]
+      }
+    },
+    "/api/v1/graphs/{uid}" : {
+      "patch" : {
+        "operationId" : "updateGraph",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "color" : {
+                    "enum" : [ "blue", "purple", "green", "red", "teal", "brown" ],
+                    "type" : "string"
+                  },
+                  "name" : {
+                    "maxLength" : 60,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Graph"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Change the name or the color of a graph. For an owner of it",
+        "tags" : [ "Graphs" ]
+      }
+    },
     "/api/v1/links" : {
       "get" : {
         "description" : "The map of the graph, without the blocks.",
@@ -4717,7 +5043,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "Everyone with an account, by name",
+        "summary" : "Everyone in the graph, by name",
         "tags" : [ "People" ]
       }
     },
@@ -5030,6 +5356,9 @@
   }, {
     "description" : "Texts, made better or shorter.",
     "name" : "Writing"
+  }, {
+    "description" : "Which graphs there are. Each has its own people, and the routes for its content under its own address.",
+    "name" : "Graphs"
   }, {
     "description" : "Who uses this Athens.",
     "name" : "People"

@@ -33,6 +33,7 @@
                 {:name "Dictation" :description "Speech as text."}
                 {:name "Links" :description "Pages that a text could link to."}
                 {:name "Writing" :description "Texts, made better or shorter."}
+                {:name "Graphs" :description "Which graphs there are. Each has its own people, and the routes for its content under its own address."}
                 {:name "People" :description "Who uses this Athens."}
                 {:name "Signing in" :description "Sessions and tokens."}
                 {:name "Server" :description "This Athens itself. Mostly for an admin."}]})

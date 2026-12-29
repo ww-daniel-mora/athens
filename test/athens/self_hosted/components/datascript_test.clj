@@ -11,6 +11,7 @@
     [athens.self-hosted.op-log                     :as op-log]
     [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
     [athens.self-hosted.replay                     :as replay]
+    [athens.self-hosted.secure-store               :as secure-store]
     [athens.self-hosted.web.persistence            :as persistence]
     [clojure.java.io                               :as io]
     [clojure.test                                  :refer [deftest is testing]]
@@ -143,7 +144,7 @@
 
 (deftest a-first-start-that-was-cut-off-is-done-again
   (let [config    {:fluree (op-log-helpers/new-ledger)}
-        start-log #(component/start (assoc (op-log-component/new-op-log) :config {:config config}))
+        start-log #(component/start (assoc (op-log-component/new-op-log secure-store/first-graph) :config {:config config}))
         update!   fluree/update!]
     (doseq [n [1 2 3]]
       (let [calls (atom 0)]
@@ -201,12 +202,18 @@
         (save! before)
         (spit (io/file path "partial") "Only in the snapshot")
         (is (= #{"A"} (titles (start log path now))))
+        (is (empty? (texts)))))
+    (testing "is the only kind that stays, also of the other graphs"
+      (let [other (io/file path "graph-1" "snapshot.json")]
+        (io/make-parents other)
+        (spit other "Only in the snapshot")
+        (start log path key-1)
         (is (empty? (texts)))))))
 
 
 (deftest new-graph-starts-with-the-welcome-page
   (let [start-log (fn [config]
-                    (component/start (assoc (op-log-component/new-op-log) :config {:config config})))
+                    (component/start (assoc (op-log-component/new-op-log secure-store/first-graph) :config {:config config})))
         config    {:fluree (op-log-helpers/new-ledger)}
         op-log    (start-log config)
         events    (op-log-helpers/events op-log)]

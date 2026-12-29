@@ -2,7 +2,7 @@
   "What changed in the graph, for those who watch it: everyone is sent each change, and
   who was away for a while gets those that they missed.
 
-  Hold `web.datascript/single-writer-guard` to call these, so that no change comes in
+  Call these in `op-log/alone`, so that no change comes in
   between."
   (:require
     [athens.common-events         :as common-events]
@@ -19,8 +19,8 @@
   {:changes 1000 :records 20000})
 
 
-;; The last changes of one log, without a gap, oldest first.
-(defonce ^:private latest (atom nil))
+;; For each graph the last changes of its log, without a gap, oldest first.
+(defonce ^:private latest (atom {}))
 
 
 (defn- size
@@ -48,11 +48,11 @@
 
 
 (defn publish!
-  "Tells everyone what the event `id`, entry `seq` of the log, made of the graph."
+  "Tells everyone in the graph what the event `id`, entry `seq` of the log, made of the graph."
   [log {:keys [id seq before after tx-data]}]
   (let [change (common-events/build-graph-changed-event id seq (records/changed before after tx-data))]
-    (swap! latest add (op-log/id log) change)
-    (clients/broadcast! change)))
+    (swap! latest update (:graph log) add (op-log/id log) change)
+    (clients/broadcast! (:graph log) change)))
 
 
 (defn since
@@ -60,7 +60,7 @@
   is of another log, or too long ago, or from before this server started."
   [log {:keys [log-id seq]}]
   (let [here (op-log/position log)
-        {:keys [changes] :as latest} @latest]
+        {:keys [changes] :as latest} (get @latest (:graph log))]
     (when (= log-id (op-log/id log))
       (cond
         (= seq here)

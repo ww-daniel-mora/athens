@@ -87,10 +87,11 @@
 (deftest requests-are-named-by-route-without-query-path-or-address
   (helpers/with-store
     (fn [store]
-      (let [handler (web/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
-                                      {:config {:in-memory? true}}
-                                      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
-                                      {} store nil nil)
+      (let [handler (web/make-handler {:datascript   {:conn (common-db/create-conn)}
+                                       :op-log       (op-log-helpers/new-op-log)
+                                       :config       {:config {:in-memory? true}}
+                                       :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
+                                       :secure-store store})
             request (fn [uri]
                       (handler {:request-method :get :uri uri :query-string (str "code=" secret)
                                 :scheme :http :server-name "localhost" :server-port 80

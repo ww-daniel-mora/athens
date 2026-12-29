@@ -20,6 +20,7 @@
     [athens.self-hosted.web.api-v1.auth     :as v1-auth]
     [athens.self-hosted.web.api-v1.collection :as collection]
     [athens.self-hosted.web.api-v1.edge     :as edge]
+    [athens.self-hosted.web.api-v1.graphs   :as v1-graphs]
     [athens.self-hosted.web.api-v1.instance-features :as v1-instance-features]
     [athens.self-hosted.web.api-v1.mentions :as v1-mentions]
     [athens.self-hosted.web.api-v1.ops      :as ops]
@@ -34,6 +35,7 @@
     [athens.self-hosted.web.assets          :as web.assets]
     [athens.self-hosted.web.errors          :as errors]
     [clojure.string                         :as string]
+    [reitit.core                            :as reitit]
     [reitit.ring                            :as ring]
     [reitit.ring.coercion                   :as rrc]
     [reitit.swagger-ui                      :as swagger-ui])
@@ -289,19 +291,21 @@
 
 (defn make-router
   [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning]}]
-  (let [api (graph-api/new-graph-api datascript op-log config asset-store meaning)
+  (let [graph (:graph (:connection op-log))
+        api (graph-api/new-graph-api datascript op-log config asset-store meaning)
         {:keys [text-cleanup? page-suggestions?] :as settings} (-> config :config :language-model)
         language-model (ai-service/service settings)]
     (ring/router
       [;; Without an account: how to use the API is no secret.
        ["/api/v1"
-        {:no-doc true}
+        {:no-doc true :of-account true}
         ["/openapi.json" {:get {:handler reference/handler}}]
         ["/docs/*" {:get {:handler (swagger-ui/create-swagger-ui-handler {:url "/api/v1/openapi.json"})}}]]
 
        ;; Without an account: these are how to get to one.
        ["/api/v1"
-        {:middleware [tracing/wrap-route
+        {:of-account true
+         :middleware [tracing/wrap-route
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
                       rrc/coerce-response-middleware
@@ -324,6 +328,7 @@
         {:middleware [tracing/wrap-route
                       errors/wrap-unavailable
                       [actor/wrap-actor secure-store read-access-token]
+                      [actor/wrap-graph secure-store graph]
                       actor/wrap-access
                       edge/wrap-invalid
                       rrc/coerce-request-middleware
@@ -334,7 +339,8 @@
          :responses  (v1-schema/problems 400 401 503)}
 
         ["/whoami"
-         {:get {:access    :read
+         {:of-account true
+          :get {:access    :read
                 :openapi   {:operationId "getMyAccount"}
                 :tags      ["Signing in"]
                 :summary   "Your account"
@@ -433,7 +439,8 @@
         (v1-tokens/routes secure-store)
         (v1-admin/routes secure-store invitation-mailer datascript op-log config)
         (v1-instance-features/routes secure-store)
-        (v1-users/routes secure-store)
+        (v1-users/routes secure-store graph)
+        (v1-graphs/routes secure-store (-> config :config :fluree :ledger))
         (v1-telemetry/routes)
         (v1-assets/routes datascript asset-store api
                           (or (-> config :config :assets :max-upload-bytes)
@@ -444,8 +451,17 @@
         (v1-transcriptions/routes (ai-service/service (-> config :config :transcription)))]])))
 
 
+(defn of-account?
+  "Whether `handler`, from `make-handler`, has a route for this address that is not about
+  a graph."
+  [handler uri]
+  (boolean (some-> (ring/get-router handler) (reitit/match-by-path uri) :data :of-account)))
+
+
 (defn make-handler
-  "What an installation can do without: `:read-access-token` is that of `components.oidc`,
+  "The API with the content of one graph, the one that `op-log` is of.
+
+  What an installation can do without: `:read-access-token` is that of `components.oidc`,
   and nil when no provider gives programs access. `:meaning` is what
   `athens.features.meaning.core/follow!` gives. Without it there is no search by meaning."
   [datascript op-log config asset-store secure-store invitation-mailer & [optional]]

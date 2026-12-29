@@ -18,7 +18,7 @@
 
 (def name-from-route
   {:home "Daily Notes"
-   :graph "Graph"})
+   :graph "Map"})
 
 
 (defn location-actions
@@ -31,7 +31,7 @@
   (when title
     (clj->js
       [{:type "action"
-        :title "Show Local Graph"
+        :title "Show Local Map"
         :fn #(right-sidebar/open-item! [:graph title])}
        {:type "action"
         :title "Open in Sidebar"
@@ -40,8 +40,8 @@
 
 
 (defn app-toolbar
-  "`notification-popover` is handed in by the page frame."
-  [{:keys [notification-popover]}]
+  "`notification-popover` and `graph-switcher` are handed in by the page frame."
+  [{:keys [notification-popover graph-switcher]}]
   (let [current-page-title     (rf/subscribe [:current-route/page-title])
         left-open?             (rf/subscribe [:left-sidebar/open])
         right-open?            (right-sidebar/open?)
@@ -74,7 +74,8 @@
 
     [:> AppToolbar
      (merge
-       {:currentLocationName       (or resolved-page-title
+       {:graphSwitcher             (r/as-element graph-switcher)
+        :currentLocationName       (or resolved-page-title
                                        (name-from-route @route-name))
         :isHelpOpen                help-open?
         :isThemeDark               @theme-dark

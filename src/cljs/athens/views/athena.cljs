@@ -6,6 +6,7 @@
     ["@chakra-ui/react" :refer [Dialog VStack Button CloseButton IconButton Input HStack Heading Text Box]]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
+    [athens.features.graphs.core :as graphs]
     [athens.features.pages.core :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.lib.logging.core :as log]
@@ -77,7 +78,8 @@
                          :query   query
                          :results (into [(when-let [uid (graph/page-uid query)]
                                            {:block/uid uid :node/title query})]
-                                        (graph/pages-matching query query))})
+                                        (concat (graph/pages-matching query query)
+                                                (graphs/matching query)))})
           (find/blocks! ::search {:text query}
                         {:limit    word-limit
                          :on-found #(swap! state (fn [now] (-> now (update :results into %) (assoc :words-found? true))))})
@@ -105,6 +107,10 @@
                                (do (dispatch [:athena/close])
                                    (log/debug "athena key down" (pr-str {:title query}))
                                    (pages/create! query shift?))
+                               ;; another graph
+                               (:address item)
+                               (do (dispatch [:athena/close])
+                                   (graphs/open! (:address item)))
                                ;; if shift: open in right-sidebar
                                shift?
                                (do (dispatch [:athena/close])
@@ -260,7 +266,21 @@
                  title  (:node/title (or page x))
                  uid    (:block/uid (or page x))
                  string (:block/string x)]]
-      (if (nil? x)
+      (cond
+        (:address x)
+        ^{:key i}
+        [result-el {:title    (:name x)
+                    :prefix   "Go to graph"
+                    :query    query
+                    :preview  (:people x)
+                    :icon     (when (= i index) (r/as-element [:> ArrowRightIcon]))
+                    :active?  (= i index)
+                    :on-hover #(on-hover i)
+                    :on-click (fn [_e]
+                                (dispatch [:athena/close])
+                                (graphs/open! (:address x)))}]
+
+        (nil? x)
         ^{:key i}
         [result-el {:key      i
                     :title    query
@@ -274,6 +294,8 @@
                     :on-click (fn [_e]
                                 (dispatch [:athena/close])
                                 (pages/create! query false))}]
+
+        :else
         [result-el {:key i
                     :title title
                     :query query

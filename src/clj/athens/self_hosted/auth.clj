@@ -37,6 +37,16 @@
     (secure-store/active-account-by-uid store uid)))
 
 
+(defn active-member
+  "The account of a session, when it is in this graph. Asked live, like
+  `active-session-user`: someone who is taken out of a graph can do nothing more in it,
+  also over a connection that is open."
+  [store graph session]
+  (when-some [{:user/keys [uid] :as user} (active-session-user store session)]
+    (when (secure-store/member? store graph uid)
+      user)))
+
+
 (defn any-users?
   "Whether any account has ever existed - true forever after the first one
   is created, even if every account since has been revoked. Gates both

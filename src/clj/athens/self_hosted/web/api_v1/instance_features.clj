@@ -30,7 +30,7 @@
 (defn routes
   [store]
   ["/admin/features"
-   (merge actor/session-only
+   (merge actor/session-only actor/of-account
           {:patch {:openapi     {:operationId "updateFeatures"}
                    :tags        ["Server"]
                    :summary     "Turn parts of Athens on or off, for everyone. For an admin"

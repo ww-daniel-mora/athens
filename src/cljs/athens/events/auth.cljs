@@ -4,6 +4,7 @@
   docs/AUTH_DESIGN.md and athens.boot for the pre-connect session check
   this namespace's :auth/check-session-then-boot backs."
   (:require
+    [athens.features.graphs.core :as graphs]
     [athens.features.notifications.core :as notifications]
     [athens.features.sync.core :as sync]
     [athens.lib.logging.core :as log]
@@ -234,6 +235,7 @@
                      (assoc :auth/instance-features instance-features)
                      (assoc :auth/status :authenticated))
      :dispatch-n [(sync/connect selected-db)
+                  (graphs/load)
                   [:users/fetch-directory!]]}))
 
 

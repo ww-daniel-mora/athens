@@ -51,6 +51,15 @@ These hold for every route, so after two or three you can guess the rest.
 - **Names** are in camelCase. **Times** are text like `2026-01-31T12:00:00Z`.
 - **Names of properties** are what people wrote, so nothing is changed in them.
 
+## Several graphs
+
+A server can hold several graphs. The addresses in this document are those of the first
+one. Any other graph has the same addresses after `/g/{uid}`, such as
+`/g/k7m2p9q4x8aa/api/v1/pages`, for someone who is signed in and in that graph. An access
+token works only in the first graph.
+
+`GET /graphs` lists the graphs of the person who is signed in, each with its `address`.
+
 ## Read what is around a page or a block
 
 `GET /blocks` with `near`, the title of a page, or `nearBlock`, the uid of a block or a

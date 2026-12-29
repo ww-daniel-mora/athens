@@ -9,6 +9,7 @@
     [athens.effects]
     [athens.events]
     [athens.events.telemetry]
+    [athens.features.graphs.core :as graphs]
     [athens.features.install.core :as install]
     ;; Required to be loaded: it registers its entries of the block menu.
     [athens.features.rewriting.core]
@@ -70,6 +71,16 @@
   (util/add-body-classes (util/app-classes {:os (util/get-os)})))
 
 
+(defn- start!
+  []
+  (when config/debug?
+    (datalog-console/enable! {:conn dsdb})
+    (behavior-harness/init!))
+  (rf/dispatch-sync [:boot true])
+  (dev-setup)
+  (mount-root true))
+
+
 (defn init
   []
   (set-global-error-handler!)
@@ -78,9 +89,5 @@
   (init-styles)
   (listeners/init)
   (install/start!)
-  (when config/debug?
-    (datalog-console/enable! {:conn dsdb})
-    (behavior-harness/init!))
-  (rf/dispatch-sync [:boot true])
-  (dev-setup)
-  (mount-root true))
+  (when-not (graphs/go-to-last!)
+    (start!)))

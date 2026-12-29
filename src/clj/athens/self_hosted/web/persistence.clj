@@ -55,6 +55,19 @@
   (io/delete-file (partial-file folder) true))
 
 
+(defn clear-readable!
+  "Deletes the snapshots that are not encrypted, when there is a key. Those of the other
+  graphs, in folders below this one, too: such a graph may not be opened for a long time."
+  [{:keys [folder key]}]
+  (when key
+    (doseq [^File file (file-seq (io/file folder))
+            :when (and (.isFile file)
+                       (or (str/ends-with? (.getName file) extension) (= "partial" (.getName file)))
+                       (not (with-open [in (io/input-stream file)]
+                              (encryption/encrypted? (.readNBytes in 5)))))]
+      (io/delete-file file))))
+
+
 (defn save!
   "Writes db as the snapshot of the log after the event, in place of any other."
   [{:keys [folder key]} log-id db event-id]
@@ -94,14 +107,15 @@
   100)
 
 
-(def ^:private counter (atom 0))
+;; How many events each log had since its last snapshot.
+(defonce ^:private counts (atom {}))
 
 
 (defn throttled-save!
-  "Saves at every `frequency`th call. Returns whether it did."
+  "Saves at every `frequency`th call for a log. Returns whether it did."
   [store log-id conn {:event/keys [id]}]
-  (when (>= (swap! counter inc) frequency)
+  (when (>= (get (swap! counts update log-id (fnil inc 0)) log-id) frequency)
     ;; First, so that a save that fails is not tried again at every event.
-    (reset! counter 0)
+    (swap! counts dissoc log-id)
     (save! store log-id @conn id)
     true))

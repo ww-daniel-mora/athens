@@ -137,6 +137,8 @@ languageModel:
     image: {tag: server-cuda12-b13741}
     runtimeClassName: nvidia
     extraEnv:
+      # Take the driver's own libraries, not the copies in the image.
+      - {name: LD_LIBRARY_PATH, value: /usr/lib/x86_64-linux-gnu}
       # Memory of the card to leave free for other programs, in MiB.
       - {name: LLAMA_ARG_FIT_TARGET, value: "1536"}
     resources:
@@ -145,7 +147,11 @@ languageModel:
 
 The model takes about 3.4 GB of the card. What does not fit beside the margin runs on the
 processor. The server looks at the free memory only when it loads the model, so a program that
-starts later can still find the card full. We have not tried this on a card yet.
+starts later can still find the card full.
+
+On an RTX 2060 with driver 620, with 2.2 GB of the card and the rest on the processor, an answer
+took 1 second, and 3 seconds after a pause. The first answer after each start of the pod took 45
+seconds.
 
 ## Find notes by meaning
 

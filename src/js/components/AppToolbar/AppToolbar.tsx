@@ -85,6 +85,8 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   onPressRightSidebarToggle(): void;
   onPressNotification(): void;
   notificationPopover?: React.FC;
+  /** Which graph is open. The first thing in the toolbar. */
+  graphSwitcher?: React.ReactNode;
   presenceDetails?: React.FC;
   /** What the microphone button shows. Leave out when there is no dictation. */
   dictation?: DictationStage | null;
@@ -257,6 +259,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
           >
             <MenuIcon />
           </IconButton>
+          {props.graphSwitcher}
         </ToolbarButtonGroup>
       </Flex>
     </>
@@ -357,6 +360,9 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     >
       <AnimatePresence initial={false}>
         {!isNarrowViewport && leftSidebarControls}
+        {isNarrowViewport && props.graphSwitcher && (
+          <Flex key="graph" pl={1} flex="0 1 auto" minWidth={0}>{props.graphSwitcher}</Flex>
+        )}
         {currentLocationTools}
         {contentControls || <Spacer />}
         {rightToolbarControls}

@@ -10,6 +10,7 @@
     [athens.features.notifications.core :as notifications]
     [athens.features.sync.core          :as sync]
     [athens.features.types.core         :as types]
+    [athens.lib.graph-address.core      :as graph-address]
     [athens.router                      :as router]
     [athens.subs                        :as subs]
     [athens.web-utils                   :as web-utils]
@@ -17,10 +18,10 @@
 
 
 (defn derive-server-url
-  "The origin the page was served from."
+  "Where the server has the graph that is open."
   []
   (let [loc js/window.location]
-    (str (.-protocol loc) "//" (.-host loc))))
+    (str (.-protocol loc) "//" (.-host loc) (graph-address/here))))
 
 
 (defn- self-hosted-web-default-db
