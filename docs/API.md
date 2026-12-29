@@ -10,7 +10,7 @@ your language from it. Your own Athens has the same for its version, at
 
 ## Start
 
-Make a token in Athens, under Settings, API access. Athens shows it once. You choose
+Make a token in Athens, under Settings, AI agents. Athens shows it once. You choose
 whether it can only read, or read and write. No token can change accounts,
 invites, tokens or settings: that takes signing in to Athens.
 

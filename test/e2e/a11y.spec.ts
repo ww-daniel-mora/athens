@@ -27,12 +27,12 @@ const surfaces: Record<string, (page: Page) => Promise<void>> = {
         await page.goto('/#/pages');
         await page.getByRole('row').filter({ hasText: 'Welcome' }).first().waitFor();
     },
-    'settings': async page => {
-        await page.goto('/#/pages');
-        await page.locator('[data-athens-ready="true"]').waitFor();
-        await openSettings(page);
-        await page.getByRole('dialog').waitFor();
-    },
+    ...Object.fromEntries(['Profile', 'AI agents', 'Look', 'Notifications', 'Reset', 'Name and color', 'People', 'Accounts', 'Graphs', 'Features', 'Status']
+        .map(section => [`settings, ${section}`, async (page: Page) => {
+            await page.goto('/#/pages');
+            await page.locator('[data-athens-ready="true"]').waitFor();
+            await openSettings(page, section);
+        }])),
     'search': async page => {
         await page.goto('/#/pages');
         await page.keyboard.press('Control+k');

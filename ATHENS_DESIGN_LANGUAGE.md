@@ -51,6 +51,9 @@ for, and a theme gives its value.
   the properties in `src/js/components/theme/themeFile.ts`. The menus are made of
   parts, such as **Find** and the shortcuts, and a theme says which place each has on a
   wide screen: left, top, second, bottom or menu. A phone has one order for all themes.
+- **An open book.** Folio has the references beside the page where there is room for two
+  columns. `Page` does this with a container query, so the comments and the right sidebar
+  count too.
 - **Nothing gets lost.** A theme cannot take a part away. What it puts behind the
   button is one click away, and **Dictate** is always in sight.
 - **A part is written once.** `athens.views.menu-parts` has each part in three shapes: a
@@ -88,6 +91,20 @@ The website has a page on building a theme.
   stay.
 
 `designs/menus/` has the drawings.
+
+## Settings
+
+- **One page.** What is set and then stays is in Settings, in a section of its
+  group: you, this device, the graph, the server. A menu or a page can open
+  Settings at a section, and has no window of its own for settings.
+- **It says whom it affects.** The line below the title of a section does.
+- **It counts at once.** There is no Save. A text saves itself when someone
+  leaves its field: `SavedInput`. What the server has to keep goes out with
+  `athens.lib.saving.core/save`, and the page says "Saved" or "Not saved".
+- **The search knows it.** A new setting adds its name to its section in
+  `src/cljs/athens/views/pages/settings.cljs`.
+
+[ADR 27](docs/adr/0027-one-settings-page-sorted-by-whom-it-affects.md) has the reasons.
 
 ## Task grammar
 

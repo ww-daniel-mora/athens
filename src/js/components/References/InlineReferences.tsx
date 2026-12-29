@@ -28,7 +28,6 @@ export const ReferenceHeader = ({ onClick, title }) => {
     aria-level={4}
     onClick={onClick}
     textAlign="left"
-    justifyContent="flex-start"
     textTransform="uppercase"
     fontWeight="semibold"
     fontSize="xs"

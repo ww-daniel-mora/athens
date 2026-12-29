@@ -46,8 +46,8 @@ account insertion, and consumption commit or roll back together. A link
 claimant supplies an email. An email claimant must match the bound email; OIDC
 claims additionally require the provider's verified-email assertion.
 
-An invitation can be for one graph that its maker owns. The new account is then in that
-graph only, and otherwise in the first one.
+Every invitation is for one graph, which its maker owns. The new account is in that graph
+only. The API refuses an invitation that does not name its graph.
 
 SMTP delivery uses classified, request-local exponential retries. A permanent
 or exhausted transport failure marks the invitation failed and revoked.

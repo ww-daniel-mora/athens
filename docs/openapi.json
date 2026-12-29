@@ -482,13 +482,12 @@
             "description" : "Like `2026-01-31T12:00:00Z`.",
             "type" : "string"
           },
+          "graphName" : {
+            "type" : "string"
+          },
           "graphUid" : {
-            "description" : "The graph that the new account is in. Null for the first graph.",
-            "oneOf" : [ {
-              "type" : "string"
-            }, {
-              "type" : "null"
-            } ]
+            "description" : "The graph that the new account is in.",
+            "type" : "string"
           },
           "inviterUserUid" : {
             "type" : "string"
@@ -522,7 +521,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "kind", "role", "graphUid", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
+        "required" : [ "uid", "kind", "role", "graphUid", "graphName", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
         "type" : "object"
       },
       "Link" : {
@@ -706,13 +705,12 @@
             "description" : "Like `2026-01-31T12:00:00Z`.",
             "type" : "string"
           },
+          "graphName" : {
+            "type" : "string"
+          },
           "graphUid" : {
-            "description" : "The graph that the new account is in. Null for the first graph.",
-            "oneOf" : [ {
-              "type" : "string"
-            }, {
-              "type" : "null"
-            } ]
+            "description" : "The graph that the new account is in.",
+            "type" : "string"
           },
           "inviterUserUid" : {
             "type" : "string"
@@ -750,7 +748,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "kind", "role", "graphUid", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
+        "required" : [ "uid", "kind", "role", "graphUid", "graphName", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
         "type" : "object"
       },
       "NewToken" : {
@@ -1380,14 +1378,14 @@
         "type" : "apiKey"
       },
       "token" : {
-        "description" : "A token from Settings, API access, or an access token of the OIDC provider.",
+        "description" : "A token from Settings, AI agents, or an access token of the OIDC provider.",
         "scheme" : "bearer",
         "type" : "http"
       }
     }
   },
   "info" : {
-    "description" : "Everything that Athens can do with a graph, for any program.\n\n**Signing in.** Make a token in Athens, under Settings, API access, and send it with each request: `Authorization: Bearer athens_pat_...`. A page in the browser can use the session cookie instead. Requests with the cookie that change something need the header `X-Requested-With: XMLHttpRequest`.\n\n**Lists.** Every list answers `{\"data\": [...], \"meta\": {\"nextCursor\": \"...\"}}`. Ask again with `cursor` set to `nextCursor` for what follows, until it is null. A cursor is only good for the list that it came from. Do not take it apart.\n\n**Things.** Everything else answers the thing itself. What is made answers 201, and what is removed 204 without a body.\n\n**Changes.** All changes to pages and blocks are operations, sent to `/ops`.\n\n**Errors.** Every error is a `Problem`. Decide by its `status` and `type`, and show its `detail`.\n\n**Names and times.** Names are in camelCase. Times are text like `2026-01-31T12:00:00Z`.",
+    "description" : "Everything that Athens can do with a graph, for any program.\n\n**Signing in.** Make a token in Athens, under Settings, AI agents, and send it with each request: `Authorization: Bearer athens_pat_...`. A page in the browser can use the session cookie instead. Requests with the cookie that change something need the header `X-Requested-With: XMLHttpRequest`.\n\n**Lists.** Every list answers `{\"data\": [...], \"meta\": {\"nextCursor\": \"...\"}}`. Ask again with `cursor` set to `nextCursor` for what follows, until it is null. A cursor is only good for the list that it came from. Do not take it apart.\n\n**Things.** Everything else answers the thing itself. What is made answers 201, and what is removed 204 without a body.\n\n**Changes.** All changes to pages and blocks are operations, sent to `/ops`.\n\n**Errors.** Every error is a `Problem`. Decide by its `status` and `type`, and show its `detail`.\n\n**Names and times.** Names are in camelCase. Times are text like `2026-01-31T12:00:00Z`.",
     "license" : {
       "identifier" : "EPL-1.0",
       "name" : "EPL-1.0"
@@ -1999,12 +1997,8 @@
                     } ]
                   },
                   "graph" : {
-                    "description" : "The uid of the graph that the new account is in, which you must own. The first graph when you leave it out.",
-                    "oneOf" : [ {
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
+                    "description" : "The uid of the graph that the new account is in, and no other. You must own it.",
+                    "type" : "string"
                   },
                   "kind" : {
                     "enum" : [ "link", "email" ],
@@ -2015,7 +2009,7 @@
                     "type" : "string"
                   }
                 },
-                "required" : [ "kind", "role" ],
+                "required" : [ "kind", "role", "graph" ],
                 "type" : "object"
               }
             }
@@ -2083,6 +2077,16 @@
             },
             "description" : "This account may not do that, or not with this token."
           },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
           "409" : {
             "content" : {
               "application/json" : {
@@ -2107,7 +2111,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Invite someone. For an admin",
+        "summary" : "Invite someone to a graph. For an admin who owns it",
         "tags" : [ "People" ]
       }
     },
@@ -2323,7 +2327,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Send an invite by email again. For an admin",
+        "summary" : "Send an invite by email again. For an admin who owns its graph",
         "tags" : [ "People" ]
       }
     },

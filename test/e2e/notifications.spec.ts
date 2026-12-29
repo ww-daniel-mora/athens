@@ -48,7 +48,7 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   const displayName = `E2E Second ${unique}`;
   const inviteRes = await adminPage.request.post('/api/v1/admin/invites', {
     headers: csrfHeaders,
-    data: { kind: 'link', role: 'member' },
+    data: { kind: 'link', role: 'member', graph: 'first' },
   });
   expect(inviteRes.ok()).toBeTruthy();
   const { url } = await inviteRes.json();
@@ -105,8 +105,7 @@ const bellBadge = (page: Page) => bellButton(page).locator('..').getByText(/^\d+
 const toastText = (page: Page, pattern: RegExp) => page.locator('[data-scope="toast"]').getByText(pattern);
 
 const openNotificationSettings = async (page: Page) => {
-  await openSettings(page);
-  await page.getByRole('heading', { name: 'Notifications', exact: true }).waitFor();
+  await openSettings(page, 'Notifications');
 };
 
 const leaveSettings = async (page: Page) => {
@@ -116,15 +115,7 @@ const leaveSettings = async (page: Page) => {
   await closeLeftDrawer(page);
 };
 
-// settings-card renders each card as its own <section> (Chakra's
-// Grid {:as "section"}); scoping to the one whose own heading is
-// "Notifications" - not just any label with matching text on the page -
-// is required, not optional: the e2e account is always admin, so the
-// admin-only "Experimental features" card (server-settings.view/parts-card) is on
-// the same page and has its own, unrelated "Comments" switch (confirmed
-// live: an unscoped locator for "Comments" resolved to both).
-const notificationsCard = (page: Page) =>
-  page.locator('section', { has: page.getByRole('heading', { name: 'Notifications', exact: true }) });
+const notificationsCard = (page: Page) => page.getByRole('dialog').getByRole('region', { name: 'Notifications' });
 
 // SimpleSwitch.tsx's SwitchRoot renders as the <label> itself (wrapping
 // the visually-hidden real checkbox input plus a styled visual control

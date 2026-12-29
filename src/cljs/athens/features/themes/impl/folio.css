@@ -1,4 +1,4 @@
-/* Folio: a page of a well-made book. One narrow column in the middle of warm paper. */
+/* Folio: a well-made book, open on the table. The page is at the left, what links to it at the right. */
 
 :root {
   /* Surfaces */
@@ -57,6 +57,7 @@
   --athens-block-gap: 0.75rem;
   --athens-page-width: 42rem;
   --athens-page-margin: auto;
+  --athens-page-fold: linear-gradient(90deg, transparent, rgb(60 40 10 / 6%) 30%, rgb(60 40 10 / 26%) 50%, rgb(60 40 10 / 6%) 70%, transparent);
   --athens-label-case: uppercase;
   --athens-label-spacing: 0.08em;
 
@@ -78,9 +79,22 @@
   --athens-link-line: underline 1px;
   --athens-bracket-size: 0;
   --athens-tag-text: #8a1c1c;
+
+  /* An open book: what links to the page is on the page beside it. */
+  --athens-place-references: beside;
+  --athens-place-graph: top;
+  --athens-place-find: top;
+  --athens-place-days: top;
+  --athens-place-account: top;
+  --athens-place-pages: menu;
+  --athens-place-map: menu;
+  --athens-place-notifications: menu;
+  --athens-place-shortcuts: menu;
+  --athens-place-tasks: menu;
 }
 
 .dark {
+  --athens-page-fold: linear-gradient(90deg, transparent, rgb(0 0 0 / 14%) 30%, rgb(0 0 0 / 50%) 50%, rgb(0 0 0 / 14%) 70%, transparent);
   --athens-page: #1d1812;
   --athens-menu: #1d1812;
   --athens-card: #27201a;

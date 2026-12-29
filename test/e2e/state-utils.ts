@@ -62,7 +62,21 @@ export const chooseInAccountMenu = async (page: Page, name: RegExp) => {
     await page.getByRole('menuitem', { name }).or(page.getByRole('menuitemcheckbox', { name })).click();
 };
 
-export const openSettings = (page: Page) => chooseInAccountMenu(page, /^Settings/);
+/** Opens the settings, at the section with this title. */
+export const openSettings = async (page: Page, section: string) => {
+    await chooseInAccountMenu(page, /^Settings/);
+    await goToSection(page, section);
+};
+
+export const goToSection = async (page: Page, section: string) => {
+    const settings = page.getByRole('dialog', { name: 'Settings' });
+    await expect(settings).toBeVisible();
+    // On a narrow screen the list is there or a section is.
+    const back = settings.getByRole('button', { name: 'All settings' });
+    if (await back.isVisible()) await back.click();
+    await settings.getByRole('navigation').getByRole('button', { name: section, exact: true }).click();
+    await expect(settings.getByRole('heading', { name: section, exact: true })).toBeVisible();
+};
 
 // Closes the left drawer by tapping the dimmed page beside it, so the page
 // behind can be used again. From md up the sidebar is docked: nothing to do.

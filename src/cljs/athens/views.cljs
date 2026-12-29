@@ -42,8 +42,14 @@
 
 (def ^:private handed-parts
   "The parts of the menus that are views of features, for `menu-parts`."
-  {:graph         (fn [_shape] [graphs.view/switcher])
+  {:graph         (fn [_shape] [graphs.view/switcher {:on-settings #(rf/dispatch [:settings/open :people])}])
    :notifications (fn [shape] [notifications.view/button (if (= :row shape) :menu shape)])})
+
+
+(defn- accounts
+  []
+  [members.view/card {:graph     (graphs/here)
+                      :on-invite #(rf/dispatch [:settings/open :people])}])
 
 
 (defn main
@@ -155,7 +161,8 @@
                                         ;; Reserves the gutter the rail
                                         ;; positions itself into - see
                                         ;; MainContent.tsx's own comment.
-                                        :railWidth (comments/rail-width)}
+                                        :railWidth (comments/rail-width)
+                                        :references (name (:references (themes/layout)))}
                         (if (page-history/title)
                           [page-history.view/page]
                           [pages/view])
@@ -168,7 +175,10 @@
                      (when @settings-open?
                        [settings/page {:profile login.view/profile
                                        :tokens  my-tokens.view/card
-                                       :members members.view/card
+                                       :agents  graphs.view/agents
+                                       :graph   graphs.view/look
+                                       :people  graphs.view/people
+                                       :members accounts
                                        :graphs  graphs.view/card
                                        :parts   server-settings.view/parts-card
                                        :status  server-settings.view/status-card}])])]]]]]])))

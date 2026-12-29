@@ -9,6 +9,7 @@
     [athens.features.sync.core          :as sync]
     [athens.lib.logging.core            :as log]
     [athens.lib.problem.core            :as problem]
+    [athens.lib.saving.core :as saving]
     [re-frame.core                      :as rf]))
 
 
@@ -172,13 +173,13 @@
 (rf/reg-event-fx
   ::save-name
   (fn [{:keys [db]} [_ display-name]]
-    {:db  (dissoc db ::profile-error)
-     :api {:method     :patch
-           :path       (str "/users/" (:user/uid (session/me db)))
-           :body       {:display-name display-name}
-           :read       session/read-account
-           :on-success [::name-saved]
-           :on-failure [::name-refused]}}))
+    (saving/save (dissoc db ::profile-error)
+                 {:method     :patch
+                  :path       (str "/users/" (:user/uid (session/me db)))
+                  :body       {:display-name display-name}
+                  :read       session/read-account
+                  :on-success [::name-saved]
+                  :on-failure [::name-refused]})))
 
 
 (rf/reg-event-fx

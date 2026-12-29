@@ -99,6 +99,8 @@
   `:top`, `:second` for the line under the top one, `:bottom`, and `:menu` for the menu
   behind a button. `:tools` and `:dictate` are never at the left or behind the button.
 
+  `:references` is what links to the open page. It is `:below` the page or `:beside` it.
+
   When a part is at the left, no part is behind the button, because the left menu has
   those too. The graph alone is no left menu, and is at the top then. A view that calls
   this updates when the answer changes."

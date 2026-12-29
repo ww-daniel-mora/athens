@@ -13,14 +13,16 @@ INSERT INTO invites (
 );
 
 -- :name invite-by-uid :? :1
-SELECT *
+SELECT invites.*, graphs.name AS graph_name
 FROM invites
+JOIN graphs USING (graph_uid)
 WHERE invite_uid = :invite_uid;
 
 -- :name list-invites :? :*
-SELECT *
+SELECT invites.*, graphs.name AS graph_name
 FROM invites
-ORDER BY created_at DESC;
+JOIN graphs USING (graph_uid)
+ORDER BY invites.created_at DESC;
 
 -- :name claim-invite! :? :1
 UPDATE invites

@@ -12,7 +12,8 @@
   - `:invite/kind`, `:link` or `:email`
   - `:invite/email`, or nil for a link
   - `:invite/role`, `:admin` or `:member`
-  - `:invite/graph-uid`, the graph that the account is put in, or nil for the first one
+  - `:invite/graph-uid`, the graph that the account is put in, and `:invite/graph-name`,
+    the name that it has now
   - `:invite/inviter-user-uid`
   - `:invite/created-at`, `:invite/expires-at`, `:invite/consumed-at` and
     `:invite/revoked-at`, instants in UTC as ISO 8601 text. The last two are nil for an
@@ -59,6 +60,7 @@
      :invite/email                  (:email row)
      :invite/role                   (keyword (:role row))
      :invite/graph-uid              (:graph-uid row)
+     :invite/graph-name             (:graph-name row)
      :invite/inviter-user-uid       (:inviter-user-uid row)
      :invite/created-at             (:created-at row)
      :invite/expires-at             (:expires-at row)
@@ -93,8 +95,10 @@
 
 
 (defn- insert-invite!
-  "Saves a new invite and returns it with its token."
+  "Saves a new invite and returns it with its token. An invite lets someone into a graph,
+  so each one is made by an owner of its graph."
   [store tx actor-uid {:keys [kind email role graph]}]
+  (graph-access/require-owner! tx graph actor-uid)
   (let [raw-token  (secrets/new-token token-start)
         created-at (Instant/now)
         expires-at (.plusSeconds created-at (* 86400 (long (:invite-ttl-days store))))
@@ -109,7 +113,7 @@
           :email                 (some-> email str/trim)
           :email_normalized      (when email (accounts/normalize-email email))
           :role                  (name (accounts/require-role role))
-          :graph_uid             (when-not (= graph-access/first-graph graph) graph)
+          :graph_uid             graph
           :inviter_user_uid      actor-uid
           :created_at            (str created-at)
           :expires_at            (str expires-at)
@@ -145,7 +149,8 @@
   "Makes an invite. `:kind` is `:link` or `:email`, and another one throws an
   IllegalArgumentException. `:role` is `:admin` or `:member`, as a keyword or as text.
   `:graph` is the uid of the graph that the new account is put in, as
-  `graph-access/join!` does. Without it, or with nil, that is the first graph.
+  `graph-access/join!` does. It is in no other graph. There is no graph that is meant when
+  `:graph` is missing: that is refused as a graph that there is not.
 
   A link returns the invite with its token at `:invite/token`. No other answer holds it.
   It begins with `athens_inv_`. Only its hash is saved. `:email` and `send!` are not used.
@@ -157,7 +162,7 @@
   the refusal is `:delivery-failed`. An exception of `send!` goes through, and the invite
   stays pending.
 
-  Only an admin can, and for another graph than the first only one who owns it. Refuses with:
+  Only an admin who owns the graph can. Refuses with:
 
   - `:not-active` or `:admin-required`, as `accounts/require-admin!` does
   - `:not-found` or `:owner-required`, as `graph-access/require-owner!` does
@@ -166,12 +171,10 @@
   - `:invite-unavailable` when the invite was used or revoked while it was sent"
   ([store actor-uid invite]
    (invite! store actor-uid invite nil))
-  ([store actor-uid {:keys [kind email graph] :as invite} send!]
+  ([store actor-uid {:keys [kind email] :as invite} send!]
    (let [made (sqlite/refusing-conflicts
                 (jdbc/with-transaction [tx (:datasource store)]
                                        (accounts/require-admin! tx actor-uid)
-                                       (when-not (contains? #{nil graph-access/first-graph} graph)
-                                         (graph-access/require-owner! tx graph actor-uid))
                                        (case kind
                                          :link  (insert-invite! store tx actor-uid (dissoc invite :email))
                                          :email (do (when (accounts/address-taken? tx email)
@@ -198,9 +201,9 @@
   that with `send!`, as `invite!` does. The old one is revoked. One that is expired or
   revoked can be sent again. The new one stays made by `actor-uid`.
 
-  Only an admin can. Refuses with `:not-active` or `:admin-required`, with `:not-found`,
-  with `:wrong-invite-kind` for a link, and with `:invite-unavailable` for a used one.
-  Refuses as `invite!` does when the new one is not sent."
+  Only an admin who owns the graph can. Refuses with `:not-active` or `:admin-required`,
+  with `:not-found`, with `:wrong-invite-kind` for a link, and with `:invite-unavailable`
+  for a used one. Refuses as `invite!` does for the graph, and when the new one is not sent."
   [store actor-uid invite-uid send!]
   (->> (sqlite/refusing-conflicts
          (jdbc/with-transaction [tx (:datasource store)]
@@ -289,7 +292,7 @@
                                                          :uid (:reserved-user-uid invite)
                                                          :email (if email-invite? (:email invite) email)
                                                          :role (:role invite)))]
-                                 (graph-access/join! tx (or (:graph-uid invite) graph-access/first-graph) account)
+                                 (graph-access/join! tx (:graph-uid invite) account)
                                  account))))))
 
 

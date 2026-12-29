@@ -178,6 +178,15 @@
   (first (stage/all el selector)))
 
 
+(defn- leave-name!
+  "Goes into the field of your name, and out of it."
+  [el]
+  (let [input (field el "input[aria-label='Display name']")]
+    (doseq [event ["focusin" "focusout"]]
+      (.dispatchEvent input (js/FocusEvent. event #js {:bubbles true}))))
+  (stage/tick))
+
+
 (deftest your-card
   (async done
          (stage/stage
@@ -192,12 +201,11 @@
                  (fn [el]
                    (testing "shows your name, address, role and how you signed in"
                      (is (= "Ada" (.-value (field el "input[aria-label='Display name']"))))
-                     (is (re-find #"ProfileAda" (stage/text el)))
                      (is (re-find #"Emailada@athens\.testRoleadminSigned in withPassword" (stage/text el))))
                    (testing "asks for nothing when it appears"
                      (is (= [] (stage/request))))
                    (-> (stage/set!* (field el "input[aria-label='Display name']") "Ada L")
-                       (.then #(stage/click! el "Save name"))
+                       (.then #(leave-name! el))
                        (.then (fn []
                                 (testing "saves the name"
                                   (is (= [[:patch "/users/u-ada9" {:display-name "Ada L"}]] (stage/request))))
@@ -208,14 +216,14 @@
                                 (testing "says why the server refused"
                                   (is (stage/own? "That name is taken." "login"))
                                   (is (re-find #"That name is taken\." (stage/text el))))
-                                (stage/click! el "Save name")))
+                                (leave-name! el)))
                        (.then (fn []
                                 (testing "takes the message away at the next try"
                                   (is (not (re-find #"is taken" (stage/text el)))))
                                 (stage/answer! "/users/u-ada9" (assoc stage/ada :user/display-name "Ada L"))))
                        (.then (fn []
                                 (testing "shows the saved name, and asks for the people again"
-                                  (is (re-find #"ProfileAda L" (stage/text el)))
+                                  (is (= "Ada L" (.-value (field el "input[aria-label='Display name']"))))
                                   (is (= [(people/load)] @stage/heard)))
                                 (reset! stage/asked [])
                                 (stage/click! el "Connect single sign-on")))
@@ -281,7 +289,8 @@
                (fn [el]
                  (let [card (field el "#card")
                        page (field el "#page")]
-                   (-> (stage/click! el "Save name")
+                   (-> (stage/set!* (field card "input[aria-label='Display name']") "Ada L")
+                       (.then #(leave-name! card))
                        (.then #(stage/refuse! "/users/u-ada9" "no-name"))
                        (.then (fn []
                                 (testing "do not show the failure of the card on the page"

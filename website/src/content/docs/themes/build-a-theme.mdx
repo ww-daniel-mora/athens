@@ -16,7 +16,7 @@ A theme sets properties that Athens knows, and nothing else. It can move a butto
 
 Athens comes with six themes. The pictures show the light or the dark mode, whichever this website uses.
 
-To choose one, open the menu at your name, select **Settings**, and go to **Browser preferences**.
+To choose one, open the menu at your name, select **Settings**, and go to **Look**.
 The choice holds for this browser only. Each theme has a light and a dark mode, which you switch
 with **Dark mode**.
 
@@ -28,7 +28,7 @@ The menus take the color of the graph, and the open row leads into the page. Thi
 
 ### Folio
 
-A page of a book: one narrow column in the middle of warm paper.
+An open book of warm paper: the page at the left, and what links to it at the right.
 
 <Screens name="theme-folio" alt="The page Spring planting in the theme Folio" />
 
@@ -76,7 +76,7 @@ Black on white. Lines divide the page, and the title is heavy. The menus are at 
    }
    ```
 
-2. In Athens, go to **Settings** > **Browser preferences** and select **Add a theme…**.
+2. In Athens, go to **Settings** > **Look** and select **Add a theme…**.
 3. Select the file. Athens shows the theme immediately.
 4. Change the file, and add it again. A theme that you add under the same name replaces the one
    before it.
@@ -90,7 +90,7 @@ For the list of properties, see [Theme properties](/athens/themes/properties/).
 
 The themes of Athens are files like yours. To start from one:
 
-1. Choose the theme in **Settings** > **Browser preferences**.
+1. Choose the theme in **Settings** > **Look**.
 2. Select **Save a copy**.
 3. Change `--athens-name` in the file, and then the other properties.
 
@@ -213,6 +213,18 @@ You can also move one part only. With this line, the default menus stay, and **D
 Athens sets the order of the parts in a place, and shows icons where words have no room. A phone keeps its own
 menus. For all parts and places, see
 [Where the parts of the menus are](/athens/themes/properties/#where-the-parts-of-the-menus-are).
+
+### Put the references beside the page
+
+With this line, a wide screen shows a page and what links to it next to each other:
+
+```css
+:root {
+  --athens-place-references: beside;
+}
+```
+
+`--athens-page-fold` draws the fold between the two.
 
 ## Add a texture
 

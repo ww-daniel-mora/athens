@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Button, Menu, Portal, Text } from '@chakra-ui/react';
-import { ChatBubbleIcon, ChevronUpIcon, ContrastIcon, HelpIcon, LinkIcon, SettingsIcon, TimeNowIcon } from '@/Icons/Icons';
+import { ChatBubbleIcon, ChevronUpIcon, ContrastIcon, HelpIcon, SettingsIcon, TimeNowIcon } from '@/Icons/Icons';
 import { usePointerCoarse } from '@/hooks/usePointerCoarse';
 import { SimpleAvatar } from '@/utils/SimpleAvatar';
 import { MenuRow } from '@/MenuRow/MenuRow';
@@ -33,8 +33,6 @@ export interface AccountMenuProps {
   onSettings(): void;
   onToggleTheme(): void;
   onHelp(): void;
-  /** Leave out when the graph has no address of its own. */
-  onCopyLink?(): void;
 }
 
 /** Who else is here, in a few words. `name` is the person who reads them. */
@@ -117,12 +115,6 @@ export const AccountMenu = (props: AccountMenuProps) => {
               <HelpIcon />
               Help
             </Menu.Item>
-            {props.onCopyLink && (
-              <Menu.Item value="copy-link" onClick={props.onCopyLink}>
-                <LinkIcon />
-                Copy link to workspace
-              </Menu.Item>
-            )}
             <Menu.Separator />
             <Menu.Item value="problem" asChild>
               <a href={props.problemUrl} target="_blank" rel="noreferrer">

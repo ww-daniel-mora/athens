@@ -41,13 +41,6 @@
      :pageTitle title}))
 
 
-(defn- copy-link-to-workspace!
-  [url]
-  (util/copy-to-clipboard! url)
-  (util/toast (clj->js {:status "info"
-                        :title  "Copied the link to this workspace"})))
-
-
 (defn go-to-user-block
   [session-id]
   (let [block-uid (get-in (presence.subs/users-value @rf-db/app-db) [session-id :block-uid])]
@@ -83,8 +76,7 @@
   "The signed in person, with who else is here and what is not about one page. With
   `:compact` it is their picture only."
   [{:keys [compact]}]
-  (let [{:keys [username color]} @(rf/subscribe [:presence/current-user])
-        url                      (:url @(rf/subscribe [:db-picker/selected-db]))]
+  (let [{:keys [username color]} @(rf/subscribe [:presence/current-user])]
     [:> AccountMenu {:name          (or username (people/me) "You")
                      :color         color
                      :isCompact     compact
@@ -99,8 +91,7 @@
                      :onPressPerson go-to-user-block
                      :onSettings    #(rf/dispatch [:settings/toggle-open])
                      :onToggleTheme #(rf/dispatch [:theme/toggle])
-                     :onHelp        help/toggle!
-                     :onCopyLink    (when url #(copy-link-to-workspace! url))}]))
+                     :onHelp        help/toggle!}]))
 
 
 ;; inline

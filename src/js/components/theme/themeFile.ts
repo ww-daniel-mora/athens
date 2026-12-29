@@ -3,7 +3,8 @@ const inSight = ['top', 'second', 'bottom'];
 
 /**
  * The parts of the menus, and the places that each can have on a wide screen: the left menu,
- * the line at the top, the line under it, the bar at the bottom, or the menu behind a button.
+ * the line at the top, the line under it, the bar at the bottom, or the menu behind a button. What links to a page is under the
+ * page or beside it.
  */
 const partPlaces = {
   graph: anywhere,
@@ -18,10 +19,11 @@ const partPlaces = {
   tools: inSight,
   // Nobody has to look for the microphone.
   dictate: inSight,
+  references: ['below', 'beside'],
 };
 
 export type Part = keyof typeof partPlaces;
-export type Place = 'left' | 'top' | 'second' | 'bottom' | 'menu';
+export type Place = 'left' | 'top' | 'second' | 'bottom' | 'menu' | 'below' | 'beside';
 
 /**
  * A theme is a CSS file. It sets the properties below, in `:root` for both modes and in
@@ -49,7 +51,7 @@ export const themeProperties = [
   'font', 'font-title', 'font-code', 'title-weight', 'title-spacing', 'title-variation',
   'corner-small', 'corner', 'corner-large', 'icon-weight',
   // Size and rhythm
-  'text-size', 'text-line', 'block-gap', 'page-width', 'page-margin', 'font-menu', 'menu-size',
+  'text-size', 'text-line', 'block-gap', 'page-width', 'page-margin', 'page-fold', 'font-menu', 'menu-size',
   'title-size', 'title-style', 'title-case', 'title-align', 'title-color', 'title-rule', 'title-rule-height',
   'title-fill', 'title-edge', 'title-padding', 'label-case', 'label-spacing',
   // Shape

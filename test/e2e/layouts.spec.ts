@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, isNarrow, pretendServices } from './utils';
-import { openSettings } from './state-utils';
+import { goToSection, openSettings } from './state-utils';
 
 // A theme says where the parts of the menus are on a wide screen.
 
@@ -63,6 +63,7 @@ test.describe('on a wide screen', () => {
         await page.locator('.parts-bar').getByRole('button', { name: 'Menu' }).click();
         await page.getByTestId('account-menu').click();
         await page.getByRole('menuitem', { name: /^Settings/ }).click();
+        await goToSection(page, 'Look');
         await expect(page.getByRole('dialog').getByRole('radio', { name: 'Hi-Fi' })).toBeChecked();
         // Taking another theme moves the parts at once.
         await page.getByRole('radiogroup', { name: 'Theme' }).getByText('Nameplate').click();
@@ -103,15 +104,38 @@ test.describe('on a wide screen', () => {
                 .map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
             expect(boxes.length).toBeGreaterThan(6);
             for (const { left, right } of boxes) expect(left >= 0 && right <= 780, `${theme}: ${left} to ${right}`).toBe(true);
-            const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b =>
-                a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(b => [a, b]));
-            expect(overlap, theme).toEqual([]);
+            // A finger's button is a little taller than the second line, so look at both directions.
+            const cover = boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b =>
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+                && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).map(b => [a, b]));
+            expect(cover, `${theme}: buttons that cover each other`).toEqual([]);
         }
+    });
+
+    test('what links to a page is beside it where there is room, and never over it', async ({ page }) => {
+        const places = async () => {
+            const [body, links] = [await box(page, 'main .node-page h1.page-title'), await box(page, 'main .page-footer')];
+            return links.x >= body.x + body.width ? 'beside' : links.y >= body.y + body.height ? 'below' : 'over';
+        };
+        await page.setViewportSize({ width: 1440, height: 800 });
+        await openWith(page, 'folio');
+        await expect.poll(places).toBe('beside');
+        await button(page, 'Show right sidebar').click();
+        await expect.poll(places).toBe('below');
+        await button(page, 'Close right sidebar').click();
+        await expect.poll(places).toBe('beside');
+        await page.setViewportSize({ width: 800, height: 800 });
+        await expect.poll(places).toBe('below');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800);
+
+        await page.setViewportSize({ width: 1440, height: 800 });
+        await openWith(page, 'nameplate');
+        await expect.poll(places).toBe('below');
     });
 
     test('a theme from a file can mix places', async ({ page }) => {
         await bootWithFeatures(page, features);
-        await openSettings(page);
+        await openSettings(page, 'Look');
         const add = (css: string) => page.getByLabel('Theme file')
             .setInputFiles({ name: 'mine.css', mimeType: 'text/css', buffer: Buffer.from(css) });
         await add(':root { --athens-place-dictate: menu; }');

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Box, Button, Menu, Portal, Text, VisuallyHidden } from '@chakra-ui/react';
-import { CheckmarkIcon, ChevronDownIcon, PlusIcon, SettingsIcon } from '@/Icons/Icons';
+import { CheckmarkIcon, ChevronDownIcon, LinkIcon, PlusIcon, SettingsIcon } from '@/Icons/Icons';
 import { MenuRow } from '@/MenuRow/MenuRow';
 import { useBackCloses } from '@/hooks/useBackCloses';
 import { sheetPopoverContent, sheetPopoverPositioner } from '@/utils/bottomSheet';
@@ -23,6 +23,7 @@ export interface GraphSwitcherProps {
   onLook: () => void;
   onOpen: (address: string) => void;
   onNew: () => void;
+  onCopyLink: () => void;
   onSettings: () => void;
 }
 
@@ -30,7 +31,7 @@ export interface GraphSwitcherProps {
  * The name of the open graph, and a menu with all of them. It knows nothing of where it stands. On a narrow screen the
  * menu is a sheet on the bottom edge.
  */
-export const GraphSwitcher = ({ graphs, onLook, onOpen, onNew, onSettings }: GraphSwitcherProps) => {
+export const GraphSwitcher = ({ graphs, onLook, onOpen, onNew, onCopyLink, onSettings }: GraphSwitcherProps) => {
   const [open, setOpen] = React.useState(false);
   useBackCloses(open, () => setOpen(false));
   const here = graphs.find(graph => graph['here?'])!;
@@ -97,6 +98,9 @@ export const GraphSwitcher = ({ graphs, onLook, onOpen, onNew, onSettings }: Gra
             <Menu.Separator borderColor="separator.divider" />
             <Menu.Item value="new graph" onClick={onNew}>
               <MenuRow lead={<PlusIcon />} name="New graph" />
+            </Menu.Item>
+            <Menu.Item value="copy link" onClick={onCopyLink}>
+              <MenuRow lead={<LinkIcon />} name={`Copy link to ${here.name}`} />
             </Menu.Item>
             <Menu.Item value="settings of this graph" onClick={onSettings}>
               <MenuRow lead={<SettingsIcon />} name={`Settings of ${here.name}`} />
