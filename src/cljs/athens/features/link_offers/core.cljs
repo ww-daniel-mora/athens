@@ -4,8 +4,9 @@
 
   The server finds the pages. It suggests new ones when it has a language model for that,
   which can take seconds longer, so those join the others later. Nothing shows while it
-  looks, when it finds none, or when it does not answer: the text is in its block either
-  way. A link shows the words that are in the text, whatever the title of the page is.
+  looks or when it finds none. When it could not look, a message says so and offers to try
+  again. The text is in its block either way. A link shows the words that are in the text,
+  whatever the title of the page is.
 
   `current` returns a map:
 
@@ -66,21 +67,42 @@
   (clj->js (merge {:status status :title title :duration 10000} more)))
 
 
+(def ^:private paths
+  "Where to ask for each kind of offer."
+  {:mentions "/mentions"
+   :pages    "/suggested-pages"})
+
+
+(defn- ask
+  "The effects that ask about the text of `current` for these kinds of offers, and the app
+  state that waits for them."
+  [db {:keys [id text] :as current} kinds]
+  {:db (assoc db ::current (assoc current :waiting (set kinds) :failed #{}))
+   :fx (for [kind kinds]
+         [:api {:method     :post
+                :path       (paths kind)
+                :body       {:text text}
+                :on-success [::found id kind]
+                :on-failure [::failed id kind]}])})
+
+
 (rf/reg-event-fx
   ::look
   (fn [{:keys [db]} [_ uid place text]]
-    (let [id    (random-uuid)
-          paths (cond-> {:mentions "/mentions"}
-                  (session/can? db :page-suggestions) (assoc :pages "/suggested-pages"))]
-      (if (or (str/blank? text) (< longest (count text)))
-        {:db (dissoc db ::current)}
-        {:db (assoc db ::current {:id id :uid uid :place place :text text :waiting (set (keys paths))})
-         :fx (for [[kind path] paths]
-               [:api {:method     :post
-                      :path       path
-                      :body       {:text text}
-                      :on-success [::found id kind]
-                      :on-failure [::found id kind nil]}])}))))
+    (if (or (str/blank? text) (< longest (count text)))
+      {:db (dissoc db ::current)}
+      (ask db
+           {:id (random-uuid) :uid uid :place place :text text}
+           (cond-> [:mentions]
+             (session/can? db :page-suggestions) (conj :pages))))))
+
+
+(rf/reg-event-fx
+  ::look-again
+  (fn [{:keys [db]} [_ id]]
+    (let [{:keys [failed] :as current} (::current db)]
+      (when (and (= id (:id current)) (seq failed))
+        (ask db current failed)))))
 
 
 (defn- apart?
@@ -100,19 +122,41 @@
 
 
 (defn- put-current
-  "Keeps `current` while it has offers or some can still come."
-  [db {:keys [offers waiting] :as current}]
-  (if (or (seq offers) (seq waiting))
+  "Keeps `current` while it has offers or some can still come, also by trying again."
+  [db {:keys [offers waiting failed] :as current}]
+  (if (or (seq offers) (seq waiting) (seq failed))
     (assoc db ::current current)
     (dissoc db ::current)))
 
 
-(rf/reg-event-db
+(defn- answered
+  "The effects of `current` when an answer has come. One message is enough for all that
+  failed, so it waits for the last answer. `detail` is what the server says about it."
+  [db {:keys [id waiting failed detail] :as current}]
+  (cond-> {:db (put-current db current)}
+    (and (empty? waiting) (seq failed))
+    (assoc :toast (tell "error"
+                        (if (failed :mentions) "Couldn't look for pages to link" "Couldn't look for new pages")
+                        :description (or detail "Athens does not answer.")
+                        :action {:label "Try again" :onClick #(rf/dispatch [::look-again id])}))))
+
+
+(rf/reg-event-fx
+  ::failed
+  (fn [{:keys [db]} [_ id kind {:keys [body]}]]
+    (let [current (::current db)]
+      (when (= id (:id current))
+        (answered db (-> current
+                         (update :waiting disj kind)
+                         (update :failed conj kind)
+                         (assoc :detail (:detail body))))))))
+
+
+(rf/reg-event-fx
   ::found
-  (fn [db [_ id kind answer]]
+  (fn [{:keys [db]} [_ id kind answer]]
     (let [{:keys [uid place text taken] :as current} (::current db)]
-      (if (not= id (:id current))
-        db
+      (when (= id (:id current))
         (let [own    (:node/title (db/get-root-parent-page uid))
               offers (for [{:keys [title start end sure]} (get answer kind)
                            :when (not= own title)]
@@ -121,9 +165,9 @@
                         :at     (+ place start)
                         :new    (= :pages kind)
                         :picked (boolean sure)})]
-          (put-current db (-> current
-                              (update :waiting disj kind)
-                              (update :offers #(in-order (concat % offers) taken)))))))))
+          (answered db (-> current
+                           (update :waiting disj kind)
+                           (update :offers #(in-order (concat % offers) taken)))))))))
 
 
 (rf/reg-event-db
