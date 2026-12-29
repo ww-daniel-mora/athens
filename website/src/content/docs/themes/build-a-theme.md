@@ -17,7 +17,7 @@ Athens comes with six themes:
 | Theme | Look |
 |---|---|
 | **Nameplate** | The menus take the color of the graph, and the open row leads into the page. This is the default. |
-| **Folio** | A page of a book: one narrow column in the middle of warm paper. |
+| **Folio** | An open book of warm paper: the page at the left, and what links to it at the right. |
 | **Pebble** | Soft and round. The page floats on a pale sky, over a round bar with the menus. |
 | **Hi-Fi** | A metal case with screws, and the page is its display. The buttons are in a bar at the bottom. |
 | **Console** | One size of one typeface, and the title is a bar. The menus are at the top, with your shortcuts as tabs. In the dark mode, amber on black. |
@@ -183,6 +183,18 @@ You can also move one part only. With this line, the default menus stay, and **D
 Athens sets the order of the parts in a place, and shows icons where words have no room. A phone keeps its own
 menus. For all parts and places, see
 [Where the parts of the menus are](/athens/themes/properties/#where-the-parts-of-the-menus-are).
+
+### Put the references beside the page
+
+With this line, a wide screen shows a page and what links to it next to each other:
+
+```css
+:root {
+  --athens-place-references: beside;
+}
+```
+
+`--athens-page-fold` draws the fold between the two.
 
 ## Add a texture
 

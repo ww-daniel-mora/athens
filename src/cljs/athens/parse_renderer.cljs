@@ -35,7 +35,6 @@
    :whiteSpace "inherit"
    :wordBreak "inherit"
    :alignItems "flex-start"
-   :justifyContent "flex-start"
    :lineHeight "unset"
    :textAlign "inherit"
    :fontSize "inherit"
@@ -184,38 +183,10 @@
                                                 :border     "var(--athens-tag-edge)"
                                                 :borderRadius "var(--athens-tag-corner)"
                                                 :fontSize   "var(--athens-tag-size)"
-                                                ;; Chakra v3's default Button recipe (see
-                                                ;; node_modules/@chakra-ui/react's
-                                                ;; theme/recipes/button.js) applies a
-                                                ;; `display: inline-flex` + sized `gap`
-                                                ;; between children - meant for
-                                                ;; icon+label spacing, but this Button
-                                                ;; has two children ("#" and the tag
-                                                ;; title) that are meant to render as one
-                                                ;; compact unit, not an icon+label pair.
-                                                ;; Without this override the default gap
-                                                ;; puts a visible, unwanted space between
-                                                ;; "#" and the tag text.
+                                                ;; The "#" and the title read as one word.
                                                 :gap        0
-                                                ;; Unlike page-links ([[Title]], rendered by
-                                                ;; render-page-link as a plain <span> - naturally
-                                                ;; inline, no box model of its own), a hashtag
-                                                ;; is a real Chakra Button, which - regardless of
-                                                ;; the "link" variant - still gets Chakra's
-                                                ;; default button *size* (md): 0 16px padding,
-                                                ;; 40px height, meant for a real clickable
-                                                ;; control, not an inline word inside a sentence.
-                                                ;; That inflated box (40px vs the surrounding
-                                                ;; text's ~24px line-height) is what visually
-                                                ;; reads as the tag "floating" above the rest of
-                                                ;; the line - confirmed directly via
-                                                ;; getBoundingClientRect: the hashtag Button
-                                                ;; measured 40px tall with 16px horizontal
-                                                ;; padding, against the plain-text line's normal
-                                                ;; height. Resetting padding/height to fit the
-                                                ;; inline content removes the mismatch.
                                                 :padding    "var(--athens-tag-padding)"
-                                                :height     "auto"
+                                                ;; Part of a line of text, so a touch screen does not make it taller.
                                                 :minHeight  "auto"
                                                 :_hover     {:textDecoration "none"}
                                                 :onClick    (fn [e]

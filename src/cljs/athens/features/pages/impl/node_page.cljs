@@ -353,7 +353,7 @@
                {:key (str "ref-" uid)
                 :actions (r/as-element [:> Button {:marginTop "1.5em"
                                                    :size "xs"
-                                                   :flex "0 0"
+                                                   :flex "none"
                                                    :float "right"
                                                    :variant "link"
                                                    :onClick #(link! [::events/link-unlinked [uid] title] [block])}
