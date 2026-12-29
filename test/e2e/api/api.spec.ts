@@ -84,7 +84,7 @@ test('someone is invited, works with a token, and is sent away', async ({ page, 
     const api = await admin(page, baseURL!);
     const visitor = connect(baseURL!, fromBrowser);
 
-    const { data: invite } = await api.POST('/api/v1/admin/invites', { body: { kind: 'link', role: 'member' } });
+    const { data: invite } = await api.POST('/api/v1/admin/invites', { body: { kind: 'link', role: 'member', graph: 'first' } });
     const inviteToken = decodeURIComponent(invite!.url!.split('/').pop()!);
     const { data: invites } = await api.GET('/api/v1/admin/invites', {});
     expect(invites!.data.map(({ uid }) => uid)).toContain(invite!.uid);

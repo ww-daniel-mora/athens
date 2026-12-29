@@ -32,7 +32,7 @@
 
 (def first-graph
   "The uid of the graph that every installation has. Its ledger is the one in the
-  configuration. Whoever gets an account without an invite to another graph is in it."
+  configuration. The first account is in it, as its owner."
   "first")
 
 

@@ -94,7 +94,7 @@ export interface paths {
          */
         get: operations["listInvites"];
         put?: never;
-        /** Invite someone. For an admin */
+        /** Invite someone to a graph. For an admin who owns it */
         post: operations["createInvite"];
         delete?: never;
         options?: never;
@@ -129,7 +129,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Send an invite by email again. For an admin
+         * Send an invite by email again. For an admin who owns its graph
          * @description Revokes it and makes a new one, which is the answer.
          */
         post: operations["resendInvite"];
@@ -973,8 +973,9 @@ export interface components {
             emailLastErrorCode: string | null;
             /** @description Like `2026-01-31T12:00:00Z`. */
             expiresAt: string;
-            /** @description The graph that the new account is in. Null for the first graph. */
-            graphUid: string | null;
+            graphName: string;
+            /** @description The graph that the new account is in. */
+            graphUid: string;
             inviterUserUid: string;
             /**
              * @description With a link that you pass on, or by an email that Athens sends.
@@ -1051,8 +1052,9 @@ export interface components {
             emailLastErrorCode: string | null;
             /** @description Like `2026-01-31T12:00:00Z`. */
             expiresAt: string;
-            /** @description The graph that the new account is in. Null for the first graph. */
-            graphUid: string | null;
+            graphName: string;
+            /** @description The graph that the new account is in. */
+            graphUid: string;
             inviterUserUid: string;
             /**
              * @description With a link that you pass on, or by an email that Athens sends.
@@ -1716,8 +1718,8 @@ export interface operations {
                 "application/json": {
                     /** @description Whom to send it to, for an invite by email. */
                     email?: string | null;
-                    /** @description The uid of the graph that the new account is in, which you must own. The first graph when you leave it out. */
-                    graph?: string | null;
+                    /** @description The uid of the graph that the new account is in, and no other. You must own it. */
+                    graph: string;
                     /** @enum {string} */
                     kind: "link" | "email";
                     /** @enum {string} */
@@ -1770,6 +1772,15 @@ export interface operations {
                         /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
                         type: string;
                     };
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description This does not go together with how things are now. */

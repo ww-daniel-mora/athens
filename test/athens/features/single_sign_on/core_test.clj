@@ -115,7 +115,7 @@
   (helpers/with-store
     (fn [store]
       (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
-            {:invite/keys [token]} (membership/invite! store uid {:kind :link :role :member})
+            {:invite/keys [token]} (membership/invite! store uid {:kind :link :role :member :graph "first"})
             other    (membership/accept! store token {:email "taken@example.com" :email-verified? true :display-name "Other"
                                                       :issuer issuer :subject "taken"})
             response (return-from-provider store (single-sign-on/ask-to-connect {:user/uid uid}) "taken")]
@@ -164,7 +164,7 @@
     (fn [store]
       (let [admin    (helpers/bootstrap-admin! store)
             token    (atom nil)
-            _        (membership/invite! store (:user/uid admin) {:kind :email :email "oidc@example.com" :role :member}
+            _        (membership/invite! store (:user/uid admin) {:kind :email :email "oidc@example.com" :role :member :graph "first"}
                                          (fn [_ raw-token] (reset! token raw-token) {:sent? true :attempts 1}))
             welcomed (atom [])
             verified (atom false)

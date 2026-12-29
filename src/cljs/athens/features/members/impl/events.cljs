@@ -17,7 +17,6 @@
 
 (rf/reg-sub ::users (fn [db _] (::users db)))
 (rf/reg-sub ::invites (fn [db _] (::invites db)))
-(rf/reg-sub ::invite-url (fn [db _] (::invite-url db)))
 (rf/reg-sub ::error (fn [db _] (::error db)))
 
 
@@ -62,33 +61,6 @@
   ::invites-fetched
   (fn [db [_ invites]]
     (assoc db ::invites invites)))
-
-
-(rf/reg-event-fx
-  ::invite
-  (fn [{:keys [db]} [_ kind email role]]
-    (ask db {:method     :post
-             :path       "/admin/invites"
-             :body       (cond-> {:kind kind :role role}
-                           (= kind "email") (assoc :email email))
-             :on-success [::invited]})))
-
-
-(rf/reg-event-fx
-  ::invited
-  (fn [{:keys [db]} [_ {:keys [url]}]]
-    ;; A deployment without ATHENS_PUBLIC_URL returns a same-origin relative
-    ;; link. Resolve it here so the admin always copies a shareable absolute
-    ;; URL; email invitations still require ATHENS_PUBLIC_URL server-side.
-    {:db       (cond-> db url (assoc ::invite-url
-                                     (.-href (js/URL. url (.-origin js/location)))))
-     :dispatch [::fetch-invites]}))
-
-
-(rf/reg-event-db
-  ::dismiss-invite-url
-  (fn [db _]
-    (dissoc db ::invite-url)))
 
 
 (rf/reg-event-fx
