@@ -12,8 +12,8 @@ In the code, these libraries share the one file:
 - `athens.features.graph-access.core`: the graphs and the people in each
 - `athens.features.membership.core`: the first account, invitations, and taking
   an account away
-
-`athens.self-hosted.secure-store` has the rest: instance features and sessions.
+- `athens.features.instance-settings.core`: the parts that are switched on
+- `athens.features.sign-in.core`: sessions
 
 ## Startup and migrations
 

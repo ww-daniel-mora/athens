@@ -7,97 +7,60 @@
   components/web.clj's global wrap-anti-forgery-except-bearer gate covers
   them the same as every other cookie route, with no special-casing here.
 
-  Calls straight into SecureStore/athens.self-hosted.auth's existing
-  domain functions - no authentication logic is duplicated, mirrors
-  web/auth.clj's behavior under the new root."
+  Who someone is comes from `athens.features.sign-in.core`: these routes only
+  turn its answers into HTTP and metrics."
   (:require
     [athens.features.accounts.core                   :as accounts]
+    [athens.features.instance-settings.core          :as instance-settings]
     [athens.features.membership.core                 :as membership]
+    [athens.features.sign-in.core                    :as sign-in]
+    [athens.features.single-sign-on.core             :as single-sign-on]
     [athens.lib.problem.core                         :as problem]
-    [athens.lib.secrets.core                         :as secrets]
-    [athens.self-hosted.auth                         :as auth]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.directory                    :as directory]
-    [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.errors                   :as errors]
-    [athens.self-hosted.web.oidc                     :as web.oidc]
     [clojure.string                                  :as str])
   (:import
     (clojure.lang
-      ExceptionInfo)
-    (com.github.benmanes.caffeine.cache
-      Cache
-      Caffeine)
-    (io.github.bucket4j
-      Bandwidth
-      Bucket)
-    (java.time
-      Duration)
-    (java.util.function
-      Function)))
+      ExceptionInfo)))
 
 
 (defn- signed-in
   [status account]
-  {:status status :session (auth/session-for account) :body account})
-
-
-(defn- new-login-limiter
-  "Ten attempts per email, then one every 30 seconds. Counted by email and not
-  by address: behind a proxy every address is the proxy's, or a header that the
-  caller wrote. So someone guessing can delay the owner's login, but the owner's
-  open sessions are not affected."
-  []
-  (let [new-bucket (reify Function
-                     (apply
-                       [_ _]
-                       (-> (Bucket/builder)
-                           (.addLimit (-> (Bandwidth/builder)
-                                          (.capacity 10)
-                                          (.refillGreedy 1 (Duration/ofSeconds 30))
-                                          .build))
-                           .build)))
-        buckets    (-> (Caffeine/newBuilder)
-                       (.maximumSize 10000)
-                       (.expireAfterAccess (Duration/ofMinutes 10))
-                       .build)]
-    {:allow? (fn [email] (.tryConsume ^Bucket (.get ^Cache buckets email new-bucket) 1))
-     :reset! (fn [email] (.invalidate ^Cache buckets email))}))
+  {:status status :session (sign-in/start account) :body account})
 
 
 (defn- with-password
   "The response of `on-right`, which gets the account, or of `on-wrong`. Everything that
   asks for a password shares one limit on guessing."
-  [store {:keys [allow? reset!]} email password on-right on-wrong]
-  (let [limit-key (str/lower-case (str/trim email))
-        outcome   #(metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome %})]
-    (if-not (allow? limit-key)
-      (do (outcome "limited")
-          (assoc-in (problem/problem 429 :too-many-requests "Too many attempts. Try again in a minute.")
-                    [:headers "Retry-After"] "60"))
-      (if-let [user (accounts/of-password store email password)]
-        (do (reset! limit-key)
-            (outcome "success")
-            (on-right user))
-        (do (outcome "failure")
-            (on-wrong))))))
+  [store limit email password on-right on-wrong]
+  (let [{:keys [account refused]} (sign-in/try-password limit store email password)
+        outcome                   #(metrics/inc! :athens/auth-outcomes-total {:path "password" :outcome %})]
+    (case refused
+      :limited        (do (outcome "limited")
+                          (assoc-in (problem/problem 429 :too-many-requests "Too many attempts. Try again in a minute.")
+                                    [:headers "Retry-After"] "60"))
+      :wrong-password (do (outcome "failure")
+                          (on-wrong))
+      (do (outcome "success")
+          (on-right account)))))
 
 
 (defn- login-handler
-  [store limiter]
+  [store limit]
   (fn [{:keys [parameters]}]
     (let [{:keys [email password]} (:body parameters)]
-      (with-password store limiter email password
+      (with-password store limit email password
         #(signed-in 200 %)
         #(problem/unauthorized "Invalid email or password.")))))
 
 
 (defn- connect-handler
-  [store config limiter]
+  [store config limit]
   (fn [{:keys [parameters session]}]
-    (let [user (auth/active-session-user store session)]
+    (let [user (sign-in/signed-in store session)]
       (cond
         (nil? user)
         (problem/unauthorized "Not logged in.")
@@ -106,8 +69,8 @@
         (problem/not-found "This Athens has no single sign-on.")
 
         :else
-        (with-password store limiter (:user/email user) (get-in parameters [:body :password])
-          (fn [_] {:status 204 :session (web.oidc/ask-to-connect session)})
+        (with-password store limit (:user/email user) (get-in parameters [:body :password])
+          (fn [_] {:status 204 :session (single-sign-on/ask-to-connect session)})
           #(problem/forbidden "This is not your password."))))))
 
 
@@ -121,7 +84,7 @@
           (directory/welcome! store (:user/uid user))
           (signed-in 201 user))
         (catch ExceptionInfo ex
-          (or (errors/from-secure-store-exception ex) (throw ex)))))))
+          (or (errors/from-refusal ex) (throw ex)))))))
 
 
 (defn- language-model-for?
@@ -133,10 +96,10 @@
 (defn- session-handler
   [store config invitation-mailer]
   (fn [{:keys [session]}]
-    (if-let [user (auth/active-session-user store session)]
+    (if-let [user (sign-in/signed-in store session)]
       {:status 200
        :body   {:user              user
-                :instance-features (secure-store/instance-features store)
+                :instance-features (instance-settings/parts store)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)
                 :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
@@ -145,7 +108,7 @@
                 :page-suggestions-enabled? (language-model-for? config :page-suggestions?)}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
-                  :bootstrap-available? (not (auth/any-users? store))
+                  :bootstrap-available? (not (accounts/any? store))
                   :oidc-enabled?        (boolean (get-in config [:config :oidc]))
                   :smtp-enabled?        (mailer/enabled? invitation-mailer))))))
 
@@ -155,20 +118,15 @@
   {:status 204 :session nil})
 
 
-(defn- expected-bootstrap-token
-  [config]
-  (or (-> config :config :bootstrap-token) auth/bootstrap-token))
-
-
 (defn- bootstrap-handler
   [store config]
   (fn [{:keys [parameters]}]
     (let [{:keys [email password display-name bootstrap-token]} (:body parameters)]
       (cond
-        (auth/any-users? store)
+        (accounts/any? store)
         (problem/forbidden "An account already exists - bootstrap is only available on a fresh instance.")
 
-        (not (secrets/same? (some-> bootstrap-token str/trim) (expected-bootstrap-token config)))
+        (not (sign-in/setup-token? (-> config :config :bootstrap-token) bootstrap-token))
         (problem/forbidden "This is not the setup token. Copy it again, without the shell prompt that may follow it.")
 
         :else
@@ -178,11 +136,11 @@
             (membership/first-admin!
               store {:email email :password password :display-name display-name}))
           (catch ExceptionInfo ex
-            (or (errors/from-secure-store-exception ex) (throw ex))))))))
+            (or (errors/from-refusal ex) (throw ex))))))))
 
 
 (defn- route-data
-  [store config invitation-mailer limiter]
+  [store config invitation-mailer limit]
   ["/auth"
    ;; There is no account yet to ask for.
    {:tags    ["Signing in"]
@@ -201,7 +159,7 @@
             :parameters {:body v1-schema/login-body}
             :responses  (merge {200 {:body v1-schema/account :description "Signed in. The session is in a cookie."}}
                                (v1-schema/problems 401 403 429))
-            :handler    (login-handler store limiter)}}]
+            :handler    (login-handler store limit)}}]
 
    ["/connect"
     {:post {:openapi    {:operationId "connectSingleSignOn"}
@@ -209,7 +167,7 @@
             :description "Open `/oidc/login` in the same browser within ten minutes. The account is then connected to whoever signs in there, and its password stops working."
             :parameters {:body v1-schema/connect-body}
             :responses  (merge {204 {}} (v1-schema/problems 401 403 404 429))
-            :handler    (connect-handler store config limiter)}}]
+            :handler    (connect-handler store config limit)}}]
 
    ["/logout"
     {:post {:openapi   {:operationId "signOut"}
@@ -234,4 +192,4 @@
 
 (defn routes
   [store config invitation-mailer]
-  (route-data store config invitation-mailer (new-login-limiter)))
+  (route-data store config invitation-mailer (sign-in/password-limit)))

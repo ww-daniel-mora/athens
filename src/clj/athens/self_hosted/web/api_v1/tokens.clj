@@ -21,7 +21,7 @@
       {:status 201
        :body   (api-tokens/make! store (:user/uid actor) (update (:body parameters) :access keyword))}
       (catch ExceptionInfo ex
-        (or (errors/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-refusal ex) (throw ex))))))
 
 
 (defn- list-handler
@@ -44,7 +44,7 @@
       (api-tokens/revoke! store (:user/uid actor) (get-in parameters [:path :uid]))
       {:status 204}
       (catch ExceptionInfo ex
-        (or (errors/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-refusal ex) (throw ex))))))
 
 
 (defn routes

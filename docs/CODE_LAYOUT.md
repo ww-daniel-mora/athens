@@ -71,7 +71,7 @@ exists. For the others, the last column says where that code is.
 |---|---|---|
 | `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
 | `src/cljc/athens/features/properties/` | working out a change to the properties of a block or page; it needs the graph operations, so it is not in `lib`, and nothing of the browser | in place |
-| `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store`, `components/graphs` (the graphs besides the first) and `web` say what they own | in place |
+| `src/clj/athens/self_hosted/` | the server; `op_log`, `components/graphs` (the graphs besides the first) and `web` say what they own | in place |
 | `mcp/` | the MCP server for AI agents, a program of its own that uses the API | in place |
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |
@@ -79,6 +79,9 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/api_tokens/` | a library: the tokens with which a program acts for an account | in place |
 | `src/clj/athens/features/graph_access/` | a library: which graphs there are, and who is in them | in place |
 | `src/clj/athens/features/membership/` | a library: the first account, invites, and taking an account away | in place |
+| `src/clj/athens/features/instance_settings/` | a library: which parts of Athens are switched on | in place |
+| `src/clj/athens/features/sign_in/` | a library: who is asking, with sessions, tokens, passwords and the setup token | in place |
+| `src/clj/athens/features/single_sign_on/` | a library: signing in, accepting an invite and connecting an account with an OIDC provider | in place |
 | `src/clj/athens/lib/sqlite/` | a library: running statements on a SQLite file and refusing conflicts | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text | in place |

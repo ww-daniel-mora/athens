@@ -8,8 +8,8 @@
     [athens.features.accounts.core :as accounts]
     [athens.features.api-tokens.core :as api-tokens]
     [athens.features.records.core                 :as records]
+    [athens.features.sign-in.core                 :as sign-in]
     [athens.lib.secrets.core                      :as secrets]
-    [athens.self-hosted.auth                      :as auth]
     [athens.self-hosted.changes                   :as changes]
     [athens.self-hosted.clients                   :as clients]
     [athens.self-hosted.components.graphs         :as graphs]
@@ -278,7 +278,7 @@
         (testing "a question that is none"
           (is (= :rejected (:event/status (read! alice {:nearby "w1"} 1)))))
         (testing "someone without an account any more"
-          (with-redefs [auth/active-session-user (constantly nil)]
+          (with-redefs [sign-in/signed-in (constantly nil)]
             (is (= :rejected (:event/status (read! alice work 1))))))))
     (testing "is not for who did not say hello"
       (let [stranger (connect (login "alice") nil)]

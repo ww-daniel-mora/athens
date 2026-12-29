@@ -2,14 +2,17 @@
   (:require
     [athens.common-events                  :as common-events]
     [athens.common-events.schema           :as schema]
+    [athens.features.accounts.core         :as accounts]
     [athens.features.graph-access.core     :as graph-access]
+    [athens.features.sign-in.core          :as sign-in]
+    [athens.features.single-sign-on.core   :as single-sign-on]
     [athens.lib.logging.core               :as log]
     [athens.lib.problem.core               :as problem]
     [athens.lib.secrets.core               :as secrets]
-    [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.graphs  :as graphs]
     [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.directory          :as directory]
     [athens.self-hosted.health             :as health]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
@@ -18,7 +21,6 @@
     [athens.self-hosted.web.errors         :as web.errors]
     [athens.self-hosted.web.graph-address  :as graph-address]
     [athens.self-hosted.web.graph-read     :as graph-read]
-    [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
     [athens.self-hosted.web.session        :as session]
     [clojure.string                        :as str]
@@ -326,7 +328,7 @@
 
           :else
           (if-some [{:keys [ledger]} (when-not (bearer-request? request)
-                                       (some->> (auth/active-session-user secure-store session)
+                                       (some->> (sign-in/signed-in secure-store session)
                                                 :user/uid
                                                 (graph-access/ledger secure-store graph)))]
             ((graphs/open! graphs graph ledger graph-handler) request)
@@ -395,11 +397,11 @@
   start) - so \"don't publish/route that port\"
   is sufficient to keep metrics private, with no path to remember
   excluding from whatever fronts the main port. Also wrapped with
-  web.session (sessions kept in the SecureStore) so
+  sign-in/with-sessions (sessions kept in the SecureStore) so
   POST /api/v1/auth/login and /complete-invite can establish an identity
   later requests, and the WS handshake (see make-websocket-handler), can
   read via (:session request), and (when :oidc is configured) with
-  wrap-oidc, which needs both wrap-params (parses the ?code=/?state=
+  single-sign-on/wrap, which needs both wrap-params (parses the ?code=/?state=
   callback query string) and wrap-session (persists OAuth2/PKCE state
   across the redirect) to have already run - both are applied
   outside/after it here. Also wrapped with muuntaja's wrap-format
@@ -430,7 +432,7 @@
         {:keys [ws api]} (graph-handler {:datascript datascript :op-log op-log :meaning meaning})]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
-                          (web.oidc/make-routes secure-store config oidc)
+                          (single-sign-on/routes secure-store oidc (-> config :config :oidc :issuer) directory/welcome!)
                           (web.errors/wrap-unavailable
                             (make-graphs-handler api secure-store graphs
                                                  #(let [{:keys [ws api]} (graph-handler %)]
@@ -439,13 +441,13 @@
                                                                       api))))
                           ws
                           api)
-        (web.oidc/wrap-oidc oidc)
+        (single-sign-on/wrap oidc)
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
         tracing/wrap-server-span
         (muuntaja.mw/wrap-format json-only)
         ring.params/wrap-params
-        (session/wrap-session secure-store)
+        (sign-in/with-sessions secure-store)
         (web.errors/wrap-errors #(slurp (muuntaja/encode json-only "application/json" %)))
         (wrap-security-headers (-> config :config :athens-debug boolean)))))
 
@@ -463,13 +465,13 @@
         component)
       (let [metrics-config (-> config :config :metrics)]
         (log/info "Starting the web server on port" (-> config :config :http :port))
-        ;; Pi-hole-style first-run gate (see auth/bootstrap-token's docstring):
+        ;; Pi-hole-style first-run gate (see sign-in/process-setup-token):
         ;; only worth printing when bootstrap is actually still reachable (no
         ;; account exists yet) and no operator-pinned CONFIG_EDN override
         ;; already makes this log line redundant.
-        (when (and (not (auth/any-users? secure-store))
+        (when (and (not (accounts/any? secure-store))
                    (not (-> config :config :bootstrap-token)))
-          (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
+          (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" sign-in/process-setup-token))
         (cond-> (assoc component :httpkit
                        (http/run-server (make-handler component)
                                         ;; An address holds the title of a page, or a place in a list.

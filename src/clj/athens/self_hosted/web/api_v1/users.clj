@@ -34,7 +34,7 @@
       {:status 200
        :body   (accounts/change! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))}
       (catch ExceptionInfo ex
-        (or (errors/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-refusal ex) (throw ex))))))
 
 
 (defn- revoke-handler
@@ -46,7 +46,7 @@
         (clients/disconnect-user! (:user/uid account))
         {:status 204})
       (catch ExceptionInfo ex
-        (or (errors/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-refusal ex) (throw ex))))))
 
 
 (defn routes

@@ -7,7 +7,7 @@
 ;;
 ;; :auth values:
 ;;   :none        - no authentication enforced by this entry point itself
-;;   :live-session - WS message-level: athens.self-hosted.auth/active-session-user
+;;   :live-session - WS message-level: athens.features.sign-in.core/signed-in
 ;;                  resolved live against the http session on every message
 ;;                  (presence.clj's hello-handler, datascript.clj's atomic-op-handler)
 ;;   :dual-auth   - api-v1.actor/wrap-actor: a live session cookie OR a PAT
@@ -57,7 +57,7 @@
   :signed-off? true}
 
  {:method :get  :path "/oidc/complete"                  :auth :none
-  :justification "This codebase's own route, reached after wrap-oauth2's exchange. Resolves the account via web/oidc.clj's complete-or-login! using userinfo FETCHED SERVER-SIDE from the exchanged token (athens.lib.oidc.core/who-signed-in) - or, when the session asked for it, connects the account of that session to that identity - the identity comes from the OIDC provider's response, never from client-supplied request data."
+  :justification "This codebase's own route, reached after wrap-oauth2's exchange. Resolves the account via athens.features.single-sign-on.core/routes using userinfo FETCHED SERVER-SIDE from the exchanged token (athens.lib.oidc.core/who-signed-in) - or, when the session asked for it, connects the account of that session to that identity - the identity comes from the OIDC provider's response, never from client-supplied request data."
   :signed-off? true}
 
  {:method :get  :path "/oidc/invite"                    :auth :none
@@ -69,10 +69,10 @@
   :signed-off? true}
 
  {:method :ws   :path ":presence/hello"                  :auth :live-session
-  :justification "web.presence/hello-handler requires athens.self-hosted.auth/active-session-user to resolve a live, :active account from the WS upgrade's http-session, or rejects outright with no anonymous/shared-password fallback."}
+  :justification "web.presence/hello-handler requires athens.features.sign-in.core/signed-in to resolve a live, :active account from the WS upgrade's http-session, or rejects outright with no anonymous/shared-password fallback."}
 
  {:method :ws   :path ":op/atomic"                       :auth :live-session
-  :justification "web.datascript/atomic-op-handler re-resolves active-session-user fresh against the live db on every single op (not a cached session), and exec! (every write path, not just this one) independently enforces authorized? (comment/reaction ownership) before any transact."}
+  :justification "web.datascript/atomic-op-handler asks sign-in/signed-in again against the live db on every single op (not a cached session), and exec! (every write path, not just this one) independently enforces authorized? (comment/reaction ownership) before any transact."}
 
  {:method :get  :path "/api/v1/openapi.json"             :auth :none
   :justification "Generated OpenAPI 3.1 spec describing the shape of the authenticated /api/v1/* surface below - no account data, no identity claim. Requiring a token just to read API documentation would defeat the point of publishing it for the self-hosted-API tooling ecosystem (curl, Postman, codegen) to consume without a prior manual handshake."
@@ -113,13 +113,13 @@
   :justification "The credential IS the request body (email/password) - there is no prior session or token to check, that's what login establishes. CSRF's X-Requested-With header is still required (session-sourced route, components/web.clj's global gate applies unconditionally)."
   :signed-off? true}
  {:method :post :path "/api/v1/auth/connect"               :auth :none
-  :justification "Checks the session itself, live, with auth/active-session-user, and then the password of that account, under the same limit as signing in. It changes nothing but the caller's own session: the account is connected only when that browser comes back from the provider within ten minutes (web/oidc.clj's connect!)."
+  :justification "Checks the session itself, live, with sign-in/signed-in, and then the password of that account, under the same limit as signing in. It changes nothing but the caller's own session: the account is connected only when that browser comes back from the provider within ten minutes (athens.features.single-sign-on.core)."
   :signed-off? true}
  {:method :post :path "/api/v1/auth/logout"                 :auth :none
   :justification "Clears whatever session cookie is present, if any - idempotent and harmless with no session at all, matching web/auth.clj's logout-handler."
   :signed-off? true}
  {:method :post :path "/api/v1/auth/bootstrap"              :auth :none
-  :justification "One-time first-account creation on a fresh instance, gated by its own process-lifetime bootstrap-token (constant-time compared, see auth/bootstrap-token) rather than a session/PAT - matches web/auth.clj's existing bootstrap-handler exactly, including the 403 once any account exists."
+  :justification "One-time first-account creation on a fresh instance, gated by its own process-lifetime bootstrap-token (constant-time compared, see athens.features.sign-in.core/setup-token?) rather than a session/PAT - matches web/auth.clj's existing bootstrap-handler exactly, including the 403 once any account exists."
   :signed-off? true}
  {:method :post :path "/api/v1/auth/complete-invite"        :auth :none
   :justification "The invite token itself (a single-use SecureStore-issued credential, not a session/PAT) is the authentication for this route - claiming it is how an invited user gets their first session, matching web/auth.clj's existing complete-invite-handler."

@@ -141,7 +141,7 @@
 
 
 ;; Single sign-on. The server sends the browser back with what happened in the address
-;; (athens.self-hosted.web.oidc).
+;; (athens.features.single-sign-on.core).
 
 (def ^:private outcomes
   {"connected"       {:status "success"
@@ -342,7 +342,7 @@
            :on-failure [:auth/request-failed]}}))
 
 
-;; Bootstrap (first-run only, see backend's any-users? guard)
+;; Bootstrap (first-run only, see backend's accounts/any? guard)
 
 (rf/reg-event-fx
   :auth/bootstrap!

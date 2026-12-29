@@ -1,9 +1,9 @@
-(ns athens.self-hosted.web.oidc-test
+(ns athens.features.single-sign-on.core-test
   (:require
     [athens.features.accounts.core                :as accounts]
     [athens.features.membership.core              :as membership]
+    [athens.features.single-sign-on.core          :as single-sign-on]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
-    [athens.self-hosted.web.oidc                  :as web.oidc]
     [clojure.test                                  :refer [deftest is testing]]
     [ring.middleware.oauth2                        :as oauth2]
     [ring.util.codec                              :as codec])
@@ -12,43 +12,16 @@
       URI)))
 
 
-(deftest oidc-invite-requires-verified-email-and-binds-issuer-subject
-  (helpers/with-store
-    (fn [store]
-      (let [admin  (helpers/bootstrap-admin! store)
-            issuer "https://idp.example.com"
-            token  (atom nil)
-            _      (membership/invite! store (:user/uid admin) {:kind :email :email "oidc@example.com" :role :member}
-                                       (fn [_ raw-token] (reset! token raw-token) {:sent? true :attempts 1}))
-            claim  {:email "oidc@example.com"
-                    :email-verified? true
-                    :name "OIDC User"
-                    :subject "subject-123"}]
-        (is (thrown? clojure.lang.ExceptionInfo
-              (#'web.oidc/complete-or-login!
-               store issuer @token
-               (assoc claim :email-verified? false))))
-        (let [user (#'web.oidc/complete-or-login!
-                    store issuer @token claim)]
-          (is (= :oidc (:user/auth-method user)))
-          (is (= (:user/uid user)
-                 (:user/uid (#'web.oidc/complete-or-login!
-                             store issuer nil claim)))))
-        (testing "email alone cannot select or take over an identity"
-          (is (nil? (#'web.oidc/complete-or-login!
-                     store issuer nil (assoc claim :subject "attacker")))))))))
-
-
 (def ^:private handler
-  (web.oidc/wrap-oidc (constantly {:status 404})
-                      {:provider (constantly {:profile {:authorize-uri    "https://idp.example.com/authorize"
-                                                        :access-token-uri "https://idp.example.com/token"
-                                                        :client-id        "id"
-                                                        :client-secret    "secret"
-                                                        :scopes           [:openid]
-                                                        :launch-uri       "/oidc/login"
-                                                        :redirect-uri     "/oidc/callback"
-                                                        :landing-uri      "/oidc/complete"}})}))
+  (single-sign-on/wrap (constantly {:status 404})
+                       {:provider (constantly {:profile {:authorize-uri    "https://idp.example.com/authorize"
+                                                         :access-token-uri "https://idp.example.com/token"
+                                                         :client-id        "id"
+                                                         :client-secret    "secret"
+                                                         :scopes           [:openid]
+                                                         :launch-uri       "/oidc/login"
+                                                         :redirect-uri     "/oidc/callback"
+                                                         :landing-uri      "/oidc/complete"}})}))
 
 
 (deftest callback-without-state-is-refused
@@ -85,7 +58,7 @@
   (let [who-signed-in (fn [token]
                         (when (= "token-of-this-sign-in" token)
                           {:subject subject :email "other@example.com" :email-verified? true :name "Someone"}))]
-    ((web.oidc/make-routes store {:config {:oidc {:issuer issuer}}} {:provider (constantly {}) :who-signed-in who-signed-in})
+    ((single-sign-on/routes store {:provider (constantly {}) :who-signed-in who-signed-in} issuer (fn [_ _]))
      {:request-method :get :uri "/oidc/complete" :session session
       :oauth2/access-tokens {:oidc {:token "token-of-this-sign-in"}}})))
 
@@ -99,7 +72,7 @@
   (helpers/with-store
     (fn [store]
       (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
-            session  (web.oidc/ask-to-connect {:user/uid uid})
+            session  (single-sign-on/ask-to-connect {:user/uid uid})
             response (return-from-provider store session "subject-1")
             account  (accounts/active store uid)]
         (is (= "connected" (outcome response)))
@@ -115,7 +88,7 @@
   (helpers/with-store
     (fn [store]
       (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
-            asked #(web.oidc/ask-to-connect {:user/uid uid})]
+            asked #(single-sign-on/ask-to-connect {:user/uid uid})]
         (testing "without asking"
           (is (= "not-invited" (outcome (return-from-provider store {:user/uid uid} "subject-1")))))
         (testing "too late"
@@ -143,7 +116,7 @@
             {:invite/keys [token]} (membership/invite! store uid {:kind :link :role :member})
             other    (membership/accept! store token {:email "taken@example.com" :email-verified? true :display-name "Other"
                                                       :issuer issuer :subject "taken"})
-            response (return-from-provider store (web.oidc/ask-to-connect {:user/uid uid}) "taken")]
+            response (return-from-provider store (single-sign-on/ask-to-connect {:user/uid uid}) "taken")]
         (is (= "identity-taken" (outcome response)))
         (testing "nobody is signed in as the other account"
           (is (= {:user/uid uid} (:session response))))
@@ -157,7 +130,7 @@
                   (handler {:request-method :get :uri uri :session session :scheme :https
                             :headers {"host" "athens.example.com"}
                             :query-params {"code" "code" "state" "state"}}))
-        away    (web.oidc/wrap-oidc (constantly {:status 200}) {:provider (constantly nil)})]
+        away    (single-sign-on/wrap (constantly {:status 200}) {:provider (constantly nil)})]
     (is (= 200 (:status (ask away "/"))))
     (testing "whoever was signed in still is, and has not asked for anything any more"
       (let [response (ask away "/oidc/login")]
@@ -178,7 +151,87 @@
 
 
 (deftest nobody-is-signed-in-when-the-provider-does-not-say-who-it-was
-  (let [routes   (web.oidc/make-routes nil {:config {:oidc {:issuer issuer}}} {:provider (constantly {}) :who-signed-in (constantly nil)})
+  (let [routes   (single-sign-on/routes nil {:provider (constantly {}) :who-signed-in (constantly nil)} issuer (fn [_ _]))
         response (routes {:request-method :get :uri "/oidc/complete" :session {:user/uid "someone" :oidc/connect-until 1}})]
     (is (= "unavailable" (outcome response)))
     (is (= {:user/uid "someone"} (:session response)))))
+
+
+(deftest accepting-an-invite
+  (helpers/with-store
+    (fn [store]
+      (let [admin    (helpers/bootstrap-admin! store)
+            token    (atom nil)
+            _        (membership/invite! store (:user/uid admin) {:kind :email :email "oidc@example.com" :role :member}
+                                         (fn [_ raw-token] (reset! token raw-token) {:sent? true :attempts 1}))
+            welcomed (atom [])
+            verified (atom false)
+            routes   (single-sign-on/routes
+                       store
+                       {:provider      (constantly {})
+                        :who-signed-in (fn [subject]
+                                         {:subject subject :email "oidc@example.com" :email-verified? @verified
+                                          :name    "OIDC User"})}
+                       issuer
+                       (fn [a-store uid] (swap! welcomed conj [a-store uid])))
+            return   (fn [session subject]
+                       (routes {:request-method :get :uri "/oidc/complete" :session session
+                                :oauth2/access-tokens {:oidc {:token subject}}}))
+            invited  {:oidc/invite-token @token}]
+        (testing "needs an address that the provider verified"
+          (is (= "not-invited" (outcome (return invited "subject-123"))))
+          (is (nil? (accounts/of-identity store issuer "subject-123")))
+          (is (empty? @welcomed)))
+        (reset! verified true)
+        (let [response (return invited "subject-123")
+              account  (accounts/of-identity store issuer "subject-123")]
+          (testing "makes the account of the identity, signs it in and welcomes it"
+            (is (= "/" (get-in response [:headers "Location"])))
+            (is (= :oidc (:user/auth-method account)))
+            (is (= {:user/uid (:user/uid account)} (:session response)))
+            (is (:recreate (meta (:session response))))
+            (is (= [[store (:user/uid account)]] @welcomed)))
+          (testing "signs the same account in the next time, without a welcome"
+            (is (= {:user/uid (:user/uid account)} (:session (return {} "subject-123"))))
+            (is (= 1 (count @welcomed))))
+          (testing "lets an address alone neither choose nor take over an identity"
+            (let [response (return {} "attacker")]
+              (is (= "not-invited" (outcome response)))
+              (is (nil? (:session response))))))))))
+
+
+(deftest starting-to-accept-an-invite
+  (let [routes (single-sign-on/routes nil {} issuer (fn [_ _]))
+        ask    (fn [uri params]
+                 (routes {:request-method :get :uri uri :params params :session {:kept true}}))]
+    (testing "keeps the token in the session and goes to the provider"
+      (let [response (ask "/oidc/invite" {"invite-token" "athens_inv_abc"})]
+        (is (= "/oidc/login" (get-in response [:headers "Location"])))
+        (is (= {:kept true :oidc/invite-token "athens_inv_abc"} (:session response)))))
+    (testing "says when the address has no token"
+      (is (= "missing-invite" (outcome (ask "/oidc/invite" {})))))
+    (testing "answers no other address"
+      (is (nil? (ask "/oidc/other" {}))))
+    (testing "cannot complete without a provider"
+      (is (= 404 (:status (ask "/oidc/complete" {})))))))
+
+
+(deftest asking-to-connect-lasts-ten-minutes
+  (helpers/with-store
+    (fn [store]
+      (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
+            clock (atom 1000000)]
+        (with-redefs-fn {#'single-sign-on/now-ms (fn [] @clock)}
+          (fn []
+            (let [session (single-sign-on/ask-to-connect {:user/uid uid})]
+              (testing "and no longer"
+                (reset! clock (+ 1000000 600000))
+                (is (= "connect-expired" (outcome (return-from-provider store session "subject-1")))))
+              (testing "up to then"
+                (reset! clock (+ 1000000 599999))
+                (is (= "connected" (outcome (return-from-provider store session "subject-1"))))))))))))
+
+
+(deftest without-a-provider-there-is-nothing-around-the-handler
+  (let [handler (constantly {:status 200})]
+    (is (identical? handler (single-sign-on/wrap handler {})))))

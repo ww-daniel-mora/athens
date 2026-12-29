@@ -99,7 +99,7 @@
 (defn- request!
   "session, when given, is a map matching what a real Ring session looks
    like once wrap-session has populated it (at least :user/uid) - the same
-   shape auth/active-session-user already reads via (:session request),
+   shape sign-in/signed-in already reads via (:session request),
    letting these tests exercise session-cookie resolution without a real
    HTTP round-trip through login/Set-Cookie (that's a socket-level concern,
    covered separately in components/web_test.clj)."
@@ -118,7 +118,7 @@
 
 (deftest requires-a-valid-bearer-token
   (testing "no header, malformed header, and an unknown/revoked token are all
-            rejected outright - same discipline as active-session-user"
+            rejected outright - same discipline as sign-in/signed-in"
     (let [conn    (common-db/create-conn)
           handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
@@ -638,7 +638,7 @@
 
 (deftest v1-auth-login-establishes-a-usable-session
   (testing "the :session a successful login returns is the same shape
-            active-session-user reads - round-tripped through a real
+            sign-in/signed-in reads - round-tripped through a real
             dual-auth graph route, not just asserted on its own shape"
     (let [conn    (common-db/create-conn)
           handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))

@@ -1,28 +1,40 @@
-(ns athens.self-hosted.web.oidc
+(ns athens.features.single-sign-on.core
   "Signing in with an OIDC provider. Someone who comes back from it signs in to the account
-  of that identity, claims an invitation, or connects the account they are signed in to.
+  of that identity, accepts an invite, or connects the account they are signed in to.
 
-  The address they are sent to says what happened in `oidc`; athens.events.auth in the
-  client reads it."
+  The functions take the `oidc` that `athens.self-hosted.components.oidc` makes: see there
+  for its `:provider` and `:who-signed-in`.
+
+  The address that someone is sent to says what happened, in its `oidc` parameter:
+
+  - `connected`, `identity-taken` or `connect-expired` after `ask-to-connect`
+  - `not-invited` when there is no account and no invite that works
+  - `missing-invite` for an invite address without a token
+  - `cancelled` when they gave up at the provider
+  - `unavailable` when the provider does not answer"
   (:require
     [athens.features.accounts.core   :as accounts]
     [athens.features.membership.core :as membership]
+    [athens.features.sign-in.core    :as sign-in]
     [athens.lib.logging.core         :as log]
-    [athens.self-hosted.auth         :as auth]
-    [athens.self-hosted.directory    :as directory]
-    [athens.self-hosted.web.errors   :as errors]
-    [athens.self-hosted.web.session  :as session]
     [clojure.string                  :as str]
     [compojure.core                  :as compojure]
     [ring.middleware.oauth2          :as oauth2]
     [ring.util.response              :as resp])
   (:import
     (clojure.lang
-      ExceptionInfo)))
+      ExceptionInfo)
+    (java.time
+      Instant)))
+
+
+(defn- now-ms
+  []
+  (.toEpochMilli (Instant/now)))
 
 
 (defn- complete-or-login!
-  [store issuer invite-token {:keys [email email-verified? name subject]}]
+  [store issuer welcome! invite-token {:keys [email email-verified? name subject]}]
   (or (accounts/of-identity store issuer subject)
       (when invite-token
         (let [user (membership/accept!
@@ -32,9 +44,8 @@
                                          :issuer          issuer
                                          :subject         subject})]
           ;; A genuinely new account, unlike the of-identity
-          ;; branch above (an existing account just logging in again) -
-          ;; see `directory/welcome!`.
-          (directory/welcome! store (:user/uid user))
+          ;; branch above (an existing account just logging in again).
+          (welcome! store (:user/uid user))
           user))))
 
 
@@ -44,11 +55,12 @@
 
 
 (defn ask-to-connect
-  "The session of someone whose next return from the provider connects their account to
-  the identity they come back with. The caller has checked their password: whoever finds
-  a browser signed in must not be able to take the account over."
+  "Returns the session with a mark: when this browser comes back from the provider within
+  ten minutes, the account that is signed in is connected to the identity that it comes
+  back with. The caller has checked the password of that account first. Whoever finds a
+  browser signed in must not be able to take the account over."
   [session]
-  (assoc session :oidc/connect-until (+ (System/currentTimeMillis) connect-time-ms)))
+  (assoc session :oidc/connect-until (+ (now-ms) connect-time-ms)))
 
 
 (defn- go-to-app
@@ -61,27 +73,27 @@
 (defn- connect!
   "Never signs in to another account, also when the identity has one."
   [store issuer {:keys [subject]} {:oidc/keys [connect-until] :as session}]
-  (let [user (auth/active-session-user store session)]
-    (if (and user (< (System/currentTimeMillis) connect-until))
-      (go-to-app (auth/session-for user)
+  (let [user (sign-in/signed-in store session)]
+    (if (and user (< (now-ms) connect-until))
+      (go-to-app (sign-in/start user)
                  (try
                    (accounts/connect! store (:user/uid user) {:issuer issuer :subject subject})
                    "connected"
                    (catch ExceptionInfo ex
-                     (if (= :conflict (errors/refusal-kind ex))
+                     (if (= :conflict (:refused (ex-data ex)))
                        "identity-taken"
                        (throw ex)))))
-      (go-to-app (some-> user auth/session-for) "connect-expired"))))
+      (go-to-app (some-> user sign-in/start) "connect-expired"))))
 
 
 (defn- sign-in!
-  [store issuer identity invite-token]
+  [store issuer welcome! identity invite-token]
   (try
-    (if-let [user (complete-or-login! store issuer invite-token identity)]
-      (go-to-app (auth/session-for user))
+    (if-let [user (complete-or-login! store issuer welcome! invite-token identity)]
+      (go-to-app (sign-in/start user))
       (go-to-app nil "not-invited"))
     (catch ExceptionInfo ex
-      (if (errors/refusal-kind ex)
+      (if (:refused (ex-data ex))
         (go-to-app nil "not-invited")
         (throw ex)))))
 
@@ -103,23 +115,32 @@
 
 
 (defn- make-complete-handler
-  [store config {:keys [provider who-signed-in]}]
+  [store {:keys [provider who-signed-in]} issuer welcome!]
   (fn [{:keys [session] :as request}]
     (if provider
-      (let [issuer (-> config :config :oidc :issuer)]
-        (if-let [identity (who-signed-in (get-in request [:oauth2/access-tokens :oidc :token]))]
-          (if (:oidc/connect-until session)
-            (connect! store issuer identity session)
-            (sign-in! store issuer identity (:oidc/invite-token session)))
-          (give-up request "unavailable")))
+      (if-let [identity (who-signed-in (get-in request [:oauth2/access-tokens :oidc :token]))]
+        (if (:oidc/connect-until session)
+          (connect! store issuer identity session)
+          (sign-in! store issuer welcome! identity (:oidc/invite-token session)))
+        (give-up request "unavailable"))
       {:status 404 :headers {} :body "OIDC not configured"})))
 
 
-(defn make-routes
-  [store config oidc]
+(defn routes
+  "Returns the Ring handler of the two addresses of single sign-on, or nil for any other:
+
+  - `GET /oidc/invite?invite-token=...` starts to accept an invite.
+  - `GET /oidc/complete` is where someone comes back to from the provider. It signs in the
+    account of their identity, makes an account for an invite, or connects the account that
+    is signed in, when `ask-to-connect` allowed it. `wrap` goes around it. It answers 404
+    when `oidc` has no provider.
+
+  `issuer` is the address that names the provider. `welcome!` gets the store and the uid of
+  each account that an invite made here."
+  [store oidc issuer welcome!]
   (compojure/routes
     (compojure/GET "/oidc/invite" request ((make-invite-start-handler) request))
-    (compojure/GET "/oidc/complete" request ((make-complete-handler store config oidc) request))))
+    (compojure/GET "/oidc/complete" request ((make-complete-handler store oidc issuer welcome!) request))))
 
 
 (defn- wrap-require-state
@@ -141,7 +162,7 @@
   [handler]
   (fn [request]
     (handler (cond-> request
-               (session/https? request) (assoc :scheme :https)))))
+               (sign-in/https? request) (assoc :scheme :https)))))
 
 
 (defn- wrap-failed-exchange
@@ -158,7 +179,12 @@
       (handler request))))
 
 
-(defn wrap-oidc
+(defn wrap
+  "Ring middleware that sends people to the provider and back, at `/oidc/login` and
+  `/oidc/callback`. It needs the session and the query parameters of a request. Does
+  nothing when `oidc` has no provider.
+
+  While the provider does not answer, or gives no token, whoever was signed in still is."
   [handler {:keys [provider]}]
   (if provider
     (fn [{:keys [uri] :as request}]

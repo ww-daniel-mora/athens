@@ -30,10 +30,10 @@
 
 
 (defn- expected-error-response
-  "The answer for a refusal, as `errors/from-secure-store-exception` gives it, and for
+  "The answer for a refusal, as `errors/from-refusal` gives it, and for
   an error of the InvitationMailer. Returns nil for any other exception."
   [^ExceptionInfo ex]
-  (or (errors/from-secure-store-exception ex)
+  (or (errors/from-refusal ex)
       (when-let [category (:invitation-mailer/error (ex-data ex))]
         (problem/problem 503 category (ex-message ex)))))
 

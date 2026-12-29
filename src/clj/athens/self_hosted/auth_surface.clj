@@ -8,7 +8,7 @@
   1. DRIFT: a route exists in source but not in the registry (someone
      added an endpoint without classifying it), or vice versa (the
      registry is stale). Route discovery is two-pronged: a static regex
-     scan of src/clj/athens/self_hosted/web/*.clj + components/web.clj
+     scan of src/clj/athens/self_hosted/web, src/clj/athens/features and components/web.clj
      for compojure macros (simple on purpose, this is a DSL not general
      Clojure, so a full analyzer is unwarranted for six small route
      files) PLUS a structural walk of web.api-v1's compiled reitit
@@ -34,6 +34,10 @@
 
 
 (def web-src-dir "src/clj/athens/self_hosted/web")
+
+
+;; A feature can have routes of its own.
+(def features-src-dir "src/clj/athens/features")
 (def components-web-file "src/clj/athens/self_hosted/components/web.clj")
 (def allowlist-file "AUTH_SURFACE.edn")
 
@@ -63,8 +67,7 @@
 (defn- scan-rest-routes
   []
   (->> (concat (mapcat routes-in
-                       (->> (io/file web-src-dir)
-                            file-seq
+                       (->> (mapcat (comp file-seq io/file) [web-src-dir features-src-dir])
                             (filter #(str/ends-with? (.getName %) ".clj"))
                             (map str)))
                (routes-in components-web-file))
@@ -99,8 +102,8 @@
 ;; not discoverable by regex-scanning route macros.
 (def known-non-route-entries
   [{:method :get :path "/metrics" :file "make-metrics-handler, on its own listener (components/web.clj)"}
-   {:method :get :path "/oidc/login" :file "ring.middleware.oauth2/wrap-oauth2 (web/oidc.clj's wrap-oidc)"}
-   {:method :get :path "/oidc/callback" :file "ring.middleware.oauth2/wrap-oauth2 (web/oidc.clj's wrap-oidc)"}
+   {:method :get :path "/oidc/login" :file "ring.middleware.oauth2/wrap-oauth2 (athens.features.single-sign-on.core/wrap)"}
+   {:method :get :path "/oidc/callback" :file "ring.middleware.oauth2/wrap-oauth2 (athens.features.single-sign-on.core/wrap)"}
    {:method :ws :path ":presence/hello" :file "web/presence.clj"}
    {:method :ws :path ":op/atomic" :file "web/datascript.clj"}])
 

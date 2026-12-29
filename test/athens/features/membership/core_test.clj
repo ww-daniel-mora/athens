@@ -202,7 +202,19 @@
                                                (fn [invite raw-token]
                                                  (membership/revoke-invite! store "root" (:invite/uid invite))
                                                  (answer invite raw-token)))))
-              email))))))
+              email)))
+      (testing "that was used while it was sent stays used, and is not marked"
+        (doseq [[email answer] [["c@example.com" sent] ["d@example.com" not-sent]]]
+          (is (= :invite-unavailable
+                 (refused #(membership/invite! store "root" {:kind :email :email email :role :member}
+                                               (fn [invite raw-token]
+                                                 (membership/accept! store raw-token {:display-name "Quick" :password "long enough"})
+                                                 (answer invite raw-token)))))
+              email)
+          (let [invite (some #(when (= email (:invite/email %)) %) (membership/invites store "root"))]
+            (is (some? (:invite/consumed-at invite)))
+            (is (nil? (:invite/revoked-at invite)))
+            (is (= :pending (:invite/email-delivery-status invite)))))))))
 
 
 (deftest an-invite-by-email-that-is-refused
@@ -399,7 +411,8 @@
                    (refused #(membership/accept! store token (assoc (sso "new@example.com") :email-verified? verified)))))))
         (testing "needs an identity, before the invite"
           (doseq [k [:issuer :subject]]
-            (is (= :invalid-oidc-identity (refused #(membership/accept! store "nothing" (assoc (sso "bad") k "")))))))
+            (is (= :invalid-oidc-identity (refused #(membership/accept! store "nothing" (assoc (sso "bad") k ""))))))
+          (is (= :invalid-oidc-identity (refused #(membership/accept! store token (assoc (sso "new@example.com") :issuer nil))))))
         (testing "makes an account that signs in with that identity"
           (let [account (membership/accept! store token (sso "new@example.com"))]
             (is (= :oidc (:user/auth-method account)))

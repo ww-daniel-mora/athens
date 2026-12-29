@@ -142,7 +142,7 @@
   "Builds `:presence/hello` event with `session-intro`. No password - the
   handshake used to optionally carry one, but the backend's actual auth
   decision has always been the HTTP session cookie
-  (athens.self-hosted.auth/active-session-user), never this field.
+  (athens.features.sign-in.core/signed-in), never this field.
 
   `position` is the {:log-id :seq} up to which the client has the graph, or nil.
   The server then sends what came after, or the whole graph if it cannot. With

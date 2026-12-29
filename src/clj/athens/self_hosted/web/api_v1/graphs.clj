@@ -35,7 +35,7 @@
   (try
     {:status status :body (shown (change))}
     (catch ExceptionInfo ex
-      (or (errors/from-secure-store-exception ex) (throw ex)))))
+      (or (errors/from-refusal ex) (throw ex)))))
 
 
 (defn routes

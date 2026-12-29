@@ -1,17 +1,11 @@
 (ns athens.self-hosted.web.api-v1.actor
-  "The one shared actor-resolution middleware for /api/v1 - see
-  docs/adr/0003-unified-api-v1-root-with-dual-authentication.md. Produces
-  an identical actor map whether the request carries a live session
-  cookie or a PAT Bearer token, re-checked live against SecureStore on
-  every single request (no caching, matching auth/active-session-user's
-  and auth/active-api-token-account's own 'never trust a cache'
-  discipline). Every /api/v1 route authenticates through this one function,
-  not a locally hand-copied wrap-require-user."
+  "The middleware of /api/v1 that says who sent a request and what they may use - see
+  docs/adr/0003-unified-api-v1-root-with-dual-authentication.md. Every route asks
+  `athens.features.sign-in.core/caller`, on every request, not a copy of its own."
   (:require
-    [athens.features.accounts.core         :as accounts]
     [athens.features.graph-access.core     :as graph-access]
+    [athens.features.sign-in.core          :as sign-in]
     [athens.lib.problem.core               :as problem]
-    [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.web.api-v1.schema  :as v1-schema]))
 
@@ -23,23 +17,6 @@
       (subs header 7))))
 
 
-(defn resolve-actor
-  "Bearer first (if the header is present at all, that's the credential -
-  never falls back to a session just because the token turns out to be
-  invalid, which would silently let a forged/expired bearer request ride
-  on an unrelated ambient cookie), otherwise the session cookie. A token is one of
-  Athens, or one of the OIDC provider for the account that is connected to it: see
-  `athens.lib.oidc.core/read-access-token` for `read-access-token`, which can be nil. Returns
-  nil if neither resolves to a live, active account."
-  [store read-access-token request]
-  (if-let [token (bearer-token request)]
-    (or (auth/active-api-token-account store token)
-        (when-some [{:keys [issuer subject access]} (when read-access-token (read-access-token token))]
-          (some-> (accounts/of-identity store issuer subject)
-                  (assoc :token/access access))))
-    (auth/active-session-user store (:session request))))
-
-
 (defn wrap-actor
   "401s outright if no credential resolves - no anonymous fallthrough.
   Attaches the account under :actor. What a token may do is `:access`, for
@@ -47,7 +24,7 @@
   [handler store read-access-token]
   (fn [request]
     (let [path (if (bearer-token request) "pat" "session")]
-      (if-let [account (resolve-actor store read-access-token request)]
+      (if-let [account (sign-in/caller store read-access-token request)]
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "success"})
             (handler (assoc request :actor (dissoc account :token/access) :access (:token/access account))))
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "failure"})

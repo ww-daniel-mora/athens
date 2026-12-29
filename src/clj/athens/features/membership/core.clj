@@ -139,8 +139,8 @@
 
 
 (defn invite!
-  "Makes an invite. `:kind` is `:link` or `:email`, and `:role` is `:admin` or `:member`,
-  as a keyword or as text. Another kind throws an IllegalArgumentException.
+  "Makes an invite. `:kind` is `:link` or `:email`, and another one throws an
+  IllegalArgumentException. `:role` is `:admin` or `:member`, as a keyword or as text.
 
   A link returns the invite with its token at `:invite/token`. No other answer holds it.
   It begins with `athens_inv_`. Only its hash is saved. `:email` and `send!` are not used.

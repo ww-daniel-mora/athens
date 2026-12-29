@@ -18,9 +18,9 @@ provider gives to programs, once their signature is checked: see
 operation arguments, email addresses, roles, and cached session details are
 never authorization truth.
 
-All account-sensitive writes are domain operations in
-`athens.self-hosted.secure-store`. Handlers receive that domain component, not
-the datasource or generated HugSQL functions. Role changes, revocation,
+All account-sensitive writes are functions of the libraries in
+`athens.features` (see [SecureStore](SECURE_STORE.md)). Handlers pass them the
+store and never run SQL themselves. Role changes, revocation,
 invitation claims, and token revocation combine authorization and mutation in
 one SQLite write transaction. The database enforces uniqueness, credential
 shape, status/timestamp agreement, foreign keys, and invitation shape.
