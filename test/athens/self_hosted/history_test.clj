@@ -28,7 +28,7 @@
         log   (op-log-helpers/new-op-log)
         exec! (fn [op]
                 (let [event (common-events/add-user-uid (common-events/build-atomic-event op) "ann")
-                      {:event/keys [status seq]} (web.datascript/exec! {:conn conn} log {} event)]
+                      {:event/keys [status seq]} (web.datascript/exec! {:conn conn} log event)]
                   (when (= :accepted status)
                     (swap! dbs assoc seq @conn)
                     seq)))]

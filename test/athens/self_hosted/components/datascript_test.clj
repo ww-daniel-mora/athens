@@ -4,7 +4,6 @@
     [athens.common-events                     :as common-events]
     [athens.common-events.graph.atomic        :as atomic-graph-ops]
     [athens.common-events.resolver.atomic     :as atomic]
-    [athens.features.graph-access.core        :as graph-access]
     [athens.self-hosted.components.datascript :as datascript]
     [athens.self-hosted.components.metrics    :as metrics]
     [athens.self-hosted.components.op-log     :as op-log-component]
@@ -59,8 +58,8 @@
   ([op-log path]
    (start op-log path nil))
   ([op-log path encryption-key]
-   (-> (datascript/map->Datascript {:config {:config {:datascript {:persist-base-path path}
-                                                      :encryption {:key encryption-key}}}
+   (-> (datascript/map->Datascript {:place  {:snapshots (persistence/store {:datascript {:persist-base-path path}
+                                                                            :encryption {:key encryption-key}})}
                                     :op-log op-log})
        component/start :conn deref)))
 
@@ -77,7 +76,7 @@
 (deftest size-metric-is-the-size-of-the-graph
   (let [system  (component/start (metrics/new-metrics))
         metric  #(prometheus/value (:registry system) :athens/datascript-conn-datoms)
-        started (datascript/map->Datascript {:config {} :op-log (log-of (new-page "A"))})
+        started (datascript/map->Datascript {:place {} :op-log (log-of (new-page "A"))})
         conn    (:conn (component/start started))]
     (try
       (is (pos? (count (:eavt @conn))))
@@ -143,8 +142,8 @@
 
 
 (deftest a-first-start-that-was-cut-off-is-done-again
-  (let [config    {:fluree (op-log-helpers/new-ledger)}
-        start-log #(component/start (assoc (op-log-component/new-op-log graph-access/first-graph) :config {:config config}))
+  (let [place     {:fluree (op-log-helpers/new-ledger)}
+        start-log #(component/start (assoc (op-log-component/new-op-log) :place place))
         update!   fluree/update!]
     (doseq [n [1 2 3]]
       (let [calls (atom 0)]
@@ -212,14 +211,11 @@
 
 
 (deftest new-graph-starts-with-the-welcome-page
-  (let [start-log (fn [config]
-                    (component/start (assoc (op-log-component/new-op-log graph-access/first-graph) :config {:config config})))
-        config    {:fluree (op-log-helpers/new-ledger)}
-        op-log    (start-log config)
+  (let [start-log (fn [place]
+                    (component/start (assoc (op-log-component/new-op-log) :place place)))
+        place     {:fluree (op-log-helpers/new-ledger)}
+        op-log    (start-log place)
         events    (op-log-helpers/events op-log)]
     (is (contains? (titles (start op-log nil)) "Welcome"))
     (component/stop op-log)
-    (is (= events (op-log-helpers/events (start-log config))) "only once")
-    (testing "in memory every start has a graph of its own"
-      (let [id #(op-log/id (:connection (start-log (assoc config :in-memory? true))))]
-        (is (= 3 (count (distinct [(op-log/id (:connection op-log)) (id) (id)]))))))))
+    (is (= events (op-log-helpers/events (start-log place))) "only once")))

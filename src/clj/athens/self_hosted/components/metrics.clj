@@ -108,11 +108,13 @@
 
   (start
     [component]
-    (log/info "Starting metrics component")
-    (let [r (build-registry)]
-      (reset! registry-atom r)
-      (gauge-set! :athens/build-info {:version (version/current)} 1)
-      (assoc component :registry r)))
+    (if registry
+      component
+      (let [r (build-registry)]
+        (log/info "Starting metrics component")
+        (reset! registry-atom r)
+        (gauge-set! :athens/build-info {:version (version/current)} 1)
+        (assoc component :registry r))))
 
 
   (stop

@@ -74,9 +74,7 @@
               server (component/start
                        (web/map->WebServer
                          {:config       config
-                          :graphs       opened
-                          :datascript   {:conn conn}
-                          :op-log       op-log
+                          :graphs       (assoc opened :first-graph {:datascript {:conn conn} :op-log op-log})
                           :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
                           :oidc         {}
                           :invitation-mailer (reify mailer/InvitationMailer

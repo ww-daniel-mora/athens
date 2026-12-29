@@ -36,14 +36,14 @@
 
 
 (defrecord Datascript
-  [config op-log conn]
+  [place op-log conn]
 
   component/Lifecycle
 
   (start
     [component]
     (let [log              (:connection op-log)
-          store            (persistence/store (:config config))
+          store            (:snapshots place)
           {:keys [db seq]} (some->> store (usable-snapshot log))
           conn             (common-db/create-conn)]
       (some-> store persistence/clear-readable!)

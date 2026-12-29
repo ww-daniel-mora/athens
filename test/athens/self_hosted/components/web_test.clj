@@ -74,12 +74,12 @@
   [metrics-config http-port & [{:keys [meaning oidc]}]]
   (component/start
     (web/map->WebServer
-      {:meaning    {:meaning meaning}
-       :config     {:config {:in-memory? true
+      {:config     {:config {:in-memory? true
                              :http       {:port http-port}
                              :metrics    metrics-config}}
-       :datascript {:conn (common-db/create-conn)}
-       :op-log     (op-log-helpers/new-op-log)
+       :graphs     {:first-graph {:datascript {:conn (common-db/create-conn)}
+                                  :op-log     (op-log-helpers/new-op-log)
+                                  :meaning    {:meaning meaning}}}
        :metrics    {:registry (test-registry)}
        :oidc       (or oidc {})
        :secure-store *secure-store*})))
@@ -137,7 +137,7 @@
         (is (= [::running "heating"] (take 2 @asked))))
       (finally (component/stop server))))
   (testing "which starts before it"
-    (is (contains? (component/dependencies (:webserver (core/new-system))) :meaning))))
+    (is (contains? (component/dependencies (:webserver (core/new-system))) :graphs))))
 
 
 (deftest the-api-over-a-connection
@@ -321,7 +321,7 @@
     (let [handle  #'web/valid-event-handler
           channel :anonymous-channel
           refused (fn [event]
-                    (let [result (handle nil nil nil nil channel
+                    (let [result (handle nil nil nil channel
                                          (clients/get-client-username channel) nil
                                          (assoc event :event/id (random-uuid)))]
                       (is (= :rejected (:event/status result)) (pr-str (:event/type event)))
@@ -387,8 +387,8 @@
       (with-redefs [directory/welcome!      (fn [_ uid] (swap! welcomed conj uid))
                     oauth2/get-access-token (constantly {:token "the-token"})]
         (let [handler  (web/make-handler
-                         {:datascript        {:conn (common-db/create-conn)}
-                          :op-log            (op-log-helpers/new-op-log)
+                         {:graphs            {:first-graph {:datascript {:conn (common-db/create-conn)}
+                                                            :op-log     (op-log-helpers/new-op-log)}}
                           :config            {:config {:in-memory? true :oidc {:issuer "https://idp.example.com"}}}
                           :metrics           {:registry (test-registry)}
                           :secure-store      *secure-store*
