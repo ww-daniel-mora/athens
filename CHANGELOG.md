@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.34 (2026-12-29)
+
+### Fix
+
+- a new page for a day opens, and the daily notes make the day that they open at
+
 ## v3.0.0-beta.33 (2026-12-29)
 
 ### Fix
