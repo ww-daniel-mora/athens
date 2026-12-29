@@ -1,0 +1,65 @@
+suite: the Fluree server of the chart
+templates:
+  - templates/fluree-statefulset.yaml
+  - templates/fluree-service.yaml
+  - templates/fluree-networkpolicy.yaml
+tests:
+  - it: runs by itself, with a volume that outlives the release
+    template: templates/fluree-statefulset.yaml
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-athens-fluree}
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: 'spec.volumeClaimTemplates[0].metadata.name', value: data}
+      - isNull: {path: spec.persistentVolumeClaimRetentionPolicy}
+  - it: is not there when Athens uses another one
+    set: {fluree.url: 'http://fluree:8090'}
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: is not there when the configuration names one
+    set: {configEdn: '{:fluree {:url "http://fluree:8090"}}'}
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: runs without root, and without the variables that Kubernetes makes for services
+    template: templates/fluree-statefulset.yaml
+    asserts:
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: 'spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem', value: true}
+      - equal: {path: spec.template.spec.enableServiceLinks, value: false}
+      - equal: {path: spec.template.spec.automountServiceAccountToken, value: false}
+  - it: can do without a volume
+    template: templates/fluree-statefulset.yaml
+    set: {fluree.server.persistence.enabled: false}
+    asserts:
+      - isNull: {path: spec.volumeClaimTemplates}
+      - contains: {path: spec.template.spec.volumes, content: {name: data, emptyDir: {}}}
+  - it: lets only Athens in
+    template: templates/fluree-networkpolicy.yaml
+    asserts:
+      - equal: {path: 'spec.podSelector.matchLabels["app.kubernetes.io/name"]', value: athens-fluree}
+      - equal: {path: 'spec.ingress[0].from[0].podSelector.matchLabels["app.kubernetes.io/name"]', value: athens}
+      - lengthEqual: {path: 'spec.ingress[0].from', count: 1}
+  - it: does not start empty in a release whose graph is elsewhere
+    template: templates/fluree-statefulset.yaml
+    release: {upgrade: true}
+    kubernetesProvider:
+      scheme:
+        apps/v1/Deployment: {gvr: {group: apps, version: v1, resource: deployments}, namespaced: true}
+        apps/v1/StatefulSet: {gvr: {group: apps, version: v1, resource: statefulsets}, namespaced: true}
+        v1/PersistentVolumeClaim: {gvr: {version: v1, resource: persistentvolumeclaims}, namespaced: true}
+      objects:
+        - {apiVersion: apps/v1, kind: Deployment, metadata: {name: RELEASE-NAME-athens, namespace: NAMESPACE}}
+    asserts:
+      - failedTemplate: {errorPattern: 'fluree.url is empty, but this release has no Fluree server'}
+  - it: stays in a release that has it
+    template: templates/fluree-statefulset.yaml
+    release: {upgrade: true}
+    kubernetesProvider:
+      scheme:
+        apps/v1/Deployment: {gvr: {group: apps, version: v1, resource: deployments}, namespaced: true}
+        apps/v1/StatefulSet: {gvr: {group: apps, version: v1, resource: statefulsets}, namespaced: true}
+        v1/PersistentVolumeClaim: {gvr: {version: v1, resource: persistentvolumeclaims}, namespaced: true}
+      objects:
+        - {apiVersion: apps/v1, kind: Deployment, metadata: {name: RELEASE-NAME-athens, namespace: NAMESPACE}}
+        - {apiVersion: v1, kind: PersistentVolumeClaim, metadata: {name: data-RELEASE-NAME-athens-fluree-0, namespace: NAMESPACE}}
+    asserts:
+      - hasDocuments: {count: 1}

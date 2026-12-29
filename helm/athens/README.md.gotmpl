@@ -6,11 +6,44 @@
 
 ## Install
 
-Athens keeps its graph in a [Fluree](https://flur.ee) 5 server, which this chart
-does not install. Give its address:
+```sh
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace
+```
+
+This installs Athens and the [Fluree](https://flur.ee) 5 server that keeps its graph.
+`--devel` lets Helm choose a beta version. There is no other yet.
+
+On a new installation, open Athens and create the first administrator with the
+token from the `athens-bootstrap` secret; the install notes show the command.
+
+Athens runs as one replica: the graph lives in its memory. The volume claims of Athens and of Fluree are kept when the release is uninstalled.
+
+## Ready-made setups
+
+The chart can run more services beside Athens. Each file in [`values/`](values) turns some on:
+
+| File | What it adds | Memory limits together |
+|---|---|---|
+| none | Athens and Fluree | 5 GiB |
+| `dictation.yaml` | Dictation | 6.5 GiB |
+| `self-hosted.yaml` | Dictation, search by meaning, and the language model. No note leaves the cluster. It needs an x86-64 node | 12.5 GiB |
 
 ```sh
-helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace \
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace \
+  --values https://raw.githubusercontent.com/ww-daniel-mora/athens/main/helm/athens/values/self-hosted.yaml
+```
+
+They run on the processor. The sections below say what each service needs, and how to use an NVIDIA card.
+
+## Fluree
+
+The Fluree server of the chart asks for no token. A network policy lets only Athens reach
+it. In a cluster that does not enforce network policies, every pod can read and change the graph.
+
+To use a Fluree 5 server of your own, set `fluree.url` to its address. The chart then runs none:
+
+```sh
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace \
   --set fluree.url=http://fluree:8090
 ```
 
@@ -18,10 +51,12 @@ If the server asks for a token, name the secret that holds one in
 `fluree.existingSecret`. The token must not name a user: Athens decides who may do
 what, and Fluree applies its own rules to a named user.
 
-On a new installation, open Athens and create the first administrator with the
-token from the `athens-bootstrap` secret; the install notes show the command.
+A release that uses your own server cannot change to the one of the chart, which would be
+empty. Install a second release, and copy the graph as in [Back up](#back-up).
 
-Athens runs as one replica: the graph lives in its memory. The volume claim is kept when the release is uninstalled.
+Fluree is not part of Athens and has its own license, the
+[Business Source License 1.1](https://github.com/fluree/db/blob/main/LICENSE). You may use it
+for your own Athens. You may not sell it as a hosted database.
 
 ## Dictation
 

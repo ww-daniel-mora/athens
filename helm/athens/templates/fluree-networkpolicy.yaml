@@ -1,0 +1,25 @@
+{{- with include "athens.flureeServer" . }}
+# This server asks for no token. Only Athens may reach it, where the cluster enforces network policies.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ . }}
+  labels:
+    helm.sh/chart: {{ include "athens.chart" $ }}
+    {{- include "athens.flureeSelectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "athens.flureeSelectorLabels" $ | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "athens.selectorLabels" $ | nindent 14 }}
+      ports:
+        - port: http
+          protocol: TCP
+{{- end }}

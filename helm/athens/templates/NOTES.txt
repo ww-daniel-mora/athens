@@ -24,3 +24,10 @@ On a new installation the first administrator is created with this token:
   kubectl --namespace {{ .Release.Namespace }} get secret {{ .Values.bootstrap.existingSecret | default (printf "%s-bootstrap" (include "athens.fullname" .)) }} -o jsonpath='{.data.{{ .Values.bootstrap.tokenKey }}}' | base64 -d; echo
 
 The volume claim is kept when the release is uninstalled.
+{{- with include "athens.flureeServer" . }}
+{{- if $.Values.fluree.server.persistence.enabled }}
+The graph is in the volume claim data-{{ . }}-0, which is kept, too.
+{{- else }}
+WARNING: fluree.server.persistence.enabled is false. The graph is lost when the Fluree pod stops.
+{{- end }}
+{{- end }}

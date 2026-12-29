@@ -120,9 +120,9 @@ persistence:
   # -- annotations for the claim
   annotations: {}
 
-# fluree: the Fluree server that keeps the graph; this chart does not install one
+# fluree: the Fluree server that keeps the graph
 fluree:
-  # -- address, for example `http://fluree:8090`; required, and not used with `configEdn`
+  # -- address of a Fluree 5 server of your own, for example `http://fluree:8090`; the chart runs one when this is empty. Not used with `configEdn`
   url: ""
   # -- ledger of the graph; Athens creates it
   ledger: athens
@@ -130,6 +130,47 @@ fluree:
   existingSecret: ""
   # -- key of the token in the secret
   tokenKey: token
+  server:
+    # -- run Fluree beside Athens; used when `url` and `configEdn` are empty. It asks for no token, and a network policy lets only Athens reach it
+    enabled: true
+    image:
+      # -- image repository
+      repository: fluree/server
+      # -- image tag
+      tag: 5.0.3
+      # -- image pull policy
+      pullPolicy: IfNotPresent
+    persistence:
+      # -- keep the graph on a persistent volume; without one it is lost when the pod stops
+      enabled: true
+      # -- storage class; the cluster default when empty
+      storageClassName: ""
+      # -- volume size
+      size: 20Gi
+    # -- how much of the graph Fluree keeps in memory, in MB
+    cacheMaxMb: 512
+    # -- requests and limits; search by meaning takes more memory for a large graph
+    resources:
+      requests:
+        cpu: 100m
+        memory: 256Mi
+      limits:
+        memory: 1536Mi
+    # -- security context for the pod
+    podSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 1000
+      runAsGroup: 1000
+      fsGroup: 1000
+      fsGroupChangePolicy: OnRootMismatch
+      seccompProfile:
+        type: RuntimeDefault
+    # -- node labels for scheduling
+    nodeSelector: {}
+    # -- tolerations for scheduling
+    tolerations: []
+    # -- affinity for scheduling
+    affinity: {}
 
 # embeddings: the search by meaning; off without a service
 embeddings:
