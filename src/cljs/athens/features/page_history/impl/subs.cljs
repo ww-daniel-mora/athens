@@ -36,12 +36,3 @@
   :<- [::typed]
   (fn [[scene typed] _]
     (some-> scene (state/page typed))))
-
-
-(rf/reg-sub
-  ::changes
-  :<- [::versions]
-  :<- [:users/directory]
-  (fn [[versions directory] _]
-    (let [names (into {} (map (juxt :user/uid :user/display-name)) directory)]
-      (mapv (fn [{:version/keys [time user]}] {:time time :author (names user)}) versions))))

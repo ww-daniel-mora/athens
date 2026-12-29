@@ -21,7 +21,7 @@
 
 
 (def ^:private invite-keys
-  #{:invite/uid :invite/reserved-user-uid :invite/kind :invite/email :invite/role :invite/inviter-user-uid
+  #{:invite/uid :invite/reserved-user-uid :invite/kind :invite/email :invite/role :invite/graph-uid :invite/inviter-user-uid
     :invite/created-at :invite/expires-at :invite/consumed-at :invite/revoked-at
     :invite/email-delivery-status :invite/email-delivery-attempts :invite/email-delivered-at
     :invite/email-failed-at :invite/email-last-error-code})
@@ -112,7 +112,7 @@
         (is (= :invalid-email
                (refused #(membership/first-admin! store {:email "bad" :display-name " " :password "x"})))))
       (testing "is whole"
-        (with-redefs [graph-access/join-first! broken]
+        (with-redefs [graph-access/join! broken]
           (is (thrown? Exception (membership/first-admin! store (claim "boss@example.com")))))
         (is (false? (accounts/any? store))))
       (testing "makes an admin, who owns the first graph"
@@ -349,7 +349,7 @@
     (fn [store]
       (let [invite (link! store)]
         (testing "is whole, and a refused claim leaves the invite"
-          (with-redefs [graph-access/join-first! broken]
+          (with-redefs [graph-access/join! broken]
             (is (thrown? Exception (membership/accept! store (:invite/token invite) (claim "new@example.com")))))
           (is (nil? (:invite/consumed-at (invite-of store invite))))
           (is (= :conflict (refused #(membership/accept! store (:invite/token invite) (claim "ann@example.com")))))
@@ -372,6 +372,34 @@
         (testing "not with another token"
           (is (= :invite-unavailable
                  (refused #(membership/accept! store (str (:invite/token (link! store)) "x") (claim "x@example.com"))))))))))
+
+
+(deftest an-invite-to-a-graph
+  (with-people
+    (fn [store]
+      (let [make!   (fn [user] (:graph/uid (graph-access/make! store user "athens" {:name user :color :red})))
+            mine    (make! "root")
+            hers    (make! "ann")
+            invite! (fn [user graph] (membership/invite! store user {:kind :link :role :admin :graph graph}))
+            graphs  (fn [account] (mapv (juxt :graph/uid :graph/role) (graph-access/mine store (:user/uid account))))]
+        (testing "puts the new account in that graph only, as a member"
+          (let [invite (invite! "root" mine)]
+            (is (= mine (:invite/graph-uid invite)))
+            (is (= [[mine :member]] (graphs (membership/accept! store (:invite/token invite) (claim "new@example.com")))))))
+        (testing "is one to the first graph when it names that or none"
+          (doseq [graph ["first" nil]]
+            (is (nil? (:invite/graph-uid (invite! "root" graph))))))
+        (testing "is for an admin who owns the graph"
+          (is (= :admin-required (refused #(invite! "ann" hers))))
+          (is (= :not-found (refused #(invite! "root" hers))))
+          (graph-access/add-person! store "ann" hers "root@example.com")
+          (is (= :owner-required (refused #(invite! "root" hers)))))
+        (testing "keeps its graph when it is sent again"
+          (let [old   (membership/invite! store "root" {:kind :email :email "m@example.com" :role :member :graph mine} sent)
+                token (atom nil)
+                new   (membership/resend! store "root" (:invite/uid old) (fn [_ raw] (reset! token raw) (sent nil raw)))]
+            (is (= mine (:invite/graph-uid new)))
+            (is (= [[mine :member]] (graphs (membership/accept! store @token (claim "m@example.com")))))))))))
 
 
 (deftest accepting-has-one-winner

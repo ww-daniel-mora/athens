@@ -1,0 +1,255 @@
+(ns ^:no-doc athens.features.login.impl.events
+  "Asking who is signed in, the forms of the login page, the profile card of Settings,
+  and logging out."
+  (:require
+    [athens.features.graphs.core        :as graphs]
+    [athens.features.notifications.core :as notifications]
+    [athens.features.people.core        :as people]
+    [athens.features.session.core       :as session]
+    [athens.features.sync.core          :as sync]
+    [athens.lib.logging.core            :as log]
+    [athens.lib.problem.core            :as problem]
+    [re-frame.core                      :as rf]))
+
+
+;; Single sign-on. The server sends the browser back with what happened in the address
+;; (athens.features.single-sign-on.core).
+
+(def ^:private outcomes
+  {"connected"       {:status "success"
+                      :title  "Your account is connected"
+                      :text   "From now on, log in with single sign-on. Your password no longer works."}
+   "identity-taken"  {:text "Not connected: another account here already uses that sign-in."}
+   "connect-expired" {:text "Not connected: it took too long. Try again in Settings."}
+   "cancelled"       {:text "Single sign-on was cancelled."}
+   "unavailable"     {:text "The single sign-on service does not answer. Try again later."}
+   "missing-invite"  {:text "This invite link is not complete. Ask for a new one."}
+   "not-invited"     {:text "No account here uses that sign-in. If you have a password, log in with it and connect single sign-on in Settings. If not, ask an admin for an invite."}})
+
+
+(rf/reg-cofx
+  ::outcome
+  (fn [cofx _]
+    (assoc cofx ::outcome (get outcomes (.get (js/URLSearchParams. (.. js/window -location -search)) "oidc")))))
+
+
+;; Said once: reloading the page does not say it again.
+(rf/reg-fx
+  ::forget-outcome!
+  (fn [_]
+    (let [url (js/URL. (.. js/window -location -href))]
+      (.. url -searchParams (delete "oidc"))
+      (.replaceState js/history (.-state js/history) "" url))))
+
+
+;; The check at start, in place of connecting at once
+
+(rf/reg-event-fx
+  ::check
+  (fn [_ [_ server]]
+    {:api {:path       "/auth/session"
+           :read       session/read-answer
+           :on-success [::checked server]
+           :on-failure [::check-failed]}}))
+
+
+(rf/reg-event-fx
+  ::checked
+  [(rf/inject-cofx ::outcome)]
+  (fn [{:keys [db] ::keys [outcome]} [_ server answer]]
+    {:fx         (when-let [{:keys [status title text] :or {status "error" title "Single sign-on"}} outcome]
+                   [[:toast (clj->js {:status status :title title :description text :duration 10000})]
+                    [::forget-outcome! true]])
+     :db         (session/signed-in db answer)
+     :dispatch-n [(sync/connect server)
+                  (graphs/load)
+                  (people/load)]}))
+
+
+(rf/reg-event-fx
+  ::check-failed
+  [(rf/inject-cofx ::outcome)]
+  (fn [{:keys [db] ::keys [outcome]} [_ {:keys [body]}]]
+    (log/info "No active session, showing the login page")
+    ;; Boot set the spinner, and the rules of boot that take it away wait for a
+    ;; connection, which there is none of.
+    {:fx       (when outcome [[::forget-outcome! true]])
+     :db       (-> db
+                   (cond-> outcome (assoc ::error (:text outcome)))
+                   (session/signed-out body)
+                   (assoc ::first-account? (:bootstrap-available body)))
+     :dispatch [:loading/unset]}))
+
+
+;; The session can end while the page is open: after 30 days, or when an admin takes the
+;; account away.
+
+(rf/reg-event-fx
+  ::ended
+  (fn [{:keys [db]} _]
+    (log/info "Session no longer valid, showing the login page")
+    {:db       (session/ended db)
+     :dispatch [:loading/unset]}))
+
+
+(rf/reg-event-fx
+  ::check-again
+  (fn [_ [_ then]]
+    {:api {:path       "/auth/session"
+           :on-success [::still-signed-in then]
+           :on-failure [::ended]}}))
+
+
+;; The server also refuses a connection to a graph that someone was taken out of. The list
+;; of graphs says so then.
+(sync/on-change! :login-invalid (fn [_] [[::check-again (graphs/load)]]))
+
+
+(rf/reg-event-fx
+  ::still-signed-in
+  (fn [_ [_ then]]
+    (when then
+      {:dispatch then})))
+
+
+;; The forms of the login page. A new session opens Athens as a start does.
+
+(rf/reg-event-fx
+  ::signed-in
+  (fn [_ _]
+    {:dispatch [:boot]}))
+
+
+(defn- send-form
+  [db path body]
+  {:db  (dissoc db ::error)
+   :api {:method     :post
+         :path       path
+         :body       body
+         :on-success [::signed-in]
+         :on-failure [::refused]}})
+
+
+(rf/reg-event-fx
+  ::log-in
+  (fn [{:keys [db]} [_ email password]]
+    (send-form db "/auth/login" {:email email :password password})))
+
+
+(rf/reg-event-fx
+  ::create-first-account
+  (fn [{:keys [db]} [_ email password display-name bootstrap-token]]
+    (send-form db "/auth/bootstrap" {:email           email
+                                     :password        password
+                                     :display-name    display-name
+                                     :bootstrap-token bootstrap-token})))
+
+
+(rf/reg-event-fx
+  ::accept-invite
+  (fn [{:keys [db]} [_ token email password display-name]]
+    (send-form db "/auth/complete-invite" {:invite-token token
+                                           :email        email
+                                           :password     password
+                                           :display-name display-name})))
+
+
+(rf/reg-event-db
+  ::refused
+  (fn [db [_ response]]
+    (assoc db ::error (problem/detail response))))
+
+
+(rf/reg-sub ::error (fn [db _] (::error db)))
+(rf/reg-sub ::first-account? (fn [db _] (::first-account? db)))
+
+
+;; The profile card of Settings
+
+(rf/reg-sub ::profile-error (fn [db _] (::profile-error db)))
+
+
+(rf/reg-event-fx
+  ::save-name
+  (fn [{:keys [db]} [_ display-name]]
+    {:db  (dissoc db ::profile-error)
+     :api {:method     :patch
+           :path       (str "/users/" (:user/uid (session/me db)))
+           :body       {:display-name display-name}
+           :read       session/read-account
+           :on-success [::name-saved]
+           :on-failure [::name-refused]}}))
+
+
+(rf/reg-event-fx
+  ::name-saved
+  (fn [{:keys [db]} [_ user]]
+    {:db       (session/account-changed db user)
+     :dispatch (people/load)}))
+
+
+(rf/reg-event-db
+  ::name-refused
+  (fn [db [_ response]]
+    (assoc db ::profile-error (problem/detail response))))
+
+
+;; Connecting an account with a password to single sign-on
+
+(rf/reg-fx
+  ::leave-for-provider!
+  (fn [_]
+    (.assign js/location "/oidc/login")))
+
+
+(rf/reg-sub ::connect-error (fn [db _] (::connect-error db)))
+
+
+(rf/reg-event-fx
+  ::connect
+  (fn [{:keys [db]} [_ password]]
+    {:db  (dissoc db ::connect-error)
+     :api {:method     :post
+           :path       "/auth/connect"
+           :body       {:password password}
+           :on-success [::connect-allowed]
+           :on-failure [::connect-refused]}}))
+
+
+(rf/reg-event-fx
+  ::connect-allowed
+  (fn [_ _]
+    {::leave-for-provider! true}))
+
+
+(rf/reg-event-db
+  ::connect-refused
+  (fn [db [_ response]]
+    (assoc db ::connect-error (problem/detail response))))
+
+
+;; Logging out
+
+(rf/reg-event-fx
+  ::log-out
+  (fn [_ _]
+    {:dispatch (sync/log-out [::log-out-now])}))
+
+
+(rf/reg-event-fx
+  ::log-out-now
+  (fn [_ _]
+    {:api {:method     :post
+           :path       "/auth/logout"
+           :on-success [::logged-out]
+           :on-failure [::logged-out]}}))
+
+
+(rf/reg-event-fx
+  ::logged-out
+  (fn [{:keys [db]} _]
+    (let [user-uid (:user/uid (session/me db))]
+      {:db         (session/logged-out db)
+       :dispatch-n [(sync/logged-out user-uid)
+                    (when user-uid
+                      (notifications/forget-remembered user-uid))]})))

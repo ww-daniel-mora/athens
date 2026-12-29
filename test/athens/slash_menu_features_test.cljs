@@ -2,6 +2,7 @@
   "What rewriting adds to the slash menu, and what its entries do."
   (:require
     [athens.features.rewriting.core :as rewriting]
+    [athens.features.session.core   :as session]
     [cljs.test                      :refer-macros [deftest is testing]]))
 
 
@@ -17,7 +18,7 @@
   (testing "come after Attachment"
     (is (= "Attachment" (:after command))))
   (testing "are Clean up and Summarize, in this order"
-    (is (= ["Clean up" "Summarize"] (captions {:auth/text-cleanup-enabled? true}))))
+    (is (= ["Clean up" "Summarize"] (captions (session/signed-in {} {:text-cleanup-enabled true})))))
   (testing "are not there without a server that can"
     (is (empty? (captions {}))))
   (testing "do what they say"

@@ -30,6 +30,16 @@ A graph can hold text from others that tries to give an agent orders. Give a tok
 only read to an agent that also reads what you do not trust, or that can send things
 elsewhere.
 
+## Several graphs
+
+An agent works in the graphs that you open to it, under Settings of the graph, AI agents. The
+first graph is open to agents from the start, and every other one is closed. The two switches
+there are about all your tokens and agents, and nobody else's.
+
+Every tool takes the name or the uid of a graph. An agent can leave it out while only one graph
+is open to it. With several, a tool that gets none does nothing and answers with the graphs to
+choose from.
+
 ## Let the Claude apps in
 
 The Claude apps on the web and on phones take no token. They ask for access with OAuth, from
@@ -58,6 +68,7 @@ Tokens of Athens work next to this. When an agent is refused, the log of Athens 
 
 | Tool | What it does | Needs a token that can write |
 |---|---|---|
+| `graphs` | lists the graphs that are open to the agent, and whether it can write there | |
 | `find` | finds pages by title and blocks by text, and by what they mean when Athens [has that](API.md#find-blocks-by-what-they-mean) | |
 | `read` | reads a page or a block as an outline, also as it was before | |
 | `what_links_here` | lists the blocks that link to a page or refer to a block | |

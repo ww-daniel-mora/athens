@@ -69,7 +69,9 @@
       (some? snapshot))))
 
 
-(defn- unauthenticated
+(defn unauthenticated
+  "Returns the answer to the message `id` of someone who may not be in this graph, or who is
+  not signed in."
   [id]
   (log/warn "Rejected hello with no resolvable account")
   (common-events/build-event-rejected id

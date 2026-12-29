@@ -6,14 +6,16 @@
     [athens.lib.logging.core                  :as log]
     [athens.self-hosted.components.datascript :as datascript]
     [athens.self-hosted.components.meaning    :as meaning]
-    [athens.self-hosted.components.op-log     :as op-log]
-    [com.stuartsierra.component               :as component]))
+    [athens.self-hosted.components.op-log     :as op-log-component]
+    [athens.self-hosted.op-log                :as op-log]
+    [com.stuartsierra.component               :as component]
+    [datascript.core                          :as d]))
 
 
 (defn components
   "What every graph has, for a system that has `:config` and `:metrics` too."
   [graph]
-  {:op-log     (component/using (op-log/new-op-log graph)
+  {:op-log     (component/using (op-log-component/new-op-log graph)
                                 [:config])
    :datascript (component/using (datascript/new-datascript)
                                 [:config :op-log :metrics])
@@ -57,6 +59,25 @@
         ;; A delay would give the same exception for ever.
         (swap! opened #(cond-> % (identical? opening (get % graph)) (dissoc graph)))
         (throw ex)))))
+
+
+(defn count-blocks
+  "How many blocks a DataScript database has. A page is not a block."
+  [db]
+  (count (d/datoms db :aevt :block/string)))
+
+
+(defn blocks-in
+  "How many blocks a graph has, without opening it. Nil when Fluree does not answer."
+  [{:keys [opened config]} graph ledger]
+  (let [opening (get @opened graph)]
+    (try
+      (if (and opening (realized? opening))
+        (count-blocks @(get-in @opening [:system :datascript :conn]))
+        (op-log/count-of (assoc (get-in config [:config :fluree]) :ledger ledger) :block/string))
+      (catch Exception ex
+        (log/warn "The size of a graph is not known:" (.getName (class ex)))
+        nil))))
 
 
 (defrecord Graphs

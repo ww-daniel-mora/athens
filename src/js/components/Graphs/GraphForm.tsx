@@ -12,21 +12,23 @@ export interface GraphFormProps {
   color: GraphColor;
   /** The colors to choose from. */
   colors: GraphColor[];
-  /** The names of who is in it, for a graph that is there. */
-  people: string[];
   /** For someone who may not change it. */
   readOnly?: boolean;
   onSave: (name: string, color: GraphColor) => void;
   onClose: () => void;
+  /** What else there is to set for a graph that is there. It is not part of what is saved. */
+  children?: React.ReactNode;
 }
 
 const LONGEST = 60;
 
-/** The name, the color and the people of a graph. */
-export const GraphForm = ({ open, isNew, name, color, colors, people, readOnly = false, onSave, onClose }: GraphFormProps) => {
+/** The name and the color of a graph, with its other settings below. */
+export const GraphForm = ({ open, isNew, name, color, colors, readOnly = false, onSave, onClose, children }: GraphFormProps) => {
   const [newName, setNewName] = React.useState(name);
   const [newColor, setNewColor] = React.useState<GraphColor>(color);
   const input = React.useRef<HTMLInputElement>(null);
+  const content = React.useRef<HTMLDivElement>(null);
+  const formId = React.useId();
   useBackCloses(open, onClose);
 
   React.useEffect(() => {
@@ -36,22 +38,24 @@ export const GraphForm = ({ open, isNew, name, color, colors, people, readOnly =
     // Only what it opens with: a new list of graphs does not undo what someone typed.
   }, [open]);
 
+  const canSave = !!newName.trim() && (isNew || newName.trim() !== name || newColor !== color);
+
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newName.trim()) onSave(newName.trim(), newColor);
+    if (canSave) onSave(newName.trim(), newColor);
   };
 
   return (
-    <Dialog.Root open={open} initialFocusEl={() => input.current} onOpenChange={details => { if (!details.open) onClose(); }}>
+    <Dialog.Root open={open} initialFocusEl={() => (isNew ? input.current : content.current)} onOpenChange={details => { if (!details.open) onClose(); }}>
       <Portal>
         <Dialog.Backdrop />
         <Dialog.Positioner {...sheetPositioner}>
-          <Dialog.Content {...sheetContent}>
-            <chakra.form display="contents" onSubmit={save}>
-              <Dialog.Header>
-                <Dialog.Title fontSize="lg" fontWeight="semibold">{isNew ? 'New graph' : `Settings of ${name}`}</Dialog.Title>
-              </Dialog.Header>
-              <Dialog.Body display="flex" flexDirection="column" gap={5}>
+          <Dialog.Content ref={content} {...sheetContent}>
+            <Dialog.Header>
+              <Dialog.Title fontSize="lg" fontWeight="semibold">{isNew ? 'New graph' : `Settings of ${name}`}</Dialog.Title>
+            </Dialog.Header>
+            <Dialog.Body display="flex" flexDirection="column" gap={5}>
+              <chakra.form id={formId} display="flex" flexDirection="column" gap={5} onSubmit={save}>
                 <Field.Root readOnly={readOnly}>
                   <Field.Label>Name</Field.Label>
                   <Input
@@ -73,7 +77,7 @@ export const GraphForm = ({ open, isNew, name, color, colors, people, readOnly =
                           key={choice}
                           value={choice}
                           position="relative"
-                        flex="none"
+                          flex="none"
                           width="44px"
                           height="44px"
                           border="none"
@@ -89,25 +93,19 @@ export const GraphForm = ({ open, isNew, name, color, colors, people, readOnly =
                     </Box>
                   </RadioCard.Root>
                 )}
-                {isNew
-                  ? <Text color="foreground.secondary" fontSize="sm">It starts empty, and only you can open it. AI agents cannot.</Text>
-                  : (
-                    <Box>
-                      <Text fontWeight="medium" fontSize="sm">People</Text>
-                      <Text color="foreground.secondary" fontSize="sm">{people.join(', ')}</Text>
-                      <Text color="foreground.secondary" fontSize="sm">Everyone here can read and change all of it.</Text>
-                    </Box>
-                  )}
-              </Dialog.Body>
-              <Dialog.Footer>
-                <ButtonGroup>
-                  <Button type="button" onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</Button>
-                  {!readOnly && (
-                    <Button type="submit" colorPalette="highlight" disabled={!newName.trim()}>{isNew ? 'Make graph' : 'Save'}</Button>
-                  )}
-                </ButtonGroup>
-              </Dialog.Footer>
-            </chakra.form>
+              </chakra.form>
+              {isNew
+                ? <Text color="foreground.secondary" fontSize="sm">It starts empty, and only you can open it. AI agents cannot. You can add people later.</Text>
+                : children}
+            </Dialog.Body>
+            <Dialog.Footer>
+              <ButtonGroup>
+                <Button type="button" onClick={onClose}>{!isNew && !canSave ? 'Close' : 'Cancel'}</Button>
+                {!readOnly && (
+                  <Button type="submit" form={formId} colorPalette="highlight" disabled={!canSave}>{isNew ? 'Make graph' : 'Save'}</Button>
+                )}
+              </ButtonGroup>
+            </Dialog.Footer>
           </Dialog.Content>
         </Dialog.Positioner>
       </Portal>

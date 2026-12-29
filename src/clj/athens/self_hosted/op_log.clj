@@ -258,3 +258,14 @@
               ;; `triples/lasting`
               (remove #(string/starts-with? (str (:s %)) "urn:athens-log:")))
         (query log "SELECT DISTINCT ?p { ?s ?p ?o }")))
+
+
+(defn count-of
+  "How many things in the ledger of `config` have this attribute, or 0 when there is no
+  such ledger."
+  [config attribute]
+  (let [connection (fluree/connect config)]
+    (if (fluree/ledger? connection)
+      ;; Without the one of `triples/lasting`.
+      (dec (:n (first (query connection "SELECT (COUNT(?s) AS ?n) { ?s " (triples/iri attribute) " ?o }"))))
+      0)))

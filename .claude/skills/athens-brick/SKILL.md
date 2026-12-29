@@ -11,7 +11,7 @@ and `test/athens/features/right_sidebar/core_test.cljs`. Read both first.
 
 | File | Holds |
 |---|---|
-| `core` | The front door: every public function, each with a docstring |
+| `core` | The front door: every public function, each with a docstring. Only a docstring when all that others use is in `view` |
 | `impl/` | What is behind the door, when it does not fit in `core`. Nobody outside requires it. |
 | `view` | Only in a feature: what the page frame puts on screen |
 | `core_test`, in the same folder under `test` | The contract. Requires `core` and nothing else of the brick. |
@@ -280,3 +280,6 @@ Read these. Each one was a real miss.
 | A `catch` that lets only refusals through became one that takes everything | Let the function below throw something that is no refusal, and see it come out |
 | A `defonce` became a `def` when it moved | Compare the kind of each definition too, not only its body |
 | A bug of the old code was written down as a promise, with a test | Report it. A promise says what the owner wants. |
+| A brick that only draws got a public function in `core` that nobody needed, because the check asked for one | A brick may have only a `view`. Then `core` is a docstring that says what the brick is and where it draws |
+| Five forms kept their error under one key, so a message showed at the wrong form | Each card keeps its own error, and its test checks under which keys the message is |
+| A test refused one request of a card, and the others could lose their `:on-failure` unseen | Refuse each request of a card once in its test |

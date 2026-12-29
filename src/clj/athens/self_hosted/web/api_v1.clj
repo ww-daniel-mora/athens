@@ -290,7 +290,7 @@
 
 
 (defn make-router
-  [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning]}]
+  [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of]}]
   (let [graph (:graph (:connection op-log))
         api (graph-api/new-graph-api datascript op-log config asset-store meaning)
         {:keys [text-cleanup? page-suggestions?] :as settings} (-> config :config :language-model)
@@ -437,7 +437,7 @@
                  :handler     (blocks-of-type api #(get-in % [:path :title]))}}]]
 
         (v1-tokens/routes secure-store)
-        (v1-admin/routes secure-store invitation-mailer datascript op-log config)
+        (v1-admin/routes secure-store invitation-mailer datascript op-log config (or blocks-of (constantly nil)))
         (v1-instance-features/routes secure-store)
         (v1-users/routes secure-store graph)
         (v1-graphs/routes secure-store (-> config :config :fluree :ledger))
@@ -463,7 +463,8 @@
 
   What an installation can do without: `:read-access-token` is that of `components.oidc`,
   and nil when no provider gives programs access. `:meaning` is what
-  `athens.features.meaning.core/follow!` gives. Without it there is no search by meaning."
+  `athens.features.meaning.core/follow!` gives. Without it there is no search by meaning.
+  `:blocks-of` is for `api-v1.admin/routes`. Without it no graph has a size."
   [datascript op-log config asset-store secure-store invitation-mailer & [optional]]
   (ring/ring-handler
     (make-router datascript op-log config asset-store secure-store invitation-mailer optional)

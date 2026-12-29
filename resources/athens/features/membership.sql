@@ -1,13 +1,13 @@
 -- :name insert-invite! :! :n
 INSERT INTO invites (
   invite_uid, reserved_user_uid, token_hash, kind,
-  email, email_normalized, role, inviter_user_uid,
+  email, email_normalized, role, graph_uid, inviter_user_uid,
   created_at, expires_at, consumed_at, revoked_at,
   email_delivery_status, email_delivery_attempts,
   email_delivered_at, email_failed_at, email_last_error_code
 ) VALUES (
   :invite_uid, :reserved_user_uid, :token_hash, :kind,
-  :email, :email_normalized, :role, :inviter_user_uid,
+  :email, :email_normalized, :role, :graph_uid, :inviter_user_uid,
   :created_at, :expires_at, NULL, NULL,
   :email_delivery_status, 0, NULL, NULL, NULL
 );

@@ -8,6 +8,7 @@
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.features.sync.impl.effects    :as effects]
     [athens.features.sync.impl.hooks      :as hooks]
     [athens.lib.embeds.core               :as embeds]
@@ -44,7 +45,7 @@
 (defn- owner
   "Whose edits these are: those of an account on a server."
   ([db]
-   (when-some [uid (get-in db [:auth/current-user :user/uid])]
+   (when-some [uid (:user/uid (session/me db))]
      (owner db uid)))
   ([db user-uid]
    (str user-uid " " (get-in db [:selected-db :url]))))

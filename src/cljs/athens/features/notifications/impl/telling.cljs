@@ -10,6 +10,7 @@
     [athens.db                                    :as db]
     [athens.features.graph.core                   :as graph]
     [athens.features.notifications.impl.inbox     :as inbox]
+    [athens.features.session.core                 :as session]
     [clojure.string                               :as string]
     [re-frame.core                                :as rf]))
 
@@ -22,7 +23,7 @@
 
 (defn- owner
   [app-db]
-  [(get-in app-db [:auth/current-user :user/uid]) (get-in app-db [:selected-db :url])])
+  [(:user/uid (session/me app-db)) (get-in app-db [:selected-db :url])])
 
 
 (defn- reads

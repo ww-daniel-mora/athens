@@ -6,11 +6,16 @@
     [athens.self-hosted.clients        :as clients]))
 
 
+(defn show!
+  "Sends the people of a graph, as `graph-access/people` returns them, to everyone who has
+  the graph open. A client asks for them itself only when it starts."
+  [graph people]
+  (clients/broadcast! graph (common-events/build-users-directory-updated-event people)))
+
+
 (defn welcome!
-  "Sends the people of the first graph to everyone who has it open, as someone with a new
-  account is in it now. A client asks for them itself only when it starts, so without this
-  nobody could mention the new one until then."
+  "Shows someone with a new account to the others in their graph, who could not mention them
+  until they load the page again otherwise."
   [store new-user-uid]
-  (clients/broadcast! graph-access/first-graph
-                      (common-events/build-users-directory-updated-event
-                        (graph-access/people store graph-access/first-graph new-user-uid))))
+  (doseq [{:graph/keys [uid]} (graph-access/mine store new-user-uid)]
+    (show! uid (graph-access/people store uid new-user-uid))))

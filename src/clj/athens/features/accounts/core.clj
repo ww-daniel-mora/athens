@@ -155,6 +155,15 @@
   (some? (queries/account-by-email tx {:email_normalized (normalize-email email)})))
 
 
+(defn of-address
+  "Returns the account with this email address. Returns nil when there is none or it was
+  taken away. Refuses as `normalize-email` does."
+  [store email]
+  (let [row (queries/account-by-email (sqlite/connectable store) {:email_normalized (normalize-email email)})]
+    (when (= "active" (:status row))
+      (->account row))))
+
+
 (defn require-active!
   "Returns the account with this uid. Refuses with `:not-active` when there is none or it
   was taken away."

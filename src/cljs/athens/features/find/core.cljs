@@ -13,8 +13,9 @@
   `:block/open` is the uid to open for it. For a comment that is the block that it is
   about."
   (:require
-    [athens.lib.wire.core :as wire]
-    [re-frame.core        :as rf]))
+    [athens.features.session.core :as session]
+    [athens.lib.wire.core         :as wire]
+    [re-frame.core                :as rf]))
 
 
 (def ^:private typing-pause-ms 150)
@@ -95,7 +96,7 @@
 (rf/reg-event-fx
   ::ask-by-meaning
   (fn [{:keys [db]} [_ & question]]
-    (when (:auth/search-by-meaning-enabled? db)
+    (when (session/can? db :search-by-meaning)
       {:dispatch (into [::ask] question)})))
 
 

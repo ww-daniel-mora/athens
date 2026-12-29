@@ -4,6 +4,7 @@
     [athens.features.editor.impl.inline-search-events :as inline-search.events]
     [athens.features.editor.impl.keydown              :as textarea-keydown]
     [athens.features.editor.impl.slash-commands       :as slash-commands]
+    [athens.features.session.core                     :as session]
     [cljs.test                            :refer-macros [deftest is]]
     [re-frame.core                                    :as rf]
     [re-frame.db                                      :as rf-db]))
@@ -11,7 +12,7 @@
 
 (deftest the-me-command
   (let [[[title _ write]] (textarea-keydown/filter-slash-options
-                            {:auth/current-user {:user/display-name "Ada"}} "me (")]
+                            (session/account-changed {} {:user/display-name "Ada"}) "me (")]
     (is (= "Me (Ada)" title))
     (is (= "[[@Ada]]" (write)) "links to the page of the person, as a mention does")))
 

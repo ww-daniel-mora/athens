@@ -10,6 +10,7 @@
     [athens.db                            :as db]
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
+    [athens.features.session.core         :as session]
     [athens.subs]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
     [datascript.core                      :as d]
@@ -51,8 +52,9 @@
 
 (defn- signed-in
   [display-name]
-  {:auth/instance-features {:notifications true}
-   :auth/current-user      {:user/display-name display-name}})
+  (-> {}
+      (session/parts-changed {:notifications true})
+      (session/account-changed {:user/display-name display-name})))
 
 
 (defn- as
@@ -157,9 +159,9 @@
     (is (empty? (ops {:recipients ["[[@alice]]"]})))
     (is (empty? (ops {:recipients ["alice"]}))))
   (testing "makes nothing while the instance has notifications off"
-    (is (empty? (ops {:app-db (assoc (signed-in "alice") :auth/instance-features {:notifications false})}))))
+    (is (empty? (ops {:app-db (session/parts-changed (signed-in "alice") {:notifications false})}))))
   (testing "makes nothing when nobody is signed in"
-    (is (empty? (ops {:app-db (dissoc (signed-in "alice") :auth/current-user)}))))
+    (is (empty? (ops {:app-db (session/logged-out (signed-in "alice"))}))))
   (testing "makes nothing for a type that is never saved"
     (is (empty? (ops {:type :due}))))
   (testing "makes nothing about no block"
@@ -431,10 +433,10 @@
 (deftest switched-on-for-the-instance
   (testing "a view follows the instance setting"
     (run-test-sync
-      (reset! rf-db/app-db {:auth/instance-features {:notifications true}})
+      (reset! rf-db/app-db (session/parts-changed {} {:notifications true}))
       (is (= [true false]
              (following notifications/enabled?
-                        #(reset! rf-db/app-db {:auth/instance-features {:notifications false}})))))))
+                        #(reset! rf-db/app-db (session/parts-changed {} {:notifications false}))))))))
 
 
 (deftest the-full-screen-list

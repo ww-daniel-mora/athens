@@ -54,6 +54,17 @@
     :user/created-at :user/updated-at :user/revoked-at})
 
 
+(deftest an-account-by-its-address
+  (helpers/with-store
+    (fn [store]
+      (helpers/insert-account! store {:uid "ann" :email "Ann@example.com" :display-name "Ann"})
+      (helpers/insert-account! store {:uid "gone" :email "gone@example.com" :display-name "Gone" :status :revoked})
+      (is (= "ann" (:user/uid (accounts/of-address store " ann@EXAMPLE.com "))))
+      (is (nil? (accounts/of-address store "an@example.com")))
+      (is (nil? (accounts/of-address store "gone@example.com")) "it was taken away")
+      (is (= :invalid-email (refused #(accounts/of-address store "ann")))))))
+
+
 (deftest adding-an-account
   (helpers/with-store
     (fn [store]

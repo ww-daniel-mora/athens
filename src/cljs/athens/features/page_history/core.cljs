@@ -12,6 +12,7 @@
   (:require
     [athens.features.page-history.impl.events :as events]
     [athens.features.page-history.impl.subs :as subs]
+    [athens.features.people.core :as people]
     [re-frame.core :as rf]))
 
 
@@ -35,7 +36,8 @@
   "Returns the changes, oldest first, as `{:time :author}` maps. `:time` is in
   milliseconds. `:author` is a name, or nil when it is not known."
   []
-  @(rf/subscribe [::subs/changes]))
+  (mapv (fn [{:version/keys [time user]}] {:time time :author (people/name-of user)})
+        @(rf/subscribe [::subs/versions])))
 
 
 (defn position

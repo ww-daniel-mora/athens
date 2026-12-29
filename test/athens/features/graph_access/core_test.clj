@@ -48,10 +48,25 @@
   (graph-access/make! store uid "athens" {:name graph-name :color :green}))
 
 
-(defn- add-member!
-  [store graph-uid user-uid]
-  (sql! store "INSERT INTO graph_members (graph_uid, user_uid, role, added_at) VALUES (?, ?, 'member', '2026-01-01T00:00:00Z')"
-        graph-uid user-uid))
+(defn- email
+  [uid]
+  (str uid "@example.com"))
+
+
+(defn- shared!
+  "The uid of a new graph of Ann's with Bob in it."
+  [store graph-name]
+  (let [uid (:graph/uid (make! store "ann" graph-name))]
+    (graph-access/add-person! store "ann" uid (email "bob"))
+    uid))
+
+
+(defn- roles
+  "Who is in the graph, for someone who is."
+  [store user-uid graph-uid]
+  (some #(when (= graph-uid (:graph/uid %))
+           (into {} (map (juxt :user/uid :graph/role)) (:graph/people %)))
+        (graph-access/mine store user-uid)))
 
 
 (deftest the-data
@@ -68,7 +83,8 @@
           (is (= {:graph/name   "Recipes"
                   :graph/color  :teal
                   :graph/role   :owner
-                  :graph/people [{:user/uid "ann" :user/display-name "Ann"}]}
+                  :graph/agent-access :none
+                  :graph/people [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner}]}
                  (dissoc graph :graph/uid :graph/created-at)))
           (is (re-matches #"[abcdefghijkmnpqrstuvwxyz23456789]{12}" (:graph/uid graph)))
           (is (some? (java.time.Instant/parse (:graph/created-at graph))))
@@ -112,14 +128,14 @@
             _       (make! store "root" "Not hers")]
         (doseq [[graph created] [[a "2100-01-01T00:00:00Z"] [z "2102-01-01T00:00:00Z"] [m "2101-01-01T00:00:00Z"]]]
           (sql! store "UPDATE graphs SET created_at = ? WHERE graph_uid = ?" created (:graph/uid graph)))
-        (add-member! store (:graph/uid m) "bob")
+        (graph-access/add-person! store "ann" (:graph/uid m) (email "bob"))
         (testing "are the ones you are in, the oldest first, each with its people and your role"
           (let [mine (graph-access/mine store "ann")]
             (is (= [graph-access/first-graph (:graph/uid a) (:graph/uid m) (:graph/uid z)] (mapv :graph/uid mine)))
             (is (= [:member :owner :owner :owner] (mapv :graph/role mine)))
             (is (= ["Ann" "Bob" "Root"] (mapv :user/display-name (:graph/people (first mine)))))
             (is (= ["Ann" "Bob"] (mapv :user/display-name (:graph/people (nth mine 2)))))
-            (is (= #{:graph/uid :graph/name :graph/color :graph/role :graph/created-at :graph/people}
+            (is (= #{:graph/uid :graph/name :graph/color :graph/role :graph/agent-access :graph/created-at :graph/people}
                    (set (keys (first mine))))))))
       (testing "are none for an account that is in none"
         (sql! store "DELETE FROM graph_members WHERE user_uid = 'bob'")
@@ -137,7 +153,7 @@
             shown (fn [graph-uid]
                     (some #(when (= graph-uid (:graph/uid %)) ((juxt :graph/name :graph/color) %))
                           (graph-access/mine store "ann")))]
-        (add-member! store uid "bob")
+        (graph-access/add-person! store "ann" uid (email "bob"))
         (testing "changes the name, the color or both, and leaves the rest"
           (is (= ["New" :green] ((juxt :graph/name :graph/color) (graph-access/change! store "ann" uid {:name " New "}))))
           (is (= ["New" :red] ((juxt :graph/name :graph/color) (graph-access/change! store "ann" uid {:color "red" :name nil}))))
@@ -200,25 +216,183 @@
           (is (nil? (graph-access/ledger store uid "ann"))))))))
 
 
-(deftest joining-the-first-graph
+(deftest joining-a-graph
   (helpers/with-store
     (fn [store]
       (let [add!    (fn [tx uid role]
-                      (accounts/add! tx {:uid uid :email (str uid "@example.com") :display-name uid :role role
+                      (accounts/add! tx {:uid uid :email (email uid) :display-name uid :role role
                                          :password "a sufficiently long password"}))
-            members #(rows store "SELECT graph_uid, user_uid, role, added_at FROM graph_members ORDER BY user_uid")]
+            members #(rows store "SELECT graph_uid, user_uid, role, added_at, agent_access FROM graph_members ORDER BY user_uid")
+            shown   (juxt :graph-uid :user-uid :role :agent-access)]
         (testing "is part of the transaction"
           (is (thrown? ExceptionInfo
                 (jdbc/with-transaction [tx (:datasource store)]
-                                       (graph-access/join-first! tx (add! tx "ann" :member))
+                                       (graph-access/join! tx graph-access/first-graph (add! tx "ann" :member))
                                        (throw (ex-info "undo" {})))))
           (is (= [] (members))))
-        (testing "puts an admin in as an owner, and anyone else as a member"
+        (testing "makes an admin an owner of the first graph, and anyone else a member"
           (jdbc/with-transaction [tx (:datasource store)]
                                  (let [boss (add! tx "boss" :admin)
                                        cat' (add! tx "cat" :member)]
-                                   (is (nil? (graph-access/join-first! tx boss)))
-                                   (graph-access/join-first! tx cat')))
-          (is (= [["first" "boss" "owner"] ["first" "cat" "member"]]
-                 (mapv (juxt :graph-uid :user-uid :role) (members))))
-          (is (= (:user/created-at (accounts/active store "boss")) (:added-at (first (members))))))))))
+                                   (is (nil? (graph-access/join! tx graph-access/first-graph boss)))
+                                   (graph-access/join! tx graph-access/first-graph cat')))
+          (is (= [["first" "boss" "owner" "write"] ["first" "cat" "member" "write"]] (mapv shown (members))))
+          (is (= (:user/created-at (accounts/active store "boss")) (:added-at (first (members))))))
+        (testing "makes everyone a member of another one, where no agent of theirs may do anything"
+          (let [uid (:graph/uid (make! store "cat" "Hers"))]
+            (jdbc/with-transaction [tx (:datasource store)]
+                                   (graph-access/join! tx uid (add! tx "admin2" :admin)))
+            (is (= [uid "admin2" "member" "none"] (shown (first (members)))))))))))
+
+
+(deftest what-agents-may-do
+  (with-people
+    (fn [store]
+      (let [uid    (shared! store "Shared")
+            access (fn [graph-uid] (mapv #(graph-access/agent-access store graph-uid %) ["ann" "bob" "root"]))]
+        (testing "is everything in the first graph and nothing in a new one, until someone says so"
+          (is (= [:write :write :write] (access graph-access/first-graph)))
+          (is (= [:none :none nil] (access uid))))
+        (testing "is for each person to say about their own, also for one who is no owner"
+          (is (= :read (:graph/agent-access (graph-access/let-agents! store "bob" uid "read"))))
+          (is (= [:none :read nil] (access uid)))
+          (is (= :write (:graph/agent-access (graph-access/let-agents! store "ann" uid :write))))
+          (is (= [:write :read nil] (access uid)))
+          (graph-access/let-agents! store "bob" graph-access/first-graph :none)
+          (is (= [:write :none :write] (access graph-access/first-graph)))
+          (is (= {"ann" :owner "bob" :member} (roles store "ann" uid)) "and leaves the roles alone"))
+        (testing "is refused for another word, and for whoever is not in the graph"
+          (is (= :invalid-agent-access (refused #(graph-access/let-agents! store "bob" uid "all"))))
+          (is (= :invalid-agent-access (refused #(graph-access/let-agents! store "bob" uid ""))))
+          (is (= :not-found (refused #(graph-access/let-agents! store "root" uid :read)))))
+        (testing "is nothing to ask about for no graph and for an account that was taken away"
+          (is (nil? (graph-access/agent-access store "nothing" "ann")))
+          (remove! store "bob")
+          (is (= [:write nil nil] (access uid))))))))
+
+
+(deftest adding-a-person
+  (with-people
+    (fn [store]
+      (let [uid (:graph/uid (make! store "ann" "Hers"))]
+        (testing "puts them in as a member, by the address of their account"
+          (let [graph (graph-access/add-person! store "ann" uid " BOB@example.com ")]
+            (is (= [uid "Hers" :owner] ((juxt :graph/uid :graph/name :graph/role) graph)))
+            (is (= [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner}
+                    {:user/uid "bob" :user/display-name "Bob" :graph/role :member}]
+                   (:graph/people graph))))
+          (is (graph-access/in? store uid "bob")))
+        (testing "is refused when they are in it, or nobody has that address"
+          (is (= :in-graph (refused #(graph-access/add-person! store "ann" uid (email "bob")))))
+          (is (= :no-account (refused #(graph-access/add-person! store "ann" uid (email "nobody")))))
+          (is (= :invalid-email (refused #(graph-access/add-person! store "ann" uid "bob")))))
+        (testing "is for an owner, and says nothing about the address to anyone else"
+          (is (= :owner-required (refused #(graph-access/add-person! store "bob" uid (email "nobody")))))
+          (is (= :not-found (refused #(graph-access/add-person! store "root" uid (email "root"))))))
+        (testing "is refused for an account that was taken away"
+          (remove! store "bob")
+          (is (= :no-account (refused #(graph-access/add-person! store "ann" uid (email "bob"))))))))))
+
+
+(deftest changing-a-role
+  (with-people
+    (fn [store]
+      (let [uid (shared! store "Shared")]
+        (testing "is for an owner"
+          (is (= :owner-required (refused #(graph-access/change-role! store "bob" uid "bob" :owner))))
+          (is (= :not-found (refused #(graph-access/change-role! store "root" uid "root" :owner)))))
+        (testing "never leaves the graph without an owner"
+          (is (= :last-owner (refused #(graph-access/change-role! store "ann" uid "ann" :member))))
+          (is (= {"ann" :owner "bob" :member} (roles store "ann" uid))))
+        (testing "makes an owner, who can do what the first one can"
+          (is (= #{:owner} (set (map :graph/role (:graph/people (graph-access/change-role! store "ann" uid "bob" "owner"))))))
+          (is (= :member (:graph/role (graph-access/change-role! store "ann" uid "ann" :member))) "also about oneself")
+          (is (= {"ann" :member "bob" :owner} (roles store "ann" uid))))
+        (testing "leaves what their agents may do alone"
+          (graph-access/let-agents! store "ann" uid :read)
+          (graph-access/change-role! store "bob" uid "ann" :owner)
+          (is (= :read (graph-access/agent-access store uid "ann"))))
+        (testing "is refused for another role, and for someone who is not in the graph"
+          (is (= :invalid-role (refused #(graph-access/change-role! store "ann" uid "bob" :admin))))
+          (is (= :not-in-graph (refused #(graph-access/change-role! store "ann" uid "root" :owner)))))
+        (testing "an owner whose account was taken away does not count"
+          (remove! store "bob")
+          (is (= :last-owner (refused #(graph-access/change-role! store "ann" uid "ann" :member)))))))))
+
+
+(deftest taking-a-person-out
+  (with-people
+    (fn [store]
+      (let [uid   (shared! store "Shared")
+            other (shared! store "Other")]
+        (testing "is for an owner, and for everyone about themselves"
+          (is (= :owner-required (refused #(graph-access/remove-person! store "bob" uid "ann"))))
+          (is (= :not-found (refused #(graph-access/remove-person! store "root" uid "bob"))))
+          (is (= :not-found (refused #(graph-access/remove-person! store "root" uid "root")))))
+        (testing "returns who is left, and leaves their other graphs alone"
+          (is (= [{:user/uid "ann" :user/display-name "Ann"}] (graph-access/remove-person! store "ann" uid "bob")))
+          (is (false? (graph-access/in? store uid "bob")))
+          (is (true? (graph-access/in? store other "bob")))
+          (is (= ["ann"] (mapv :user/uid (graph-access/remove-person! store "bob" other "bob")))))
+        (testing "is refused for someone who is not in it, and for the only owner"
+          (is (= :not-in-graph (refused #(graph-access/remove-person! store "ann" uid "bob"))))
+          (is (= :last-owner (refused #(graph-access/remove-person! store "ann" uid "ann")))))
+        (testing "works for an owner when there is another"
+          (graph-access/add-person! store "ann" uid (email "bob"))
+          (graph-access/change-role! store "ann" uid "bob" :owner)
+          (is (= ["bob"] (mapv :user/uid (graph-access/remove-person! store "ann" uid "ann")))))
+        (testing "works for a member of a graph that has no owner any more"
+          (graph-access/add-person! store "bob" uid (email "ann"))
+          (remove! store "bob")
+          (is (= [] (graph-access/remove-person! store "ann" uid "ann"))))))))
+
+
+(deftest only-an-owner-of-a-graph
+  (with-people
+    (fn [store]
+      (let [uid (shared! store "Shared")
+            ask (fn [user graph]
+                  (refused #(jdbc/with-transaction [tx (:datasource store)]
+                                                   (graph-access/require-owner! tx graph user))))]
+        (is (nil? (ask "ann" uid)))
+        (is (= :owner-required (ask "bob" uid)))
+        (is (= :not-found (ask "root" uid) (ask "ann" "nothing")))))))
+
+
+(deftest every-graph-for-an-admin
+  (with-people
+    (fn [store]
+      (let [uid (shared! store "Shared")]
+        (testing "says who owns each, the oldest first, and not who else is in it"
+          (let [[first' shared :as all] (graph-access/all store "root")]
+            (is (= 2 (count all)))
+            (is (= {:graph/uid "first" :graph/name "Athens" :graph/color :blue :graph/ledger nil
+                    :graph/owners [{:user/uid "root" :user/display-name "Root"}]}
+                   (dissoc first' :graph/created-at)))
+            (is (= {:graph/uid uid :graph/name "Shared" :graph/color :green :graph/ledger (str "athens-graph-" uid)
+                    :graph/owners [{:user/uid "ann" :user/display-name "Ann"}]}
+                   (dissoc shared :graph/created-at)))
+            (is (every? (comp some? :graph/created-at) all))))
+        (testing "is for an admin"
+          (is (= :admin-required (refused #(graph-access/all store "ann"))))
+          (is (= :not-active (refused #(graph-access/all store "nobody")))))))))
+
+
+(deftest naming-an-owner
+  (with-people
+    (fn [store]
+      (let [uid  (shared! store "Shared")
+            name-owner! (fn [user graph person] (refused #(graph-access/name-owner! store user graph person)))]
+        (testing "is refused while the graph has one"
+          (is (= :has-owner (name-owner! "root" uid "bob"))))
+        (remove! store "ann")
+        (testing "is for an admin, who cannot let anyone in, themselves included"
+          (is (= [] (:graph/owners (second (graph-access/all store "root")))))
+          (is (= :admin-required (name-owner! "bob" uid "bob")))
+          (is (= :not-in-graph (name-owner! "root" uid "root")))
+          (is (= :not-in-graph (name-owner! "root" uid "ann")) "nor someone whose account was taken away")
+          (is (= :not-found (name-owner! "root" "nothing" "bob"))))
+        (testing "makes someone who is in the graph its owner"
+          (is (= [{:user/uid "bob" :user/display-name "Bob"}]
+                 (:graph/owners (graph-access/name-owner! store "root" uid "bob"))))
+          (is (= {"bob" :owner} (roles store "bob" uid))))))))

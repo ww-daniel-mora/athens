@@ -11,6 +11,7 @@
     [athens.features.queries.core         :as queries]
     [athens.features.records.core         :as records]
     [athens.features.rewriting.core       :as rewriting]
+    [athens.features.session.core         :as session]
     [athens.lib.editor-elements.core      :as editor-elements]
     [athens.lib.embeds.core               :as embeds]
     [athens.util                          :as util]
@@ -86,13 +87,15 @@
 (deftest whether-there-is-a-language-model
   (testing "is what the server said, and no before that"
     (is (= [true false false]
-           (map rewriting/enabled? [{:auth/text-cleanup-enabled? true} {:auth/text-cleanup-enabled? false} {}]))))
+           (map rewriting/enabled? [(session/signed-in {} {:text-cleanup-enabled true})
+                                    (session/signed-in {} {:text-cleanup-enabled false})
+                                    {}]))))
   (testing "reaches a view when it changes"
     (run-test-sync
       (reset! rf-db/app-db {})
       (let [answers  (atom [])
             follower (r/track! #(swap! answers conj (rewriting/enabled?)))]
-        (swap! rf-db/app-db assoc :auth/text-cleanup-enabled? true)
+        (swap! rf-db/app-db session/signed-in {:text-cleanup-enabled true})
         (r/flush)
         (is (= [false true] @answers))
         (r/dispose! follower)))))
