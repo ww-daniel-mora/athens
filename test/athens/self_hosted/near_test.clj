@@ -73,6 +73,11 @@
   (is (= ["a1"] (uids (:db/id (d/entity db [:block/uid "a1"])) {:depth 0}))))
 
 
+(deftest a-text-on-a-page-is-no-block
+  (let [uids #(map :e (near/blocks % (page "A") {:distance 0} nil 100))]
+    (is (= (uids db) (uids (after-ops db [(atomic-ops/make-block-save-op (uid (page "A")) "old text")]))))))
+
+
 (deftest what-is-some-links-away
   (testing "comes after what is nearer"
     (is (= [["a1" 0] ["a4" 0] ["a3" 0] ["a5" 0] ["a2" 0]] (take 5 (map (juxt (comp uid :e) :distance) (near/blocks db (page "A") {:distance 1} nil 100)))))

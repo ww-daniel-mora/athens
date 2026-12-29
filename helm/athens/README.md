@@ -191,6 +191,10 @@ kubectl --namespace athens cp athens-POD:/tmp/graph.edn graph.edn
 restore over a graph, load into another ledger (`:ledger` in step 4 below) and set
 `fluree.ledger` to it.
 
+When the file has events that do not fit the ones before them, `load` writes nothing and
+says how many there are and which is the first. Events have to be oldest first. A file that
+Athens itself saved can have a few of them, too: `--accept-misfits` loads it as it is.
+
 ## Upgrade
 
 ### To 3.0.0-beta.8

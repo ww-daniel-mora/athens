@@ -74,6 +74,28 @@
                     pairs)))
 
 
+;; A server that starts passes over a bad event, because the rest of its graph is worth
+;; more. Whoever brings a file can still correct it, so there it has to be said.
+(defn refused
+  "The events among the [id event] pairs that the server would not accept from someone
+  who edits, as `{:number :id :type :reason}`. `:number` counts from 1. Each is judged in
+  the graph that the accepted ones before it make."
+  [pairs]
+  (:refused
+    (reduce (fn [{:keys [db] :as state} [number [id event]]]
+              (try
+                (atomic/check-new-event db event)
+                (assoc state :db (:db (atomic/apply-event db event)))
+                (catch Exception ex
+                  (update state :refused conj {:number number
+                                               :id     id
+                                               :type   (let [type (common-events/find-event-or-atomic-op-type event)]
+                                                         (if (keyword? type) type :several-changes))
+                                               :reason (or (:reason (ex-data ex)) :not-possible)}))))
+            {:db @(common-db/create-conn) :refused []}
+            (map-indexed (fn [i pair] [(inc i) pair]) pairs))))
+
+
 (defn load!
   "Fills an empty log with [id event] pairs, one entry each, of the graph only.
   Returns the graph that they make. Writes nothing when one of them cannot be stored."
