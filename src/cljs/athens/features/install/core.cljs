@@ -25,7 +25,7 @@
   []
   ;; Browsers have it only on a page that came over HTTPS or from localhost.
   (when-let [workers (.-serviceWorker js/navigator)]
-    (-> (.register workers (if (= "" (graph-address/here))
+    (-> (.register workers (if (= "" (graph-address/current-root))
                              "service-worker.js"
                              ;; One worker for all graphs, that of the first.
                              "/service-worker.js"))

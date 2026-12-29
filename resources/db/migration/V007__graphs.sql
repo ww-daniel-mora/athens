@@ -20,10 +20,11 @@ CREATE TABLE graph_members (
 
 CREATE INDEX graph_members_user_idx ON graph_members (user_uid);
 
--- The graph that was there before. Everyone with an account was in it.
+-- The graph that was there before. Everyone with an account was in it. Times are sorted as
+-- text, so they have a fraction as those of Athens do: 'Z' comes after '.'.
 INSERT INTO graphs (graph_uid, name, color, ledger, created_at)
-VALUES ('first', 'Athens', 'blue', NULL, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+VALUES ('first', 'Athens', 'blue', NULL, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now'));
 
 INSERT INTO graph_members (graph_uid, user_uid, role, added_at)
-SELECT 'first', user_uid, CASE role WHEN 'admin' THEN 'owner' ELSE 'member' END, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+SELECT 'first', user_uid, CASE role WHEN 'admin' THEN 'owner' ELSE 'member' END, strftime('%Y-%m-%dT%H:%M:%S.000Z', 'now')
 FROM accounts;

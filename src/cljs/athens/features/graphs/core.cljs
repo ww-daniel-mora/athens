@@ -34,7 +34,7 @@
 
 (defn- here
   []
-  (str (graph-address/here) "/"))
+  (str (graph-address/current-root) "/"))
 
 
 (defn- words-for

@@ -4,6 +4,7 @@
     ["@chakra-ui/react" :refer [Toaster Toast CloseButton]]
     ["textarea-caret" :as getCaretCoordinates]
     [athens.config :as config]
+    [athens.lib.text-field.core :as text-field]
     [athens.web-utils :as web-utils]
     [clojure.string :as string]
     [cognitect.transit :as tr]
@@ -201,12 +202,15 @@
 
 
 (defn destruct-key-down
-  [e]
-  (let [key   (.. e -keyCode)
-        ctrl  (.. e -ctrlKey)
-        meta  (.. e -metaKey)
-        shift (.. e -shiftKey)
-        alt   (.. e -altKey)]
+  "`e` is a key event of the Closure library."
+  [^js e]
+  (let [key     (.. e -keyCode)
+        native  (.getBrowserEvent e)
+        letter? (text-field/writes-with-alt-gr? native)
+        ctrl    (and (.. e -ctrlKey) (not letter?))
+        meta    (.. e -metaKey)
+        shift   (.. e -shiftKey)
+        alt     (and (.. e -altKey) (not letter?))]
     {:key-code key
      :ctrl     ctrl
      :meta     meta

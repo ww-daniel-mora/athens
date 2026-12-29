@@ -17,10 +17,10 @@
       (is (= "" (graph-address/root path)) path))))
 
 
-(deftest here
+(deftest the-current-root
   (testing "is the root of the page that the browser shows"
     (let [before (.. js/window -location -pathname)]
       (try
         (.replaceState js/history nil "" "/g/k7m2/#/page/abc")
-        (is (= "/g/k7m2" (graph-address/here)))
+        (is (= "/g/k7m2" (graph-address/current-root)))
         (finally (.replaceState js/history nil "" before))))))
