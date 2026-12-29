@@ -2,7 +2,7 @@
   "Finding out who is here, and logging out.
 
   When nobody is signed in, the page frame shows the login page of
-  `athens.features.login.view`."
+  `athens.features.login.view`, which also draws your card in Settings."
   (:require
     [athens.features.login.impl.events :as events]))
 

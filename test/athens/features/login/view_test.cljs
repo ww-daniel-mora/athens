@@ -3,6 +3,7 @@
   (:require
     ["/theme/theme" :refer [theme]]
     ["@chakra-ui/react" :refer [ChakraProvider]]
+    [athens.card-stage            :as stage]
     [athens.features.login.core   :as login]
     [athens.features.login.view   :as view]
     [cljs.test                    :refer-macros [async deftest is testing]]
@@ -169,3 +170,125 @@
                            (reset! rf-db/app-db app)
                            (rf/clear-subscription-cache!)
                            (done)))))))
+
+
+(defn- field
+  [el selector]
+  (first (stage/all el selector)))
+
+
+(deftest your-card
+  (async done
+         (stage/stage
+           (stage/signed-in stage/ada {:oidc-enabled true})
+           [:users/fetch-directory! (first (login/log-out))]
+           done
+           (fn []
+             (let [left (atom 0)]
+               (rf/reg-fx :athens.features.login.impl.events/leave-for-provider! (fn [_] (swap! left inc)))
+               (stage/drawn
+                 [view/profile]
+                 (fn [el]
+                   (testing "shows your name, address, role and how you signed in"
+                     (is (= "Ada" (.-value (field el "input[aria-label='Display name']"))))
+                     (is (re-find #"ProfileAda" (stage/text el)))
+                     (is (re-find #"Emailada@athens\.testRoleadminSigned in withPassword" (stage/text el))))
+                   (testing "asks for nothing when it appears"
+                     (is (= [] (stage/request))))
+                   (-> (stage/set!* (field el "input[aria-label='Display name']") "Ada L")
+                       (.then #(stage/click! el "Save name"))
+                       (.then (fn []
+                                (testing "saves the name"
+                                  (is (= [[:patch "/users/u-ada9" {:display-name "Ada L"}]] (stage/request))))
+                                (testing "reads the account that the server sends back"
+                                  (is (= {:user/role :member} ((:read (first @stage/asked)) {:role "member"}))))
+                                (stage/refuse! "/users/u-ada9" "That name is taken.")))
+                       (.then (fn []
+                                (testing "says why the server refused"
+                                  (is (stage/own? "That name is taken." "login"))
+                                  (is (re-find #"That name is taken\." (stage/text el))))
+                                (stage/click! el "Save name")))
+                       (.then (fn []
+                                (testing "takes the message away at the next try"
+                                  (is (not (re-find #"is taken" (stage/text el)))))
+                                (stage/answer! "/users/u-ada9" (assoc stage/ada :user/display-name "Ada L"))))
+                       (.then (fn []
+                                (testing "shows the saved name, and asks for the people again"
+                                  (is (re-find #"ProfileAda L" (stage/text el)))
+                                  (is (= [[:users/fetch-directory!]] @stage/heard)))
+                                (reset! stage/asked [])
+                                (stage/click! el "Connect single sign-on")))
+                       (.then #(stage/set!* (field el "input[type=password]") "secret one"))
+                       (.then #(stage/click! el "Continue"))
+                       (.then (fn []
+                                (testing "connects single sign-on with your password"
+                                  (is (= [[:post "/auth/connect" {:password "secret one"}]] (stage/request))))
+                                (stage/refuse! "/auth/connect" "Wrong password.")))
+                       (.then (fn []
+                                (testing "says why the server did not connect"
+                                  (is (= ["Wrong password."] (mapv stage/text (stage/all el "[role=alert]")))))
+                                (stage/click! el "Continue")))
+                       (.then #(stage/answer! "/auth/connect" nil))
+                       (.then (fn []
+                                (testing "goes to the single sign-on service when the server allows it"
+                                  (is (= 1 @left)))
+                                (stage/click! el "Cancel")))
+                       (.then (fn []
+                                (testing "closes the form again"
+                                  (is (nil? (field el "input[type=password]"))))
+                                (reset! stage/heard [])
+                                (stage/click! el "Log out")))
+                       (.then #(testing "logs out"
+                                 (is (= [(login/log-out)] @stage/heard))))))))))))
+
+
+(deftest your-card-with-single-sign-on
+  (async done
+         (stage/stage
+           (stage/signed-in (assoc stage/ada :user/auth-method :oidc :user/role :member) {:oidc-enabled true})
+           [] done
+           (fn []
+             (stage/drawn
+               [view/profile]
+               (fn [el]
+                 (testing "says so, and offers to connect nothing"
+                   (is (re-find #"RolememberSigned in withSingle sign-on" (stage/text el)))
+                   (is (= [] (stage/named el "button" "Connect single sign-on"))))
+                 (stage/tick)))))))
+
+
+(deftest your-card-where-there-is-no-single-sign-on
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (stage/drawn
+               [view/profile]
+               (fn [el]
+                 (testing "offers none"
+                   (is (= [] (stage/named el "button" "Connect single sign-on"))))
+                 (stage/tick)))))))
+
+
+(deftest the-card-and-the-login-page
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (stage/drawn
+               [:div [:div#card [view/profile]] [:div#page [view/page]]]
+               (fn [el]
+                 (let [card (field el "#card")
+                       page (field el "#page")]
+                   (-> (stage/click! el "Save name")
+                       (.then #(stage/refuse! "/users/u-ada9" "no-name"))
+                       (.then (fn []
+                                (testing "do not show the failure of the card on the page"
+                                  (is (re-find #"no-name" (stage/text card)))
+                                  (is (not (re-find #"no-name" (stage/text page)))))
+                                (some-> (.querySelector page "button[type=submit]") .click)
+                                (stage/tick)))
+                       (.then #(stage/refuse! "/auth/login" "no-login"))
+                       (.then #(testing "nor that of the page on the card"
+                                 (is (re-find #"no-login" (stage/text page)))
+                                 (is (not (re-find #"no-login" (stage/text card))))))))))))))

@@ -1,12 +1,20 @@
 (ns ^:no-doc athens.features.login.view
-  "The login page, the first account and an invite. The page frame shows it in place of
-  the app while nobody is signed in. The addresses, `#/login` and `#/invite/TOKEN`, are
-  not routes of the router."
+  "What login draws: the login page, and your card in Settings. The page frame shows the
+  login page in place of the app while nobody is signed in. Its addresses, `#/login` and
+  `#/invite/TOKEN`, are not routes of the router."
   (:require
-    ["@chakra-ui/react" :refer [Button Container Field
-                                Heading Input Stack Text]]
+    ["/components/utils/ProfileColorPicker" :refer [ProfileColorPicker]]
+    ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
+    ["@chakra-ui/react" :refer [Box Button Container Field Flex Grid
+                                Heading Input PopoverBody PopoverContent
+                                PopoverPositioner PopoverRoot PopoverTrigger
+                                Stack Text]]
+    [athens.features.login.core        :as login]
     [athens.features.login.impl.events :as events]
     [athens.features.session.core :as session]
+    [athens.lib.settings-card.core     :as settings-card]
+    [athens.self-hosted.presence.events]
+    [athens.subs]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [reagent.core :as r]))
 
@@ -138,3 +146,109 @@
   (if (invite-path?)
     [invite-page]
     [login-page]))
+
+
+;; Your card in Settings
+
+(defn- color-picker-comp
+  [color]
+  [:> PopoverRoot {:positioning {:placement "bottom-start"}}
+   [:> PopoverTrigger {:asChild true}
+    ;; The swatch keeps its size; under a finger the button around it grows.
+    [:> Box {:as "button" :type "button"
+             :layerStyle "touchTarget" :justifyContent "center"
+             :width "1.5rem" :height "1.5rem" :cursor "pointer" :flexShrink 0
+             :aria-label "Presence color"}
+     [:> Box {:as "span" :display "block" :width "1.5rem" :height "1.5rem"
+              :borderRadius "md" :border "1px solid" :borderColor "separator.divider"
+              :bg color}]]]
+   [:> PopoverPositioner
+    [:> PopoverContent {:width "auto"}
+     [:> PopoverBody
+      [:> ProfileColorPicker
+       {:color color
+        :onChange (fn [new-color]
+                    (dispatch [:settings/update :color new-color])
+                    (dispatch [:presence/send-update {:color new-color}]))}]]]]])
+
+
+(defn- connect-form
+  "It cannot be undone, so it says what changes, and asks for the password."
+  [close]
+  (let [password (r/atom "")
+        error    (subscribe [::events/connect-error])]
+    (fn [_]
+      [:> Box {:as "form"
+               :p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"
+               :onSubmit (fn [e]
+                           (.preventDefault e)
+                           (dispatch [::events/connect @password]))}
+       [:> Text {:fontSize "sm" :mb 3}
+        "You log in at your single sign-on service once, and from then on only there: your password here stops working. Your role, your writing and your API tokens stay."]
+       [:> (.-Root Field) {:mb 3}
+        [:> (.-Label Field) "Your password"]
+        [:> Input {:type "password"
+                   :name "password"
+                   :autoComplete "current-password"
+                   :autoFocus true
+                   :required true
+                   :enterKeyHint "go"
+                   :maxWidth "16rem"
+                   :value @password
+                   :onChange #(reset! password (.. % -target -value))}]]
+       (when @error [:> Text {:color "error" :role "alert" :mb 3} @error])
+       [:> Flex {:gap 2}
+        [:> Button {:size "sm" :type "submit"} "Continue"]
+        [:> Button {:size "sm" :variant "ghost" :onClick close} "Cancel"]]])))
+
+
+(defn- connect-comp
+  "Only for an account with a password, where there is something to connect it to."
+  []
+  (let [open? (r/atom false)]
+    (fn []
+      (when (and (session/can? :single-sign-on)
+                 (= :password (:user/auth-method (session/me))))
+        (if @open?
+          [connect-form #(reset! open? false)]
+          [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick #(reset! open? true)}
+           "Connect single sign-on"])))))
+
+
+(defn profile
+  "Draws your card in Settings: your name, single sign-on, and log out."
+  []
+  (let [color        (subscribe [:color])
+        display-name (r/atom nil)
+        error        (subscribe [::events/profile-error])]
+    (fn []
+      (let [user (session/me)]
+        (when (nil? @display-name)
+          (reset! display-name (:user/display-name user)))
+        [settings-card/card {:title "Profile"
+                             :glance (:user/display-name user)}
+         [:> Flex {:align "center" :gap "0.9rem"}
+          [:> SimpleAvatar {:name (:user/display-name user) :bg @color}]
+          [:> Input {:width "12rem"
+                     :enterKeyHint "done"
+                     :aria-label "Display name"
+                     :value (or @display-name "")
+                     :onChange #(reset! display-name (.. % -target -value))}]
+          [color-picker-comp @color]]
+         [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
+          [:> Box
+           [:> Text {:textStyle "overline" :color "foreground.secondary"} "Email"]
+           [:> Text {:fontSize "sm"} (:user/email user)]]
+          [:> Box
+           [:> Text {:textStyle "overline" :color "foreground.secondary"} "Role"]
+           [:> Text {:fontSize "sm"} (name (or (:user/role user) :member))]]
+          [:> Box
+           [:> Text {:textStyle "overline" :color "foreground.secondary"} "Signed in with"]
+           [:> Text {:fontSize "sm"} (case (:user/auth-method user)
+                                       :oidc "Single sign-on"
+                                       "Password")]]]
+         [connect-comp]
+         [:> Flex {:gap 2}
+          [:> Button {:size "sm" :onClick #(dispatch [::events/save-name @display-name])} "Save name"]
+          [:> Button {:size "sm" :variant "outline" :onClick #(dispatch (login/log-out))} "Log out"]]
+         (when @error [:> Text {:color "error"} @error])]))))

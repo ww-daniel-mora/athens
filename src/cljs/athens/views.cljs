@@ -16,12 +16,15 @@
     [athens.features.help.view          :as help.view]
     [athens.features.link-offers.view   :as link-offers.view]
     [athens.features.login.view         :as login.view]
+    [athens.features.members.view       :as members.view]
+    [athens.features.my-tokens.view     :as my-tokens.view]
     [athens.features.notifications.view :as notifications.view]
     [athens.features.page-history.core  :as page-history]
     [athens.features.page-history.view  :as page-history.view]
     [athens.features.pages.core         :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.right-sidebar.view :as right-sidebar.view]
+    [athens.features.server-settings.view :as server-settings.view]
     [athens.features.session.core       :as session]
     [athens.features.types.view         :as types.view]
     [athens.subs]
@@ -153,4 +156,8 @@
                      [dictation.view/bar]
                      [link-offers.view/card]
                      (when @settings-open?
-                       [settings/page])])]]]]]])))
+                       [settings/page {:profile login.view/profile
+                                       :tokens  my-tokens.view/card
+                                       :members members.view/card
+                                       :parts   server-settings.view/parts-card
+                                       :status  server-settings.view/status-card}])])]]]]]])))

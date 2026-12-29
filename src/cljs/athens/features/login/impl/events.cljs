@@ -1,11 +1,13 @@
 (ns ^:no-doc athens.features.login.impl.events
-  "Asking who is signed in, the forms of the login page, and logging out."
+  "Asking who is signed in, the forms of the login page, the profile card of Settings,
+  and logging out."
   (:require
     [athens.features.graphs.core        :as graphs]
     [athens.features.notifications.core :as notifications]
     [athens.features.session.core       :as session]
     [athens.features.sync.core          :as sync]
     [athens.lib.logging.core            :as log]
+    [athens.lib.problem.core            :as problem]
     [re-frame.core                      :as rf]))
 
 
@@ -72,7 +74,7 @@
     ;; connection, which there is none of.
     {:fx       (when outcome [[::forget-outcome! true]])
      :db       (-> db
-                   (cond-> outcome (assoc :auth/error (:text outcome)))
+                   (cond-> outcome (assoc ::error (:text outcome)))
                    (session/signed-out body)
                    (assoc ::first-account? (:bootstrap-available body)))
      :dispatch [:loading/unset]}))
@@ -108,7 +110,6 @@
 
 
 ;; The forms of the login page. A new session opens Athens as a start does.
-;; `:auth/error` is also where the forms in Settings say what went wrong.
 
 (rf/reg-event-fx
   ::signed-in
@@ -118,7 +119,7 @@
 
 (defn- send-form
   [db path body]
-  {:db  (dissoc db :auth/error)
+  {:db  (dissoc db ::error)
    :api {:method     :post
          :path       path
          :body       body
@@ -152,12 +153,76 @@
 
 (rf/reg-event-db
   ::refused
-  (fn [db [_ {:keys [body]}]]
-    (assoc db :auth/error (or (:detail body) "Something went wrong."))))
+  (fn [db [_ response]]
+    (assoc db ::error (problem/detail response))))
 
 
-(rf/reg-sub ::error (fn [db _] (:auth/error db)))
+(rf/reg-sub ::error (fn [db _] (::error db)))
 (rf/reg-sub ::first-account? (fn [db _] (::first-account? db)))
+
+
+;; The profile card of Settings
+
+(rf/reg-sub ::profile-error (fn [db _] (::profile-error db)))
+
+
+(rf/reg-event-fx
+  ::save-name
+  (fn [{:keys [db]} [_ display-name]]
+    {:db  (dissoc db ::profile-error)
+     :api {:method     :patch
+           :path       (str "/users/" (:user/uid (session/me db)))
+           :body       {:display-name display-name}
+           :read       session/read-account
+           :on-success [::name-saved]
+           :on-failure [::name-refused]}}))
+
+
+(rf/reg-event-fx
+  ::name-saved
+  (fn [{:keys [db]} [_ user]]
+    {:db       (session/account-changed db user)
+     :dispatch [:users/fetch-directory!]}))
+
+
+(rf/reg-event-db
+  ::name-refused
+  (fn [db [_ response]]
+    (assoc db ::profile-error (problem/detail response))))
+
+
+;; Connecting an account with a password to single sign-on
+
+(rf/reg-fx
+  ::leave-for-provider!
+  (fn [_]
+    (.assign js/location "/oidc/login")))
+
+
+(rf/reg-sub ::connect-error (fn [db _] (::connect-error db)))
+
+
+(rf/reg-event-fx
+  ::connect
+  (fn [{:keys [db]} [_ password]]
+    {:db  (dissoc db ::connect-error)
+     :api {:method     :post
+           :path       "/auth/connect"
+           :body       {:password password}
+           :on-success [::connect-allowed]
+           :on-failure [::connect-refused]}}))
+
+
+(rf/reg-event-fx
+  ::connect-allowed
+  (fn [_ _]
+    {::leave-for-provider! true}))
+
+
+(rf/reg-event-db
+  ::connect-refused
+  (fn [db [_ response]]
+    (assoc db ::connect-error (problem/detail response))))
 
 
 ;; Logging out
