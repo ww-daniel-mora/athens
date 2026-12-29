@@ -11,34 +11,25 @@
     [org.httpkit.client                :as http]))
 
 
-(defn- fetch-discovery
-  "The provider's own description of itself, or nil when it does not answer."
-  [issuer]
-  (let [{:keys [status body error]} @(http/get (str issuer "/.well-known/openid-configuration")
-                                               {:as :text :timeout 5000})]
-    (if (= 200 status)
-      (json/read-str body :key-fn keyword)
-      (log/warn "The OIDC provider did not answer." {:issuer issuer :status status :error (some-> error class .getName)}))))
+(defn- ask
+  "What the provider says at an address, as a map, or nil when that cannot be read. Then
+  the log has `complaint`."
+  [url options complaint]
+  (let [{:keys [status body error]} @(http/get url (merge {:as :text :timeout 5000} options))
+        answer (when (= 200 status)
+                 (try (json/read-str body :key-fn keyword)
+                      (catch Exception _ nil)))]
+    (if (map? answer)
+      answer
+      (log/warn complaint {:status status :error (some-> error class .getName)}))))
 
 
 (defn- discovered
   "The description of the provider. It is asked for until it answers once."
   [{:keys [issuer discovery]}]
   (or @discovery
-      (when-let [document (fetch-discovery issuer)]
+      (when-let [document (ask (str issuer "/.well-known/openid-configuration") {} "The OIDC provider did not answer.")]
         (reset! discovery document))))
-
-
-(defn- fetch-userinfo
-  "Who the token is for, or nil when the provider does not say."
-  [userinfo-endpoint access-token]
-  (let [{:keys [status body]} @(http/get userinfo-endpoint
-                                         {:headers {"Authorization" (str "Bearer " access-token)}
-                                          :as      :text
-                                          :timeout 5000})]
-    (if (= 200 status)
-      (json/read-str body :key-fn keyword)
-      (log/warn "The OIDC provider did not say who signed in." {:status status}))))
 
 
 (defn provider
@@ -67,11 +58,14 @@
   when the provider says `true`. Returns nil when the provider does not say."
   [provider access-token]
   (when-some [endpoint (:userinfo_endpoint (discovered provider))]
-    (when-let [{:keys [sub email email_verified name]} (fetch-userinfo endpoint access-token)]
-      {:subject         sub
-       :email           email
-       :email-verified? (true? email_verified)
-       :name            name})))
+    (let [{:keys [sub email email_verified name]}
+          (ask endpoint {:headers {"Authorization" (str "Bearer " access-token)}}
+               "The OIDC provider did not say who signed in.")]
+      (when sub
+        {:subject         sub
+         :email           email
+         :email-verified? (true? email_verified)
+         :name            name}))))
 
 
 (defn read-access-token
@@ -81,7 +75,7 @@
   is no JWT does not make it ask the provider.
 
   Throws `ex-info` with the `:type` `:oidc/unanswered` when it needs the provider and the
-  provider does not answer. Logs why it refuses a JWT, and never the token."
+  provider does not answer. Logs why a JWT fails its checks, and never the token."
   [{:keys [resource reader] :as provider} token]
   (when resource
     (when-some [jwt (access-token/parse token)]

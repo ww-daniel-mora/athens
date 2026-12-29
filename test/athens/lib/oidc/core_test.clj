@@ -41,16 +41,15 @@
 
 (defn- with-server
   "Calls `f` with a provider that runs here. `:address` is its issuer, `:asked` the
-  requests it got, and `:answers` what it says at each path. A path without an answer
-  gets a 503."
+  requests it got, and `:answers` what it says at each path. An answer is
+  a body, or a whole response. A path without one gets a 503."
   [f]
   (let [asked   (atom [])
         answers (atom {})
         server  (http/run-server (fn [{:keys [uri headers]}]
                                    (swap! asked conj [uri (get headers "authorization")])
-                                   (if-some [body (get @answers uri)]
-                                     {:status 200 :body body}
-                                     {:status 503 :body "no"}))
+                                   (let [answer (get @answers uri {:status 503 :body "no"})]
+                                     (if (map? answer) answer {:status 200 :body answer})))
                                  {:port 0 :legacy-return-value? false :ip "127.0.0.1"})
         address (str "http://127.0.0.1:" (http/server-port server))]
     (reset! answers {"/.well-known/openid-configuration"
@@ -118,6 +117,16 @@
         (reset! answers {})
         (is (some? (oidc/endpoints provider)))
         (is (= 3 (count @asked))))))
+  (testing "whose answer cannot be read has not answered"
+    (with-server
+      (fn [{:keys [provider address answers]}]
+        (let [discovery (get @answers "/.well-known/openid-configuration")]
+          (doseq [answer ["<html>" "" "null" "[]" {:status 404 :body discovery}]]
+            (swap! answers assoc "/.well-known/openid-configuration" answer)
+            (is (nil? (oidc/endpoints provider)) (pr-str answer))
+            (is (= :oidc/unanswered (thrown-type #(oidc/read-access-token provider (token address {})))) (pr-str answer)))
+          (swap! answers assoc "/.well-known/openid-configuration" discovery)
+          (is (some? (oidc/endpoints provider)))))))
   (testing "that cannot be reached has no endpoints"
     (is (nil? (oidc/endpoints (oidc/provider {:issuer "http://127.0.0.1:1"}))))))
 
@@ -144,7 +153,13 @@
     (doseq [value ["true" false nil 1 "yes"]]
       (is (false? (:email-verified? (signed-in {:sub "subject-1" :email_verified value}))) (pr-str value))))
   (testing "is nil when the provider does not say"
-    (is (nil? (signed-in nil)))
+    (doseq [userinfo [nil {} {:email "ann@example.com" :email_verified true :name "Ann"}]]
+      (is (nil? (signed-in userinfo)) (pr-str userinfo)))
+    (with-server
+      (fn [{:keys [provider answers]}]
+        (doseq [answer ["<html>" "" {:status 401 :body (json/write-str {:sub "subject-1"})}]]
+          (swap! answers assoc "/who" answer)
+          (is (nil? (oidc/who-signed-in provider "the-access-token")) (pr-str answer)))))
     (with-server
       (fn [{:keys [provider]}]
         (is (nil? (oidc/who-signed-in provider "the-access-token")))))
@@ -183,7 +198,7 @@
                                   "too old"                      {"exp" (Date. (- (System/currentTimeMillis) 120000))}
                                   "without an end"               {"exp" nil}
                                   "for nobody"                   {"sub" nil}
-                                  "without a scope of ours"      {"scope" "openid readwrite"}
+                                  "without a scope of ours"      {"scope" "openid readwrite read:all write:other"}
                                   "not valid yet"                {"nbf" (Date. (+ (System/currentTimeMillis) 120000))}
                                   "without any scope"            {"scope" nil}
                                   "with a scope that is no text" {"scope" 5}}]
@@ -254,6 +269,16 @@
           (is (= :read (:access (read)))))))))
 
 
+(deftest keys-that-stay-away
+  (with-server
+    (fn [{:keys [provider address answers asked]}]
+      (swap! answers dissoc "/keys")
+      (testing "are no refusal, also when they are not asked for each time"
+        (dotimes [_ 5]
+          (is (= :oidc/unanswered (thrown-type #(oidc/read-access-token provider (token address {}))))))
+        (is (> 5 (count (filter #{"/keys"} (paths asked)))))))))
+
+
 (deftest a-refusal
   (with-server
     (fn [{:keys [provider address]}]
@@ -267,4 +292,17 @@
               (is (string/includes? message "was refused"))
               (is (string/includes? message "aud"))
               (doseq [part (string/split refused #"\.")]
-                (is (not (string/includes? message part)))))))))))
+                (is (not (string/includes? message part))))))))))
+  (testing "for want of an answer is logged without the token too"
+    (with-server
+      (fn [{:keys [provider address answers]}]
+        (let [discovery (get @answers "/.well-known/openid-configuration")
+              unread    (token address {})]
+          (log-test/with-log
+            (doseq [said [{} {"/.well-known/openid-configuration" discovery}]]
+              (reset! answers said)
+              (is (= :oidc/unanswered (thrown-type #(oidc/read-access-token provider unread)))))
+            (is (<= 2 (count (log-test/the-log))))
+            (doseq [{:keys [message]} (log-test/the-log)
+                    part              (string/split unread #"\.")]
+              (is (not (string/includes? message part))))))))))
