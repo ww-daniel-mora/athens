@@ -7,6 +7,12 @@
     [com.stuartsierra.component    :as component]))
 
 
+(defn ledger
+  "The name of the ledger for the vectors of the graph that is kept in this one."
+  [graph-ledger]
+  (str graph-ledger "-meaning"))
+
+
 (defrecord Meaning
   [place op-log datascript meaning]
 
@@ -15,7 +21,7 @@
   (start
     [component]
     (let [{:keys [embeddings fluree]} place
-          ledger  (str (:ledger fluree) "-meaning")
+          ledger  (ledger (:ledger fluree))
           meaning (meaning/follow! embeddings (assoc fluree :ledger ledger) (:conn datascript))]
       (when meaning
         (log/info "The search by meaning keeps its vectors in the ledger" ledger))

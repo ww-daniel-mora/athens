@@ -298,7 +298,7 @@
 
 
 (defn make-router
-  [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of]}]
+  [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of erase-deleted!]}]
   (let [graph (:graph (:connection op-log))
         api (graph-api/new-graph-api datascript op-log asset-store meaning)
         {:keys [text-cleanup? page-suggestions?] :as settings} (-> config :config :language-model)
@@ -448,7 +448,7 @@
         (v1-admin/routes secure-store invitation-mailer datascript op-log config (or blocks-of (constantly nil)))
         (v1-instance-features/routes secure-store)
         (v1-users/routes secure-store graph)
-        (v1-graphs/routes secure-store (-> config :config :fluree :ledger))
+        (v1-graphs/routes secure-store (-> config :config :fluree :ledger) (or erase-deleted! (constantly nil)))
         (v1-telemetry/routes)
         (v1-assets/routes datascript asset-store api
                           (or (-> config :config :assets :max-upload-bytes)
@@ -472,7 +472,9 @@
   What an installation can do without: `:read-access-token` is that of `components.oidc`,
   and nil when no provider gives programs access. `:meaning` is what
   `athens.features.meaning.core/follow!` gives. Without it there is no search by meaning.
-  `:blocks-of` is for `api-v1.admin/routes`. Without it no graph has a size."
+  `:blocks-of` is for `api-v1.admin/routes`. Without it no graph has a size.
+  `:erase-deleted!` is for `api-v1.graphs/routes`. Without it the content of a deleted graph
+  stays until it is erased in another way."
   [datascript op-log config asset-store secure-store invitation-mailer & [optional]]
   (ring/ring-handler
     (make-router datascript op-log config asset-store secure-store invitation-mailer optional)

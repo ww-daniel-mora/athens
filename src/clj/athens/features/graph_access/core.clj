@@ -1,8 +1,8 @@
 (ns athens.features.graph-access.core
   "Which graphs there are, who is in them, and what the agents of each person may do there.
 
-  A function takes the store first. `join!` and `require-owner!` take an open next.jdbc
-  transaction of the store instead.
+  A function takes the store first. `join!`, `require-owner!` and `delete!` take an open
+  next.jdbc transaction of the store instead.
 
   A graph is a map with these keys:
 
@@ -16,6 +16,9 @@
   - `:graph/people`, as `people` returns them, each also with their `:graph/role`
 
   A graph has at least one owner. Only taking an account away can leave it without one.
+
+  A deleted graph is like one that never was, for everyone and every function here but
+  `to-erase` and `erased!`. Its uid is not used again.
 
   A refusal is an ex-info with `{:refused kind}` as its data."
   (:require
@@ -310,6 +313,41 @@
                          (keep-an-owner! tx graph-uid person-uid)
                          (queries/delete-graph-member! tx {:graph_uid graph-uid :user_uid person-uid})
                          (mapv #(dissoc % :graph/role) (people-of tx graph-uid))))
+
+
+;; Deleting
+
+(defn delete!
+  "Deletes a graph: nobody is in it from now on, and its name is not kept. Needs a
+  transaction, in which the caller also ends what else refers to the graph. Returns nil.
+  What the graph keeps outside this store is still there: see `to-erase`.
+
+  Only an owner of the graph can. Refuses as `require-owner!` does, and with `:first-graph`
+  an owner of the first graph, which every installation has."
+  [tx graph-uid user-uid]
+  (require-owner! tx graph-uid user-uid)
+  (when (= first-graph graph-uid)
+    (fail! :first-graph "The first graph of a server cannot be deleted."))
+  (queries/mark-graph-deleted! tx {:graph_uid graph-uid :now (str (Instant/now))})
+  (queries/delete-graph-members! tx {:graph_uid graph-uid})
+  nil)
+
+
+(defn to-erase
+  "Returns the deleted graphs whose content is not yet known to be gone, the first deleted
+  first. Each is a map with `:graph/uid` and `:graph/ledger`."
+  [store]
+  (mapv (fn [{:keys [graph-uid ledger]}]
+          {:graph/uid graph-uid :graph/ledger ledger})
+        (queries/graphs-to-erase (:datasource store) {})))
+
+
+(defn erased!
+  "Notes that the content of a deleted graph is gone, so that `to-erase` leaves it out.
+  Changes nothing for any other graph. Returns nil."
+  [store graph-uid]
+  (queries/mark-graph-erased! (:datasource store) {:graph_uid graph-uid :now (str (Instant/now))})
+  nil)
 
 
 ;; For an admin of the server

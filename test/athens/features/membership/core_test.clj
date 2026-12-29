@@ -547,3 +547,30 @@
           (is (= :self-target (refused #(membership/remove! store "root" "root"))))
           (is (= :not-active (refused #(membership/remove! store "eve" "root"))))
           (is (some? (accounts/active store "root"))))))))
+
+
+(deftest deleting-a-graph
+  (with-people
+    (fn [store]
+      (let [uid    (:graph/uid (graph-access/make! store "root" "athens" {:name "Work" :color :green}))
+            invite (fn [graph] (:invite/token (membership/invite! store "root" {:kind :link :role :member :graph graph})))
+            used   (invite uid)
+            unused (invite uid)
+            other  (invite "first")]
+        (membership/accept! store used (claim "used@example.com"))
+        (testing "is whole"
+          (with-redefs [athens.features.membership.impl.queries/revoke-invites-to-graph! broken]
+            (is (thrown? Exception (membership/delete-graph! store "root" uid))))
+          (is (some? (graph-access/ledger store uid "root"))))
+        (testing "is refused as `graph-access/delete!` does, and then changes no invite"
+          (is (= :not-found (refused #(membership/delete-graph! store "ann" uid))))
+          (is (= :first-graph (refused #(membership/delete-graph! store "root" "first"))))
+          (is (= 0 (count (filter :invite/revoked-at (membership/invites store "root"))))))
+        (testing "revokes the invites to it that nobody used, and no others"
+          (is (nil? (membership/delete-graph! store "root" uid)))
+          (is (nil? (graph-access/ledger store uid "root")))
+          (is (= :invite-unavailable (refused #(membership/accept! store unused (claim "late@example.com")))))
+          (is (some? (membership/accept! store other (claim "other@example.com")))))
+        (testing "leaves the used ones as they were"
+          (is (= [1 1] ((juxt #(count (filter :invite/revoked-at %)) #(count (remove (some-fn :invite/revoked-at (fn [i] (= "first" (:invite/graph-uid i)))) %)))
+                        (membership/invites store "root")))))))))

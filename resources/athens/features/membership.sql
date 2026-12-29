@@ -40,6 +40,13 @@ WHERE invite_uid = :invite_uid
   AND consumed_at IS NULL
   AND revoked_at IS NULL;
 
+-- :name revoke-invites-to-graph! :! :n
+UPDATE invites
+SET revoked_at = :now
+WHERE graph_uid = :graph_uid
+  AND consumed_at IS NULL
+  AND revoked_at IS NULL;
+
 -- :name mark-invite-sent! :! :n
 UPDATE invites
 SET email_delivery_status = 'sent',

@@ -1,8 +1,9 @@
 (ns athens.self-hosted.web.api-v1.graphs
-  "The graphs that someone is in, making and changing one, and who is in it. What is in a
+  "The graphs that someone is in, making, changing and deleting one, and who is in it. What is in a
   graph has the same routes in each: see `athens.self-hosted.web.graph-address`."
   (:require
     [athens.features.graph-access.core        :as graph-access]
+    [athens.features.membership.core          :as membership]
     [athens.self-hosted.clients               :as clients]
     [athens.self-hosted.directory             :as directory]
     [athens.self-hosted.web.api-v1.actor      :as actor]
@@ -70,9 +71,22 @@
           {:status 204})))))
 
 
+(defn- delete-handler
+  [store erase-deleted!]
+  (fn [{:keys [actor] {{:keys [uid]} :path} :parameters}]
+    (or-refused
+      (fn []
+        (membership/delete-graph! store (:user/uid actor) uid)
+        ;; Whoever has it open would see it until they do something.
+        (clients/disconnect-graph! uid)
+        (erase-deleted!)
+        {:status 204}))))
+
+
 (defn routes
-  "`ledger` is that of the first graph."
-  [store ledger]
+  "`ledger` is that of the first graph. `erase-deleted!` deletes the content of the graphs
+  that are deleted, and does not throw."
+  [store ledger erase-deleted!]
   ["/graphs"
    (merge actor/session-only {:tags ["Graphs"] :of-account true})
    [""
@@ -91,12 +105,18 @@
             :handler     (fn [{:keys [actor parameters]}]
                            (answer 201 #(graph-access/make! store (:user/uid actor) ledger (:body parameters))))}}]
    ["/:uid"
-    {:patch {:openapi     {:operationId "updateGraph"}
-             :summary     "Change the name or the color of a graph. For an owner of it"
-             :parameters  {:path v1-schema/uid-path :body v1-schema/graph-update-body}
-             :responses   (merge {200 {:body v1-schema/graph}} (v1-schema/problems 404))
-             :handler     (fn [{:keys [actor parameters]}]
-                            (answer 200 #(graph-access/change! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))))}}]
+    {:patch  {:openapi     {:operationId "updateGraph"}
+              :summary     "Change the name or the color of a graph. For an owner of it"
+              :parameters  {:path v1-schema/uid-path :body v1-schema/graph-update-body}
+              :responses   (merge {200 {:body v1-schema/graph}} (v1-schema/problems 404))
+              :handler     (fn [{:keys [actor parameters]}]
+                             (answer 200 #(graph-access/change! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))))}
+     :delete {:openapi     {:operationId "deleteGraph"}
+              :summary     "Delete a graph for good. For an owner of it"
+              :description "Everyone loses it at once, with its pages, its history and its uploaded files, and nobody can bring it back. Invites to it stop working. The first graph of a server cannot be deleted."
+              :parameters  {:path v1-schema/uid-path}
+              :responses   (merge {204 {}} (v1-schema/problems 404 409))
+              :handler     (delete-handler store erase-deleted!)}}]
    ["/:uid/agents"
     {:put {:openapi     {:operationId "letAgentsUseGraph"}
            :summary     "Say what your agents may do in a graph"

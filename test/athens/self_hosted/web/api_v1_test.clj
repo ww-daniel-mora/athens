@@ -51,6 +51,7 @@
   (web.assets/make-store
     {:backend :disk
      :disk    {:base-path (str (Files/createTempDirectory "athens-test-assets" (make-array FileAttribute 0)) "/")}}
+    nil
     nil))
 
 
