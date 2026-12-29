@@ -13,7 +13,7 @@
           ;; pure browser https://athensresearch.github.io/athens
           :app {:target           :browser
                 :output-dir       "resources/public/js/compiled"
-                :asset-path       "/js/compiled"
+                :asset-path       "js/compiled"
                 :modules          {:app {:init-fn athens.core/init}}
                 ;; Don't try to polyfill for generators, we don't try to support older browsers
                 ;; and it breaks some libraries we use (ForceGraph2D) when other imports change.

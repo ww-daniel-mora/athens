@@ -303,18 +303,25 @@
   who is in it. For anyone else, and for a token, it is not there.
 
   `first-api` answers what is not about a graph, so that signing in works at each address,
-  with one limit for all. `graph-handler` makes the handler of a graph from its
+  with one limit for all. The files of the client are those of the first graph, so that a
+  browser keeps one copy of them. `graph-handler` makes the handler of a graph from its
   components."
   [first-api secure-store graphs graph-handler]
-  (fn [{:keys [uri session] :as request}]
-    (when-some [{:keys [graph uri]} (graph-address/parse uri)]
+  (fn [{address :uri :keys [session] :as request}]
+    (when-some [{:keys [graph uri]} (graph-address/parse address)]
       (let [request (assoc request :uri uri)]
         (cond
           (api-v1/of-account? first-api uri)
           (first-api request)
 
+          ;; The client asks for its files next to the page.
           (= "/" uri)
+          (if (str/ends-with? address "/")
+            (web-client request)
+            (ring.response/redirect (str address "/")))
+
           (web-client request)
+          (ring.response/redirect uri)
 
           :else
           (if-some [{:keys [ledger]} (when-not (bearer-request? request)

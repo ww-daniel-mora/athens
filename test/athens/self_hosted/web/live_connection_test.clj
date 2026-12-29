@@ -595,6 +595,9 @@
 (deftest signing-in-works-at-the-address-of-any-graph
   (doseq [address ["/g/aaaaaaaaaaaa/" (:address (new-graph! (login "bob") "Work"))]]
     (is (= 200 (status "GET" address nil)))
+    (let [location #(-> (request "GET" % nil nil) .headers (.firstValue "location") (.orElse nil))]
+      (is (= "/css/codemirror.css" (location (str address "css/codemirror.css"))) "the client is there once")
+      (is (= address (location (subs address 0 (dec (count address))))) "its files are next to the page"))
     (is (= 401 (status "GET" (str address "api/v1/auth/session") nil)))
     (is (= 200 (status "GET" (str address "api/v1/auth/session") (login "alice"))))
     (is (= 200 (status "GET" (str address "api/v1/graphs") (login "alice"))) "the app can tell that this graph is closed")))
