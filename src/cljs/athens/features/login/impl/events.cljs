@@ -78,13 +78,13 @@
      :dispatch [:loading/unset]}))
 
 
-;; The session can end while the page is open. Sessions live in the memory of the
-;; server, so a restart of it ends them all.
+;; The session can end while the page is open: after 30 days, or when an admin takes the
+;; account away.
 
 (rf/reg-event-fx
   ::ended
   (fn [{:keys [db]} _]
-    (log/info "Session no longer valid (e.g. after a server restart) - showing the login page")
+    (log/info "Session no longer valid, showing the login page")
     {:db       (session/ended db)
      :dispatch [:loading/unset]}))
 
