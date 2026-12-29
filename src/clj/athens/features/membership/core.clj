@@ -12,6 +12,7 @@
   - `:invite/kind`, `:link` or `:email`
   - `:invite/email`, or nil for a link
   - `:invite/role`, `:admin` or `:member`
+  - `:invite/graph-uid`, the graph that the account is put in, or nil for the first one
   - `:invite/inviter-user-uid`
   - `:invite/created-at`, `:invite/expires-at`, `:invite/consumed-at` and
     `:invite/revoked-at`, instants in UTC as ISO 8601 text. The last two are nil for an
@@ -57,6 +58,7 @@
      :invite/kind                   (keyword (:kind row))
      :invite/email                  (:email row)
      :invite/role                   (keyword (:role row))
+     :invite/graph-uid              (:graph-uid row)
      :invite/inviter-user-uid       (:inviter-user-uid row)
      :invite/created-at             (:created-at row)
      :invite/expires-at             (:expires-at row)
@@ -86,13 +88,13 @@
                                                             :display-name display-name
                                                             :role         :admin
                                                             :password     password})]
-                             (graph-access/join-first! tx account)
+                             (graph-access/join! tx graph-access/first-graph account)
                              account))))
 
 
 (defn- insert-invite!
   "Saves a new invite and returns it with its token."
-  [store tx actor-uid kind email role]
+  [store tx actor-uid {:keys [kind email role graph]}]
   (let [raw-token  (secrets/new-token token-start)
         created-at (Instant/now)
         expires-at (.plusSeconds created-at (* 86400 (long (:invite-ttl-days store))))
@@ -107,6 +109,7 @@
           :email                 (some-> email str/trim)
           :email_normalized      (when email (accounts/normalize-email email))
           :role                  (name (accounts/require-role role))
+          :graph_uid             (when-not (= graph-access/first-graph graph) graph)
           :inviter_user_uid      actor-uid
           :created_at            (str created-at)
           :expires_at            (str expires-at)
@@ -141,6 +144,8 @@
 (defn invite!
   "Makes an invite. `:kind` is `:link` or `:email`, and another one throws an
   IllegalArgumentException. `:role` is `:admin` or `:member`, as a keyword or as text.
+  `:graph` is the uid of the graph that the new account is put in, as
+  `graph-access/join!` does. Without it, or with nil, that is the first graph.
 
   A link returns the invite with its token at `:invite/token`. No other answer holds it.
   It begins with `athens_inv_`. Only its hash is saved. `:email` and `send!` are not used.
@@ -152,23 +157,26 @@
   the refusal is `:delivery-failed`. An exception of `send!` goes through, and the invite
   stays pending.
 
-  Only an admin can. Refuses with:
+  Only an admin can, and for another graph than the first only one who owns it. Refuses with:
 
   - `:not-active` or `:admin-required`, as `accounts/require-admin!` does
+  - `:not-found` or `:owner-required`, as `graph-access/require-owner!` does
   - `:invalid-email`, or `:conflict` for an address that an account has
   - `:invalid-role`
   - `:invite-unavailable` when the invite was used or revoked while it was sent"
   ([store actor-uid invite]
    (invite! store actor-uid invite nil))
-  ([store actor-uid {:keys [kind email role]} send!]
+  ([store actor-uid {:keys [kind email graph] :as invite} send!]
    (let [made (sqlite/refusing-conflicts
                 (jdbc/with-transaction [tx (:datasource store)]
                                        (accounts/require-admin! tx actor-uid)
+                                       (when-not (contains? #{nil graph-access/first-graph} graph)
+                                         (graph-access/require-owner! tx graph actor-uid))
                                        (case kind
-                                         :link  (insert-invite! store tx actor-uid :link nil role)
+                                         :link  (insert-invite! store tx actor-uid (dissoc invite :email))
                                          :email (do (when (accounts/address-taken? tx email)
                                                       (fail! :conflict "An account already owns this email address."))
-                                                    (insert-invite! store tx actor-uid :email email role)))))]
+                                                    (insert-invite! store tx actor-uid invite)))))]
      (if (= :email kind)
        (deliver! store send! made)
        made))))
@@ -186,7 +194,7 @@
 
 
 (defn resend!
-  "Replaces an invite by email with a new one for the same address and role, and sends
+  "Replaces an invite by email with a new one for the same address, role and graph, and sends
   that with `send!`, as `invite!` does. The old one is revoked. One that is expired or
   revoked can be sent again. The new one stays made by `actor-uid`.
 
@@ -205,7 +213,10 @@
                                   (when-not (:revoked-at old)
                                     (when-not (sqlite/changed? (revoke-row! tx invite-uid))
                                       (fail! :invite-unavailable "Invitation is no longer pending.")))
-                                  (insert-invite! store tx actor-uid :email (:email old) (keyword (:role old))))))
+                                  (insert-invite! store tx actor-uid {:kind  :email
+                                                                      :email (:email old)
+                                                                      :role  (keyword (:role old))
+                                                                      :graph (:graph-uid old)}))))
        (deliver! store send!)))
 
 
@@ -234,7 +245,7 @@
 
 
 (defn accept!
-  "Makes the account for the invite with this token, puts it in the first graph, and
+  "Makes the account for the invite with this token, puts it in the graph of the invite, and
   returns it. `claim` has `:email`, `:display-name` and `:password`. For single sign-on it
   has `:issuer`, `:subject` and `:email-verified?` in place of `:password`, and counts as
   single sign-on when it has the key `:issuer`.
@@ -278,7 +289,7 @@
                                                          :uid (:reserved-user-uid invite)
                                                          :email (if email-invite? (:email invite) email)
                                                          :role (:role invite)))]
-                                 (graph-access/join-first! tx account)
+                                 (graph-access/join! tx (or (:graph-uid invite) graph-access/first-graph) account)
                                  account))))))
 
 

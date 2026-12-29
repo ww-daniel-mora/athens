@@ -14,6 +14,7 @@
   answer ahead of time."
   (:require
     [athens.features.accounts.core                   :as accounts]
+    [athens.features.graph-access.core               :as graph-access]
     [athens.features.membership.core                 :as membership]
     [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.components.invitation-mailer :as mailer]
@@ -52,13 +53,41 @@
         (or (expected-error-response ex) (throw ex))))))
 
 
+(defn- with-size
+  [blocks-of graph]
+  (assoc graph :blocks (blocks-of graph)))
+
+
+(defn- graphs-handler
+  "Counts only what it answers with."
+  [store blocks-of]
+  (let [handler (list-handler "all graphs" (juxt :graph/created-at :graph/uid) compare
+                              #(graph-access/all store %))]
+    (fn [request]
+      (let [{:keys [status] :as response} (handler request)]
+        (cond-> response
+          (= 200 status) (update-in [:body :data] (partial mapv (partial with-size blocks-of))))))))
+
+
+(defn- name-owner-handler
+  [store blocks-of]
+  (fn [{:keys [actor parameters]}]
+    (try
+      {:status 200
+       :body   (with-size blocks-of
+                          (graph-access/name-owner! store (:user/uid actor) (get-in parameters [:path :uid])
+                                                    (get-in parameters [:body :user])))}
+      (catch ExceptionInfo ex
+        (or (expected-error-response ex) (throw ex))))))
+
+
 (defn- create-link-invite-handler
   [store invitation-mailer]
   (fn [{:keys [actor parameters]}]
     (try
-      (let [{:keys [role]}        (:body parameters)
+      (let [{:keys [role graph]}  (:body parameters)
             {:invite/keys [token]
-             :as          invite} (membership/invite! store (:user/uid actor) {:kind :link :role role})]
+             :as          invite} (membership/invite! store (:user/uid actor) {:kind :link :role role :graph graph})]
         {:status 201
          ;; The sole response containing this one-time raw secret.
          :body   (-> invite
@@ -88,9 +117,9 @@
     (if-not (mailer/enabled? invitation-mailer)
       (problem/problem 503 :not-configured "Email invitations are unavailable because SMTP is not configured.")
       (try
-        (let [{:keys [email role]} (:body parameters)]
+        (let [{:keys [email role graph]} (:body parameters)]
           {:status 201
-           :body   (membership/invite! store (:user/uid actor) {:kind :email :email email :role role}
+           :body   (membership/invite! store (:user/uid actor) {:kind :email :email email :role role :graph graph}
                                        (email-sender invitation-mailer))})
         (catch ExceptionInfo ex
           (or (expected-error-response ex) (throw ex)))))))
@@ -148,7 +177,9 @@
 
 
 (defn routes
-  [store invitation-mailer datascript op-log config]
+  "`blocks-of` gives how many blocks a graph has, one of those that `graph-access/all`
+  returns, or nil."
+  [store invitation-mailer datascript op-log config blocks-of]
   ["/admin"
    (merge actor/session-only actor/of-account)
    ["/users"
@@ -188,6 +219,23 @@
              :parameters  {:path v1-schema/uid-path}
              :responses   (merge {201 {:body v1-schema/invite-created}} (v1-schema/problems 403 404 409))
              :handler     (resend-invite-handler store invitation-mailer)}}]]
+
+   ["/graphs"
+    {:tags ["Graphs"]}
+    [""
+     {:get {:openapi     {:operationId "listAllGraphs"}
+            :summary     "Every graph on this server, the oldest first. For an admin"
+            :description "Which there are, who owns them and how large they are. An admin who is not in a graph cannot open it."
+            :parameters  {:query collection/query}
+            :responses   (merge {200 {:body (collection/of v1-schema/graph-summary)}} (v1-schema/problems 403))
+            :handler     (graphs-handler store blocks-of)}}]
+    ["/:uid/owner"
+     {:put {:openapi     {:operationId "nameGraphOwner"}
+            :summary     "Name an owner for a graph that has none. For an admin"
+            :description "Only someone who is in the graph already."
+            :parameters  {:path v1-schema/uid-path :body v1-schema/graph-owner-body}
+            :responses   (merge {200 {:body v1-schema/graph-summary}} (v1-schema/problems 403 404 409))
+            :handler     (name-owner-handler store blocks-of)}}]]
 
    ["/instance"
     {:get {:openapi   {:operationId "getInstance"}

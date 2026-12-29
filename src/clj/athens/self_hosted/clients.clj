@@ -102,8 +102,11 @@
 
 
 (defn disconnect-user!
-  "Closes every connection of an account."
-  [user-uid]
-  (doseq [[channel session] @clients
-          :when (= user-uid (:user/uid session))]
-    (http/close channel)))
+  "Closes every connection of an account, or only those to one graph."
+  ([user-uid]
+   (disconnect-user! user-uid nil))
+  ([user-uid graph]
+   (doseq [[channel session] @clients
+           :when (and (= user-uid (:user/uid session))
+                      (contains? #{nil (:graph session)} graph))]
+     (http/close channel))))

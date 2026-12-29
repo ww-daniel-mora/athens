@@ -216,6 +216,7 @@
    [:uid :string]
    [:kind {:description "With a link that you pass on, or by an email that Athens sends."} [:enum "link" "email"]]
    [:role role]
+   [:graphUid {:description "The graph that the new account is in. Null for the first graph."} [:maybe :string]]
    [:email [:maybe :string]]
    [:reservedUserUid {:description "The uid that the new user will have."} [:maybe :string]]
    [:inviterUserUid :string]
@@ -246,7 +247,9 @@
   [:map
    [:kind [:enum "link" "email"]]
    [:role role]
-   [:email {:optional true :description "Whom to send it to, for an invite by email."} [:maybe :string]]])
+   [:email {:optional true :description "Whom to send it to, for an invite by email."} [:maybe :string]]
+   [:graph {:optional true :description "The uid of the graph that the new account is in, which you must own. The first graph when you leave it out."}
+    [:maybe :string]]])
 
 
 ;; Graphs
@@ -259,15 +262,55 @@
   (into [:enum] (map name) graph-access/colors))
 
 
+(def ^:private graph-role
+  [:enum "owner" "member"])
+
+
+(def ^:private agent-access
+  [:enum "none" "read" "write"])
+
+
 (def graph
   (named "Graph"
          [:map
           [:uid :string]
           [:name graph-name]
           [:color graph-color]
-          [:role {:description "What you are in it. An `owner` can change its name and color."} [:enum "owner" "member"]]
+          [:role {:description "What you are in it. An `owner` can change its name and color, and who is in it."} graph-role]
+          [:agentAccess {:description "What your agents, which are your tokens, may do in it. `write` includes `read`."} agent-access]
           [:address {:description "Where a browser opens it. The API of the graph is there too: `api/v1` after this address."} :string]
-          [:people {:description "Everyone who is in it, you too. All of them can read and change everything in it."} [:vector directory-entry]]]))
+          [:people {:description "Everyone who is in it, you too. All of them can read and change everything in it."}
+           [:vector [:map [:uid :string] [:displayName :string] [:role graph-role]]]]]))
+
+
+(def graph-summary
+  (named "GraphSummary"
+         [:map
+          [:uid :string]
+          [:name graph-name]
+          [:color graph-color]
+          [:owners {:description "None when the last one has no account any more."} [:vector directory-entry]]
+          [:blocks {:description "How many blocks it has. Null when that is not known now."} [:maybe :int]]]))
+
+
+(def graph-owner-body
+  [:map [:user {:description "The uid of someone who is in the graph."} :string]])
+
+
+(def agent-access-body
+  [:map [:access agent-access]])
+
+
+(def graph-person-path
+  [:map [:uid :string] [:user {:description "The uid of the person."} :string]])
+
+
+(def graph-person-body
+  [:map [:email {:description "The email address of their account."} :string]])
+
+
+(def graph-role-body
+  [:map [:role graph-role]])
 
 
 (def graph-create-body

@@ -1,5 +1,5 @@
 -- :name people-of-graph :? :*
-SELECT user_uid, display_name
+SELECT user_uid, display_name, graph_members.role
 FROM accounts JOIN graph_members USING (user_uid)
 WHERE graph_uid = :graph_uid
   AND status = 'active'
@@ -10,11 +10,11 @@ INSERT INTO graphs (graph_uid, name, color, ledger, created_at)
 VALUES (:graph_uid, :name, :color, :ledger, :now);
 
 -- :name insert-graph-member! :! :n
-INSERT INTO graph_members (graph_uid, user_uid, role, added_at)
-VALUES (:graph_uid, :user_uid, :role, :now);
+INSERT INTO graph_members (graph_uid, user_uid, role, agent_access, added_at)
+VALUES (:graph_uid, :user_uid, :role, :agent_access, :now);
 
 -- :name graph-of-member :? :1
-SELECT graphs.*, graph_members.role
+SELECT graphs.*, graph_members.role, graph_members.agent_access
 FROM graphs
 JOIN graph_members USING (graph_uid)
 JOIN accounts USING (user_uid)
@@ -23,7 +23,7 @@ WHERE graph_uid = :graph_uid
   AND status = 'active';
 
 -- :name graphs-of-member :? :*
-SELECT graphs.*, graph_members.role
+SELECT graphs.*, graph_members.role, graph_members.agent_access
 FROM graphs
 JOIN graph_members USING (graph_uid)
 WHERE user_uid = :user_uid
@@ -34,3 +34,20 @@ UPDATE graphs
 SET name = :name,
     color = :color
 WHERE graph_uid = :graph_uid;
+
+-- :name all-graphs :? :*
+SELECT *
+FROM graphs
+ORDER BY created_at, graph_uid;
+
+-- :name update-graph-member! :! :n
+UPDATE graph_members
+SET role = :role,
+    agent_access = :agent_access
+WHERE graph_uid = :graph_uid
+  AND user_uid = :user_uid;
+
+-- :name delete-graph-member! :! :n
+DELETE FROM graph_members
+WHERE graph_uid = :graph_uid
+  AND user_uid = :user_uid;

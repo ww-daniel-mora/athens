@@ -531,7 +531,7 @@
             [:get "/api/v1/pages/:title/history"] [:get "/api/v1/pages/:title/history/:seq"]
             [:get "/api/v1/blocks"] [:get "/api/v1/blocks/:uid"] [:get "/api/v1/links"]
             [:get "/api/v1/comments"] [:get "/api/v1/types/:title/blocks"]
-            [:get "/api/v1/users"] [:get "/api/v1/assets/:hash"]}
+            [:get "/api/v1/users"] [:get "/api/v1/assets/:hash"] [:get "/api/v1/graphs"]}
    :write #{[:post "/api/v1/ops"] [:post "/api/v1/assets"]}})
 
 
@@ -1091,7 +1091,7 @@
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
                         :when (seq arrays)]
                     [route operation schema arrays])]
-        (is (= 11 (count lists)))
+        (is (= 12 (count lists)))
         (doseq [[route operation schema arrays] lists]
           (is (= [:data] arrays) route)
           (is (= #{:data :meta} (set (keys (:properties schema)))) route)
