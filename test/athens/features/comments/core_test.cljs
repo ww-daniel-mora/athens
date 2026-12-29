@@ -521,13 +521,11 @@
             (is (= 2 (count (told "Linus"))))
             (is (= 1 (count (told "Alan"))))
             (is (= 1 (count (told "Grace"))))
-            (is (= #{"[[@Ada]]" "[[@Alan]]" "[[@Grace]]" "[[@Linus]]"}
-                   (set (in-thread note "athens/comment-thread/members"))
-                   (set (in-thread note "athens/comment-thread/subscribers")))))
+            (is (= ["[[@Ada]]" "[[@Alan]]" "[[@Grace]]" "[[@Linus]]"]
+                   (sort (in-thread note "athens/comment-thread/members"))
+                   (sort (in-thread note "athens/comment-thread/subscribers")))))
           (testing "the author of the block hears of its first comment, also when it names nobody"
             (sign-in! "Ada")
-            ;; A menu or a tap takes the focus from a box before it opens another.
-            (act! #(.blur (.-activeElement js/document)))
             (compose! other)
             (send! container "hello")
             (is (= 3 (count (told "Linus"))))
@@ -567,6 +565,71 @@
               (send! container "new")
               (is (= [["old" "reply"] ["new"]] (map texts (threads-of note))))
               (is (= legacy (:block/uid (first (threads-of note))))))))))))
+
+
+;; As a program that uses the API can make one.
+(deftest a-thread-without-members
+  (with-comments
+    (fn []
+      (doseq [[uid parent type] [["d4b6f190a" note ":comment/threads"]]
+              :let [[prop-uid path] (graph-ops/build-path @db/dsdb parent [type])]]
+        (run! edit-graph! path)
+        (edit-graph! (atomic-ops/make-block-new-op uid {:block/uid prop-uid :relation :last})))
+      (let [[type-uid path] (graph-ops/build-path @db/dsdb "d4b6f190a" [":entity/type"])]
+        (run! edit-graph! path)
+        (edit-graph! (graph-ops/build-block-save-op @db/dsdb type-uid "[[athens/comment-thread]]")))
+      (edit-graph! (atomic-ops/make-block-new-op "e5c7a201b" {:block/uid "d4b6f190a" :relation :last}))
+      (edit-graph! (graph-ops/build-block-save-op @db/dsdb "e5c7a201b" "old"))
+      (on-screen
+        [panel-of note]
+        (fn [container]
+          (tap! (.querySelector container ".thread-header button[aria-expanded]"))
+          (testing "takes a reply, and its author and those it names become members"
+            (send! container "hello [[@Grace]]")
+            (is (= [["old" "hello [[@Grace]]"]] (map texts (threads-of note))))
+            (is (= ["[[@Ada]]" "[[@Grace]]"]
+                   (in-thread note "athens/comment-thread/members")
+                   (in-thread note "athens/comment-thread/subscribers"))))
+          (testing "and nobody twice"
+            (send! container "again [[@Grace]] [[@Ada]]")
+            (is (= ["[[@Ada]]" "[[@Grace]]"]
+                   (in-thread note "athens/comment-thread/members")
+                   (in-thread note "athens/comment-thread/subscribers")))))))))
+
+
+(deftest a-block-without-an-author
+  (with-comments
+    (fn []
+      (d/transact! db/dsdb [[:db.fn/retractAttribute [:block/uid note] :block/create]])
+      (on-screen
+        [panel-of note]
+        (fn [container]
+          (testing "has comments, and makes nobody without a name a member"
+            (compose! note)
+            (send! container "first")
+            (is (= [["first"]] (map texts (threads-of note))))
+            (is (= ["[[@Ada]]"] (in-thread note "athens/comment-thread/members")))
+            (is (nil? (common-db/get-page-uid @db/dsdb "@")))))))))
+
+
+(deftest an-empty-box-that-loses-the-focus
+  (with-comments
+    (fn []
+      (on-screen
+        [:<> [panel-of note] [panel-of other]]
+        (fn [container]
+          (talk! container)
+          (let [reply-box (first (composers container))]
+            (act! #(.focus reply-box))
+            (compose! other)
+            (testing "leaves the box that opened for another block"
+              (act! #(.blur reply-box))
+              (is (= 2 (count (composers container))))))
+          (testing "closes when it is for a new thread"
+            (let [new-box (last (composers container))]
+              (act! #(.focus new-box))
+              (act! #(.blur new-box))
+              (is (= 1 (count (composers container)))))))))))
 
 
 (deftest sending-from-the-box

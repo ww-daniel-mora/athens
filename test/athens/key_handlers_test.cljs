@@ -10,12 +10,12 @@
     [athens.features.graph.core :as graph]
     [athens.features.pages.core :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
-    [athens.key-table :refer [check event never note!]]
+    [athens.key-table :refer [check event log never note!]]
     [athens.listeners :as listeners]
     [athens.router :as router]
     [athens.subs :as subs]
     [athens.util :as util]
-    [cljs.test   :refer [deftest testing]]
+    [cljs.test   :refer [deftest is testing]]
     [re-frame.core :as rf]
     [re-frame.db :as rf-db])
   (:import
@@ -100,3 +100,14 @@
             ["right" KeyCodes.RIGHT ".... .... >>>> >>>>" "..>> ..>> ..>> ..>>"]
             ["up" KeyCodes.UP "^^^^ ^^^^ ^^^^ ^^^^" "^^^^ ^^^^ ^^^^ ^^^^"]
             ["down" KeyCodes.DOWN "vvvv vvvv vvvv vvvv" "vvvv vvvv vvvv vvvv"]])))
+
+
+(deftest a-letter-that-alt-gr-writes
+  (testing "is no shortcut, though Windows says that Ctrl and Alt are down"
+    (doseq [[alt-gr? log'] [[true []] [false [:prevent :undo]]]]
+      (watched :windows nil
+               (fn []
+                 (reset! log [])
+                 (listeners/key-down! (doto (event KeyCodes.Z {:ctrl true :alt true} nil)
+                                        (as-> e (set! (.-getModifierState e) #(and alt-gr? (= "AltGraph" %))))))
+                 (is (= log' @log)))))))

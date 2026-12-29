@@ -28,7 +28,8 @@
   has a newer version, and when the first health check fails. `state` is then
   `:disconnected`.
 
-  A `disconnect`, or another `connect`, during the health check ends this one."
+  A `disconnect`, or another `connect`, before the health check is over ends this
+  one."
   [server]
   [::events/connect-with-kept-edits server])
 

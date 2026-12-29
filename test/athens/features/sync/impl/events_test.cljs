@@ -330,7 +330,8 @@
     (swap! rf-db/app-db dissoc :remote/position)
     (run-test-sync
       (rf/reg-event-fx :athens.features.sync.impl.events/connect (fn [_ _] nil))
-      (rf/dispatch [:athens.features.sync.impl.events/kept-edits-read {} [event]])
+      (swap! rf-db/app-db assoc :remote/reading-kept-edits :this)
+      (rf/dispatch [:athens.features.sync.impl.events/kept-edits-read :this {} [event]])
       (graph-from-server! server 7)
       (testing "are on the graph that comes, and wait for their answer"
         (is (= "written before" (block-string "b1")))
@@ -344,8 +345,9 @@
   ;; The server refuses one with another name than the account has now.
   (run-test-sync
     (rf/reg-event-fx :athens.features.sync.impl.events/connect (fn [_ _] nil))
-    (rf/dispatch [:athens.features.sync.impl.events/kept-edits-read {} [(-> (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))
-                                                                            (common-events/add-presence "Old name"))]])
+    (swap! rf-db/app-db assoc :remote/reading-kept-edits :this)
+    (rf/dispatch [:athens.features.sync.impl.events/kept-edits-read :this {} [(-> (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "x"))
+                                                                                  (common-events/add-presence "Old name"))]])
     (is (= [nil] (map :event/presence-id (own-edits/events (:remote/own-edits @rf-db/app-db)))))))
 
 
