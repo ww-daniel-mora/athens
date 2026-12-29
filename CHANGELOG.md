@@ -2,6 +2,29 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.44 (2026-12-29)
+
+### Feat
+
+- **graphs**: screens for the people and agents of a graph, and an admin's list
+- **mcp**: an agent works in the graphs that are open to it
+- **graphs**: people, agents and an admin's list of graphs on the server
+
+### Fix
+
+- **graphs**: the menu of graphs is above the bar for editing on a phone
+- **graphs**: tell a client that it may not connect to a graph, instead of leaving it offline
+- each card in Settings shows its own message when something fails. A name
+that could not be saved said so under the API tokens, and what failed in
+Settings could show on the login page.
+
+### Refactor
+
+- the list of people is in the people brick
+- take up the review of the browser bricks
+- the cards for accounts in Settings are bricks
+- who is here, and the login page, are bricks
+
 ## v3.0.0-beta.43 (2026-12-29)
 
 ### Feat
