@@ -38,19 +38,23 @@ check with the rule.
 2. **The server decides who someone is and what they may do.** A uid, name or
    role sent by a client is ignored. Every request and every event looks the
    account up again. *Checked by* `web/datascript_test.clj`,
-   `web/presence_test.clj`.
+   `web/presence_test.clj`, `features/sign_in/core_test.clj`,
+   `features/instance_settings/core_test.clj`.
 3. **Every way in has the same checks.** The WebSocket and the HTTP API both
    go through `web.datascript/exec!`, and an operation inside a composite is
    checked like one sent alone. *Checked by* `web/datascript_test.clj`.
 4. **Every request and every event looks up whether the person is in the graph.**
    A graph is loaded, and its changes are sent out, only to those who are.
-   *Checked by* `web/live_connection_test.clj`, `graphs.spec.ts`.
+   *Checked by* `features/graph_access/core_test.clj`,
+   `web/live_connection_test.clj`, `graphs.spec.ts`.
 5. **A check and what it allows happen under one lock or in one transaction**,
-   on the same data. *Checked by* `web/live_connection_test.clj`.
+   on the same data. *Checked by* `web/live_connection_test.clj`,
+   `features/membership/core_test.clj`.
 6. **Store a hash where a hash will do.** Passwords are Argon2id. Session,
    invitation and access tokens are random and stored as SHA-256. *Checked by*
-   `lib/secrets/core_test.clj`, `secure_store_test.clj`,
-   `web/live_connection_test.clj`.
+   `lib/secrets/core_test.clj`, `features/accounts/core_test.clj`,
+   `features/api_tokens/core_test.clj`, `features/membership/core_test.clj`,
+   `features/sign_in/core_test.clj`, `web/live_connection_test.clj`.
 7. **Logs, metrics and traces hold no graph text and no secrets.** Log ids,
    types and counts. People who read logs are not necessarily people with an
    account. *Checked by* `config_test.clj`, `core_test.clj`, `tracing_test.clj`.
@@ -58,6 +62,7 @@ check with the rule.
    other sites cannot open a socket or send a change as the user, embedded
    pages are sandboxed, and uploads are never served as something that runs.
    *Checked by* `web/live_connection_test.clj`, `assets_test.clj`,
+   `features/sign_in/core_test.clj`, `features/single_sign_on/core_test.clj`,
    `release-build.spec.ts`.
 9. **Secrets reach a deployment as Kubernetes Secrets**, never as chart values,
    and never through the image. *Checked by* the chart's unit tests.

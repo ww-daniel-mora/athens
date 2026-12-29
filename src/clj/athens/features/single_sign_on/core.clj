@@ -1,0 +1,201 @@
+(ns athens.features.single-sign-on.core
+  "Signing in with an OIDC provider. Someone who comes back from it signs in to the account
+  of that identity, accepts an invite, or connects the account they are signed in to.
+
+  The functions take the `oidc` that `athens.self-hosted.components.oidc` makes: see there
+  for its `:provider` and `:who-signed-in`.
+
+  The address that someone is sent to says what happened, in its `oidc` parameter:
+
+  - `connected`, `identity-taken` or `connect-expired` after `ask-to-connect`
+  - `not-invited` when there is no account and no invite that works
+  - `missing-invite` for an invite address without a token
+  - `cancelled` when they gave up at the provider
+  - `unavailable` when the provider does not answer"
+  (:require
+    [athens.features.accounts.core   :as accounts]
+    [athens.features.membership.core :as membership]
+    [athens.features.sign-in.core    :as sign-in]
+    [athens.lib.logging.core         :as log]
+    [clojure.string                  :as str]
+    [compojure.core                  :as compojure]
+    [ring.middleware.oauth2          :as oauth2]
+    [ring.util.response              :as resp])
+  (:import
+    (clojure.lang
+      ExceptionInfo)
+    (java.time
+      Instant)))
+
+
+(defn- now-ms
+  []
+  (.toEpochMilli (Instant/now)))
+
+
+(defn- complete-or-login!
+  [store issuer welcome! invite-token {:keys [email email-verified? name subject]}]
+  (or (accounts/of-identity store issuer subject)
+      (when invite-token
+        (let [user (membership/accept!
+                     store invite-token {:email           email
+                                         :email-verified? email-verified?
+                                         :display-name    name
+                                         :issuer          issuer
+                                         :subject         subject})]
+          ;; A genuinely new account, unlike the of-identity
+          ;; branch above (an existing account just logging in again).
+          (welcome! store (:user/uid user))
+          user))))
+
+
+(def ^:private connect-time-ms
+  "How long someone has to sign in at the provider after asking to connect."
+  (* 10 60 1000))
+
+
+(defn ask-to-connect
+  "Returns the session with a mark: when this browser comes back from the provider within
+  ten minutes, the account that is signed in is connected to the identity that it comes
+  back with. The caller has checked the password of that account first. Whoever finds a
+  browser signed in must not be able to take the account over."
+  [session]
+  (assoc session :oidc/connect-until (+ (now-ms) connect-time-ms)))
+
+
+(defn- go-to-app
+  ([session]
+   (assoc (resp/redirect "/") :session session))
+  ([session outcome]
+   (assoc (resp/redirect (str "/?oidc=" outcome)) :session session)))
+
+
+(defn- connect!
+  "Never signs in to another account, also when the identity has one."
+  [store issuer {:keys [subject]} {:oidc/keys [connect-until] :as session}]
+  (let [user (sign-in/signed-in store session)]
+    (if (and user (< (now-ms) connect-until))
+      (go-to-app (sign-in/start user)
+                 (try
+                   (accounts/connect! store (:user/uid user) {:issuer issuer :subject subject})
+                   "connected"
+                   (catch ExceptionInfo ex
+                     (if (= :conflict (:refused (ex-data ex)))
+                       "identity-taken"
+                       (throw ex)))))
+      (go-to-app (some-> user sign-in/start) "connect-expired"))))
+
+
+(defn- sign-in!
+  [store issuer welcome! identity invite-token]
+  (try
+    (if-let [user (complete-or-login! store issuer welcome! invite-token identity)]
+      (go-to-app (sign-in/start user))
+      (go-to-app nil "not-invited"))
+    (catch ExceptionInfo ex
+      (if (:refused (ex-data ex))
+        (go-to-app nil "not-invited")
+        (throw ex)))))
+
+
+(defn- make-invite-start-handler
+  []
+  (fn [{:keys [params session]}]
+    (if-let [invite-token (or (get params "invite-token") (:invite-token params))]
+      (assoc (resp/redirect "/oidc/login")
+             :session (assoc session :oidc/invite-token invite-token))
+      (resp/redirect "/?oidc=missing-invite"))))
+
+
+(defn- give-up
+  "Whoever was signed in still is, and nothing they asked for is left to happen later."
+  [{:keys [session]} outcome]
+  (go-to-app (dissoc session :oidc/connect-until ::oauth2/access-tokens ::oauth2/state ::oauth2/code-verifier)
+             outcome))
+
+
+(defn- make-complete-handler
+  [store {:keys [provider who-signed-in]} issuer welcome!]
+  (fn [{:keys [session] :as request}]
+    (if provider
+      (if-let [identity (who-signed-in (get-in request [:oauth2/access-tokens :oidc :token]))]
+        (if (:oidc/connect-until session)
+          (connect! store issuer identity session)
+          (sign-in! store issuer welcome! identity (:oidc/invite-token session)))
+        (give-up request "unavailable"))
+      {:status 404 :headers {} :body "OIDC not configured"})))
+
+
+(defn routes
+  "Returns the Ring handler of the two addresses of single sign-on, or nil for any other:
+
+  - `GET /oidc/invite?invite-token=...` starts to accept an invite.
+  - `GET /oidc/complete` is where someone comes back to from the provider. It signs in the
+    account of their identity, makes an account for an invite, or connects the account that
+    is signed in, when `ask-to-connect` allowed it. `wrap` goes around it. It answers 404
+    when `oidc` has no provider.
+
+  `issuer` is the address that names the provider. `welcome!` gets the store and the uid of
+  each account that an invite made here."
+  [store oidc issuer welcome!]
+  (compojure/routes
+    (compojure/GET "/oidc/invite" request ((make-invite-start-handler) request))
+    (compojure/GET "/oidc/complete" request ((make-complete-handler store oidc issuer welcome!) request))))
+
+
+(defn- wrap-require-state
+  "The library compares the state in the callback with the one in the session,
+  and takes two missing ones for a match. Without this, a link to the callback
+  could sign someone in to the account of whoever made the link."
+  [handler {:keys [redirect-uri]}]
+  (fn [{:keys [uri query-params] :as request}]
+    (if (and (= redirect-uri uri)
+             (str/blank? (get query-params "state")))
+      (oauth2/state-mismatch-handler request)
+      (handler request))))
+
+
+(defn- wrap-browser-scheme
+  "The library builds the address that the provider sends the browser back to from the
+  scheme of the request. Behind a proxy that ends TLS that is http, and the provider
+  refuses an address that is not registered."
+  [handler]
+  (fn [request]
+    (handler (cond-> request
+               (sign-in/https? request) (assoc :scheme :https)))))
+
+
+(defn- wrap-failed-exchange
+  "The library asks the provider for a token in the callback, and throws when it gets none."
+  [handler {:keys [redirect-uri]}]
+  (fn [{:keys [uri] :as request}]
+    (if (= redirect-uri uri)
+      (try
+        (handler request)
+        (catch Exception ex
+          ;; Not its message or data, which can hold the code.
+          (log/warn "The OIDC provider gave no token." {:error (.getName (class ex))})
+          (give-up request "unavailable")))
+      (handler request))))
+
+
+(defn wrap
+  "Ring middleware that sends people to the provider and back, at `/oidc/login` and
+  `/oidc/callback`. It needs the session and the query parameters of a request. Does
+  nothing when `oidc` has no provider.
+
+  While the provider does not answer, or gives no token, whoever was signed in still is."
+  [handler {:keys [provider]}]
+  (if provider
+    (fn [{:keys [uri] :as request}]
+      (if (str/starts-with? uri "/oidc/")
+        (if-let [{:keys [profile]} (provider)]
+          ((-> handler
+               (oauth2/wrap-oauth2 {:oidc (assoc profile :no-auth-code-handler #(give-up % "cancelled"))})
+               (wrap-require-state profile)
+               (wrap-failed-exchange profile)
+               wrap-browser-scheme)
+           request)
+          (give-up request "unavailable"))
+        (handler request)))
+    handler))

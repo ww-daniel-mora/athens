@@ -39,7 +39,7 @@
    No :password field - that used to be part of this shape, sent along in
    the WS :presence/hello handshake, but real access control has always
    actually been the HTTP session cookie (see
-   athens.self-hosted.auth/active-session-user, checked independently by
+   athens.features.sign-in.core/signed-in, checked independently by
    both the REST API and the WS upgrade) - the handshake password was
    never read by the backend's actual auth decision. Kept as a real field
    here for a while anyway, which read as a second, parallel auth

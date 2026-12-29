@@ -1,6 +1,6 @@
 (ns athens.self-hosted.web.errors
   "What the server does with errors: which answer of `athens.lib.problem.core` a
-  caller gets when Fluree is silent, when the account store or a library refuses,
+  caller gets when Fluree is silent, when a brick refuses,
   and when a handler fails in a way that nothing expected."
   (:require
     [athens.lib.logging.core :as log]
@@ -48,18 +48,9 @@
           (throw ex))))))
 
 
-(defn refusal-kind
-  "Returns the kind of a refusal: an exception of the account store, with
-  `:secure-store/error` in its data, or of a library, with `:refused`. Returns nil for
-  any other exception."
-  [ex]
-  (let [data (ex-data ex)]
-    (or (:refused data) (:secure-store/error data))))
-
-
-(def secure-store-error-status
-  "The status for each kind of refusal, of the account store or of a library, that is
-  not 400. Every route uses these. `:not-active` is 401 because the account stopped being active during the
+(def ^:private refusal-status
+  "The status for each kind of refusal that is not 400. Every route uses these.
+  `:not-active` is 401 because the account stopped being active during the
   request, so the session is no longer valid. It is not about permission."
   {:not-active             401
    :not-found              404
@@ -71,13 +62,14 @@
    :self-target            409
    :wrong-invite-kind      400
    :admin-required         403
-   :owner-required         403})
+   :owner-required         403
+   :delivery-failed        503})
 
 
-(defn from-secure-store-exception
-  "Returns the answer for a refusal, as `refusal-kind` knows it, and 400 for a kind that
-  has no status of its own. Returns nil for any other exception, so that the caller
-  throws it again."
+(defn from-refusal
+  "Returns the answer for a refusal, an exception with its kind at `:refused` in its data.
+  The status is 400 for a kind that has none of its own. Returns nil for any other
+  exception, so that the caller throws it again."
   [ex]
-  (when-let [kind (refusal-kind ex)]
-    (problem/problem (get secure-store-error-status kind 400) kind (ex-message ex))))
+  (when-let [kind (:refused (ex-data ex))]
+    (problem/problem (get refusal-status kind 400) kind (ex-message ex))))

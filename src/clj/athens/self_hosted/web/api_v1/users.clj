@@ -1,14 +1,16 @@
 (ns athens.self-hosted.web.api-v1.users
   "People: who is in a graph, for everyone in it, and changing an account. The
-  SecureStore decides who may change what. An account holds an email address and a
+  accounts library decides who may change what. An account holds an email address and a
   role, so it is shown only to its owner and to an admin."
   (:require
-    [athens.self-hosted.clients            :as clients]
-    [athens.self-hosted.secure-store       :as secure-store]
-    [athens.self-hosted.web.api-v1.actor   :as actor]
+    [athens.features.accounts.core            :as accounts]
+    [athens.features.graph-access.core        :as graph-access]
+    [athens.features.membership.core          :as membership]
+    [athens.self-hosted.clients               :as clients]
+    [athens.self-hosted.web.api-v1.actor      :as actor]
     [athens.self-hosted.web.api-v1.collection :as collection]
-    [athens.self-hosted.web.api-v1.schema  :as v1-schema]
-    [athens.self-hosted.web.errors         :as errors])
+    [athens.self-hosted.web.api-v1.schema     :as v1-schema]
+    [athens.self-hosted.web.errors            :as errors])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -22,7 +24,7 @@
                          {:list-name       "users"
                           :position        position
                           :position-schema [:tuple :string :string]
-                          :fetch           (collection/sorted position (secure-store/list-directory store graph (:user/uid actor)))}))))
+                          :fetch           (collection/sorted position (graph-access/people store graph (:user/uid actor)))}))))
 
 
 (defn- update-account-handler
@@ -30,22 +32,21 @@
   (fn [{:keys [actor parameters]}]
     (try
       {:status 200
-       :body   (actor/public-account
-                 (secure-store/update-account! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters)))}
+       :body   (accounts/change! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))}
       (catch ExceptionInfo ex
-        (or (errors/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-refusal ex) (throw ex))))))
 
 
 (defn- revoke-handler
   [store]
   (fn [{:keys [actor parameters]}]
     (try
-      (let [account (secure-store/revoke-account! store (:user/uid actor) (get-in parameters [:path :uid]))]
+      (let [account (membership/remove! store (:user/uid actor) (get-in parameters [:path :uid]))]
         ;; An open connection would go on receiving every edit.
         (clients/disconnect-user! (:user/uid account))
         {:status 204})
       (catch ExceptionInfo ex
-        (or (errors/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-refusal ex) (throw ex))))))
 
 
 (defn routes

@@ -35,21 +35,14 @@
     (is (not (string/includes? (pr-str text) "the-token")))))
 
 
-(deftest knows-the-kind-of-a-refusal
-  (testing "of the account store and of a library"
-    (is (= :conflict (errors/refusal-kind (ex-info "Taken" {:secure-store/error :conflict}))))
-    (is (= :invalid-token (errors/refusal-kind (ex-info "No token" {:refused :invalid-token})))))
-  (testing "and none of any other exception"
+(deftest answers-a-refusal-with-its-kind-and-message
+  (testing "and 400 for a kind that has no status of its own"
+    (let [{:keys [status body]} (errors/from-refusal (ex-info "Not so" {:refused :invalid-token}))]
+      (is (= 400 status))
+      (is (string/includes? (pr-str body) "invalid-token"))
+      (is (string/includes? (pr-str body) "Not so"))))
+  (testing "and the status of the kind"
+    (is (= 409 (:status (errors/from-refusal (ex-info "Taken" {:refused :conflict}))))))
+  (testing "and has none for any other exception"
     (doseq [ex [(ex-info "It broke" {:type :other}) (RuntimeException. "It broke")]]
-      (is (nil? (errors/refusal-kind ex)))
-      (is (nil? (errors/from-secure-store-exception ex))))))
-
-
-(deftest answers-a-refusal-of-a-library-with-its-kind-and-message
-  (doseq [kind [:invalid-password :invalid-token]]
-    (is (= (errors/from-secure-store-exception (ex-info "Not so" {:secure-store/error kind}))
-           (errors/from-secure-store-exception (ex-info "Not so" {:refused kind})))))
-  (let [{:keys [status body]} (errors/from-secure-store-exception (ex-info "Not so" {:refused :invalid-token}))]
-    (is (= 400 status))
-    (is (string/includes? (pr-str body) "invalid-token"))
-    (is (string/includes? (pr-str body) "Not so"))))
+      (is (nil? (errors/from-refusal ex))))))

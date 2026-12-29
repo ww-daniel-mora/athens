@@ -1,9 +1,9 @@
 (ns athens.self-hosted.directory
   "Tells the open clients who is in their graph."
   (:require
-    [athens.common-events            :as common-events]
-    [athens.self-hosted.clients      :as clients]
-    [athens.self-hosted.secure-store :as secure-store]))
+    [athens.common-events              :as common-events]
+    [athens.features.graph-access.core :as graph-access]
+    [athens.self-hosted.clients        :as clients]))
 
 
 (defn welcome!
@@ -11,6 +11,6 @@
   account is in it now. A client asks for them itself only when it starts, so without this
   nobody could mention the new one until then."
   [store new-user-uid]
-  (clients/broadcast! secure-store/first-graph
+  (clients/broadcast! graph-access/first-graph
                       (common-events/build-users-directory-updated-event
-                        (secure-store/list-directory store secure-store/first-graph new-user-uid))))
+                        (graph-access/people store graph-access/first-graph new-user-uid))))

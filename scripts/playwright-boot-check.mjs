@@ -38,7 +38,7 @@ const e2eCredentials = {
   // Matches scripts/isolated-backend.sh's pinned CONFIG_EDN :bootstrap-token -
   // without this, /api/v1/auth/bootstrap always 403s (missing/invalid
   // token, see web/api_v1/auth.clj's bootstrap-handler), never reaching
-  // the any-users? check this comment used to (incorrectly) assume was
+  // the accounts/any? check this comment used to (incorrectly) assume was
   // the only gate.
   bootstrapToken: 'e2e-test-bootstrap-token-not-for-real-use',
 };

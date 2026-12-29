@@ -6,10 +6,10 @@
   already requires web/api_v1, so that direction can't run the other
   way)."
   (:require
-    [athens.lib.logging.core         :as log]
-    [athens.self-hosted.op-log       :as op-log]
-    [athens.self-hosted.secure-store :as secure-store-domain]
-    [datascript.core                 :as d]))
+    [athens.features.accounts.core :as accounts]
+    [athens.lib.logging.core       :as log]
+    [athens.self-hosted.op-log     :as op-log]
+    [datascript.core               :as d]))
 
 
 (defn- answers?
@@ -22,10 +22,19 @@
       false)))
 
 
+(defn- secure-store-answers?
+  "Writes nothing to the log."
+  [store]
+  (try
+    (accounts/any? store)
+    true
+    (catch Exception _ false)))
+
+
 (defn check
   "Asks every store a small question, which proves more than that a connection
   object exists."
   [datascript op-log secure-store]
   {:datascript   (answers? "DataScript" #(d/q '[:find ?e . :where [?e :block/uid _]] @(:conn datascript)))
    :op-log       (answers? "op log" #(op-log/last-seq (:connection op-log)))
-   :secure-store (secure-store-domain/healthy? secure-store)})
+   :secure-store (secure-store-answers? secure-store)})

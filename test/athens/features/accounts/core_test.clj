@@ -1,0 +1,325 @@
+(ns athens.features.accounts.core-test
+  (:require
+    [athens.features.accounts.core                :as accounts]
+    [athens.lib.secrets.core                      :as secrets]
+    [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [clojure.string                               :as str]
+    [clojure.test                                 :refer [deftest is testing]]
+    [next.jdbc                                    :as jdbc])
+  (:import
+    (clojure.lang
+      ExceptionInfo)))
+
+
+(def ^:private password "correct horse battery staple")
+
+(def ^:private idp "https://idp.example.com")
+
+
+(defn- refused
+  [f]
+  (try (f) nil (catch ExceptionInfo ex (:refused (ex-data ex)))))
+
+
+(defn- in-tx
+  [store f]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (f tx)))
+
+
+(defn- add!
+  [store account]
+  (in-tx store #(accounts/add! % account)))
+
+
+(defn- member!
+  ([store]
+   (member! store "ann" :member))
+  ([store uid role]
+   (add! store {:uid uid :email (str uid "@Example.com") :display-name (str uid " Name") :role role :password password})))
+
+
+(defn- admin!
+  [store]
+  (member! store "root" :admin))
+
+
+(defn- remove!
+  [store actor target]
+  (in-tx store #(accounts/remove! % actor target)))
+
+
+(def ^:private account-keys
+  #{:user/uid :user/email :user/display-name :user/role :user/status :user/auth-method
+    :user/created-at :user/updated-at :user/revoked-at})
+
+
+(deftest adding-an-account
+  (helpers/with-store
+    (fn [store]
+      (testing "makes an active account and returns it, with no hash and no identity"
+        (let [account (add! store {:uid "ann" :email " Ann@Example.com " :display-name " Ann A " :role "member" :password password})]
+          (is (= account-keys (set (keys account))))
+          (is (= {:user/uid "ann" :user/email "Ann@Example.com" :user/display-name "Ann A" :user/role :member
+                  :user/status :active :user/auth-method :password :user/revoked-at nil}
+                 (dissoc account :user/created-at :user/updated-at)))
+          (is (= (:user/created-at account) (:user/updated-at account)))
+          (is (= account (accounts/active store "ann")))))
+      (testing "makes up a uid when there is none"
+        (is (re-matches #"[0-9a-f-]{36}" (:user/uid (add! store {:email "b@x" :display-name "B" :role :admin :password password})))))
+      (testing "makes an account of single sign-on"
+        (is (= :oidc (:user/auth-method (add! store {:uid "sso" :email "s@x" :display-name "S" :role :member :issuer idp :subject "s"}))))
+        (is (= "sso" (:user/uid (accounts/of-identity store idp "s")))))
+      (testing "refuses what is not valid, the password before the address and the address before the name"
+        (let [try! #(refused (fn [] (add! store (merge {:email "c@x" :display-name "C" :role :member :password password} %))))]
+          (is (= :invalid-password (try! {:password "short" :email "bad" :display-name " "})))
+          (is (= :invalid-email (try! {:email "bad" :display-name " "})))
+          (is (= :invalid-display-name (try! {:display-name " "})))
+          (is (= :invalid-role (try! {:role :owner})))
+          (is (= :invalid-password (try! {:password "short" :role :owner})))
+          (is (= :invalid-oidc-identity (try! {:issuer "" :subject "s"})))
+          (is (= :invalid-oidc-identity (try! {:issuer nil :subject "s"})))))
+      (testing "refuses a uid, address or identity that is taken, also by an account that was taken away"
+        (member! store "gone" :member)
+        (remove! store (:user/uid (accounts/of-password store "b@x" password)) "gone")
+        (let [try! #(refused (fn [] (add! store (merge {:email "new@x" :display-name "N" :role :member} %))))]
+          (is (= :conflict (try! {:uid "ann" :password password})))
+          (is (= :conflict (try! {:email "GONE@example.com" :password password})))
+          (is (= :conflict (try! {:issuer idp :subject "s"})))))
+      (testing "is part of the transaction"
+        (is (thrown? ExceptionInfo
+              (in-tx store (fn [tx]
+                             (accounts/add! tx {:uid "undone" :email "u@x" :display-name "U" :role :member :password password})
+                             (throw (ex-info "undo" {}))))))
+        (is (nil? (accounts/active store "undone")))))))
+
+
+(deftest the-account-of-a-uid
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (testing "is the one with this uid, as it is now"
+        (is (= "ann Name" (:user/display-name (accounts/active store "ann"))))
+        (accounts/change! store "ann" "ann" {:display-name "Annie"})
+        (is (= "Annie" (:user/display-name (accounts/active store "ann"))))
+        (in-tx store #(is (= "ann" (:user/uid (accounts/active % "ann"))))))
+      (testing "is nil when there is none or it was taken away"
+        (is (nil? (accounts/active store "nobody")))
+        (is (nil? (accounts/active store nil)))
+        (remove! store "root" "ann")
+        (is (nil? (accounts/active store "ann")))))))
+
+
+(deftest the-account-of-an-identity
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (add! store {:uid "sso" :email "s@x" :display-name "S" :role :member :issuer idp :subject "s"})
+      (testing "has the issuer and the subject"
+        (is (= "sso" (:user/uid (accounts/of-identity store idp "s"))))
+        (is (= account-keys (set (keys (accounts/of-identity store idp "s")))))
+        (is (nil? (accounts/of-identity store idp "S")))
+        (is (nil? (accounts/of-identity store "https://other.example.com" "s")))
+        (is (nil? (accounts/of-identity store nil nil))))
+      (testing "is nil when it was taken away"
+        (remove! store "root" "sso")
+        (is (nil? (accounts/of-identity store idp "s")))))))
+
+
+(deftest the-account-of-a-password
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (testing "is the one of the address, whatever its case and the spaces at its ends"
+        (let [account (accounts/of-password store " ANN@example.com " password)]
+          (is (= "ann" (:user/uid account)))
+          (is (= account-keys (set (keys account))))))
+      (testing "is nil for another password, an unknown address and what is no address"
+        (is (nil? (accounts/of-password store "ann@example.com" "correct horse battery stapl")))
+        (is (nil? (accounts/of-password store "nobody@example.com" password)))
+        (is (nil? (accounts/of-password store "not-an-email" password)))
+        (is (nil? (accounts/of-password store nil nil))))
+      (testing "is nil for an account of single sign-on and for one that was taken away"
+        (accounts/connect! store "ann" {:issuer idp :subject "a"})
+        (is (nil? (accounts/of-password store "ann@example.com" password)))
+        (member! store "bob" :member)
+        (remove! store "root" "bob")
+        (is (nil? (accounts/of-password store "bob@example.com" password))))
+      (testing "takes the same time whatever the address, as it always works through one hash"
+        (let [password? secrets/password?
+              worked-through (fn [email]
+                               (let [hashes (atom [])]
+                                 (with-redefs [secrets/password? (fn [given password-hash]
+                                                                   (swap! hashes conj password-hash)
+                                                                   (password? given password-hash))]
+                                   (accounts/of-password store email "another password"))
+                                 (mapv #(str/starts-with? (str %) "argon2id") @hashes)))]
+          (doseq [email ["root@example.com" "nobody@example.com" "not-an-email" "ann@example.com" "bob@example.com"]]
+            (is (= [true] (worked-through email)) email)))))))
+
+
+(deftest whether-there-was-ever-an-account
+  (helpers/with-store
+    (fn [store]
+      (testing "not in a new store"
+        (is (false? (accounts/any? store))))
+      (testing "from the first account on, also in a transaction"
+        (admin! store)
+        (is (true? (accounts/any? store)))
+        (in-tx store #(is (true? (accounts/any? %)))))))
+  (testing "also when that one was taken away"
+    (helpers/with-store
+      (fn [store]
+        (admin! store)
+        (jdbc/execute! (:datasource store) ["UPDATE accounts SET status = 'revoked', revoked_at = 'x'"])
+        (is (true? (accounts/any? store)))))))
+
+
+(deftest every-account
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (doseq [uid ["eve" "bob" "dan" "cat"]]
+        (member! store uid :member))
+      (remove! store "root" "dan")
+      (testing "by address, also those taken away"
+        (is (= ["bob" "cat" "dan" "eve" "root"] (map :user/uid (accounts/all store "root"))))
+        (is (every? #(= account-keys (set (keys %))) (accounts/all store "root"))))
+      (testing "only for an admin"
+        (is (= :admin-required (refused #(accounts/all store "bob"))))
+        (is (= :not-active (refused #(accounts/all store "dan"))))))))
+
+
+(deftest who-is-asked-for
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (testing "an active account, in a store or a transaction"
+        (is (= "ann" (:user/uid (accounts/require-active! store "ann"))))
+        (in-tx store #(is (= "ann" (:user/uid (accounts/require-active! % "ann")))))
+        (is (= :not-active (refused #(accounts/require-active! store "nobody")))))
+      (testing "an active admin, in a store or a transaction"
+        (is (= "root" (:user/uid (accounts/require-admin! store "root"))))
+        (in-tx store #(is (= "root" (:user/uid (accounts/require-admin! % "root")))))
+        (is (= :admin-required (refused #(accounts/require-admin! store "ann"))))
+        (is (= :not-active (refused #(accounts/require-admin! store "nobody"))))
+        (member! store "old" :admin)
+        (remove! store "root" "old")
+        (is (= :not-active (refused #(accounts/require-admin! store "old"))))))))
+
+
+(deftest changing-an-account
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (member! store "bob" :member)
+      (testing "changes your own name and returns the account"
+        (let [before (accounts/active store "ann")
+              after  (accounts/change! store "ann" "ann" {:display-name " Annie "})]
+          (is (= "Annie" (:user/display-name after)))
+          (is (= :member (:user/role after)))
+          (is (= account-keys (set (keys after))))
+          (is (not= (:user/updated-at before) (:user/updated-at after)))))
+      (testing "lets an admin change the name and the role of another"
+        (is (= ["Bobby" :admin] ((juxt :user/display-name :user/role)
+                                 (accounts/change! store "root" "bob" {:display-name "Bobby" :role "admin"}))))
+        (is (= :member (:user/role (accounts/change! store "root" "bob" {:role :member})))))
+      (testing "refuses the rest to who is no admin"
+        (is (= :admin-required (refused #(accounts/change! store "ann" "bob" {:display-name "X"}))))
+        (is (= :admin-required (refused #(accounts/change! store "ann" "ann" {:role :admin})))))
+      (testing "lets nobody change their own role, also with another admin around"
+        (is (= :self-target (refused #(accounts/change! store "root" "root" {:role :member}))))
+        (accounts/change! store "root" "bob" {:role :admin})
+        (is (= :self-target (refused #(accounts/change! store "root" "root" {:role :member})))))
+      (testing "changes all or nothing"
+        (is (= :invalid-display-name (refused #(accounts/change! store "root" "ann" {:role :admin :display-name " "}))))
+        (is (= :invalid-role (refused #(accounts/change! store "root" "ann" {:role :owner :display-name "New"}))))
+        (is (= ["Annie" :member] ((juxt :user/display-name :user/role) (accounts/active store "ann")))))
+      (testing "refuses an unknown account, one that was taken away and an actor that is not active"
+        (is (= :not-found (refused #(accounts/change! store "root" "nobody" {:display-name "X"}))))
+        (remove! store "root" "ann")
+        (is (= :target-not-active (refused #(accounts/change! store "root" "ann" {:display-name "X"}))))
+        (is (= :not-active (refused #(accounts/change! store "ann" "ann" {:display-name "X"}))))))))
+
+
+(deftest connecting-single-sign-on
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (member! store "bob" :member)
+      (let [before (accounts/active store "ann")]
+        (testing "ends the password and leaves the rest"
+          (is (nil? (accounts/connect! store "ann" {:issuer idp :subject "a"})))
+          (is (= (assoc (dissoc before :user/updated-at) :user/auth-method :oidc)
+                 (dissoc (accounts/of-identity store idp "a") :user/updated-at)))
+          (is (nil? (accounts/of-password store "ann@Example.com" password)))))
+      (testing "gives an identity to one account at most"
+        (is (= :conflict (refused #(accounts/connect! store "bob" {:issuer idp :subject "a"}))))
+        (is (= :password (:user/auth-method (accounts/active store "bob")))))
+      (testing "refuses an account that is connected, unknown or taken away"
+        (is (= :conflict (refused #(accounts/connect! store "ann" {:issuer idp :subject "other"}))))
+        (is (= :conflict (refused #(accounts/connect! store "nobody" {:issuer idp :subject "n"}))))
+        (remove! store "root" "bob")
+        (is (= :conflict (refused #(accounts/connect! store "bob" {:issuer idp :subject "b"})))))
+      (testing "refuses an identity with a blank part"
+        (doseq [identity [{:issuer "" :subject "s"} {:issuer idp :subject " "} {}]]
+          (is (= :invalid-oidc-identity (refused #(accounts/connect! store "root" identity))) (pr-str identity))
+          (is (= :invalid-oidc-identity (refused #(accounts/require-identity! identity))) (pr-str identity)))
+        (is (nil? (accounts/require-identity! {:issuer idp :subject "s"})))))))
+
+
+(deftest taking-an-account-away
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (testing "refuses who is no admin, and yourself"
+        (is (= :admin-required (refused #(remove! store "ann" "root"))))
+        (is (= :admin-required (refused #(remove! store "ann" "ann"))))
+        (is (= :not-active (refused #(remove! store "nobody" "ann"))))
+        (is (= :self-target (refused #(remove! store "root" "root"))))
+        (member! store "bob" :admin)
+        (is (= :self-target (refused #(remove! store "root" "root")))))
+      (testing "refuses an unknown account"
+        (is (= :not-found (refused #(remove! store "root" "nobody")))))
+      (testing "is part of the transaction"
+        (is (thrown? ExceptionInfo
+              (in-tx store (fn [tx]
+                             (accounts/remove! tx "root" "ann")
+                             (throw (ex-info "undo" {}))))))
+        (is (some? (accounts/active store "ann"))))
+      (testing "takes it away and returns it"
+        (let [account (remove! store "root" "ann")]
+          (is (= :revoked (:user/status account)))
+          (is (string? (:user/revoked-at account)))
+          (is (= account-keys (set (keys account))))
+          (is (nil? (accounts/active store "ann")))))
+      (testing "refuses one that was taken away already"
+        (is (= :target-not-active (refused #(remove! store "root" "ann"))))))))
+
+
+(deftest the-form-of-an-address-and-a-role
+  (testing "an address is compared without spaces at the ends, in lower case"
+    (is (= "ann@example.com" (accounts/normalize-email " Ann@Example.COM "))))
+  (testing "what is no address is refused"
+    (doseq [email [nil "" "  " "ann.example.com"]]
+      (is (= :invalid-email (refused #(accounts/normalize-email email))) (pr-str email))))
+  (testing "a role is admin or member"
+    (is (= [:admin :member :admin] (map accounts/require-role [:admin "member" "admin"])))
+    (doseq [role [nil "" "owner" :owner]]
+      (is (= :invalid-role (refused #(accounts/require-role role))) (pr-str role))))
+  (testing "an address is taken by an account, also by one that was taken away"
+    (helpers/with-store
+      (fn [store]
+        (admin! store)
+        (member! store)
+        (remove! store "root" "ann")
+        (in-tx store (fn [tx]
+                       (is (true? (accounts/address-taken? tx " ANN@example.com ")))
+                       (is (false? (accounts/address-taken? tx "an@example.com")))
+                       (is (= :invalid-email (refused #(accounts/address-taken? tx "bad"))))))))))

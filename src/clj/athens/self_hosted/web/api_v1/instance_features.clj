@@ -8,7 +8,7 @@
   matching the oidc-enabled?/smtp-enabled? precedent. Only the admin-only
   write needs its own route."
   (:require
-    [athens.self-hosted.secure-store      :as secure-store]
+    [athens.features.instance-settings.core :as instance-settings]
     [athens.self-hosted.web.api-v1.actor  :as actor]
     [athens.self-hosted.web.api-v1.schema :as v1-schema]
     [athens.self-hosted.web.errors        :as errors])
@@ -22,9 +22,9 @@
   (fn [{:keys [actor parameters]}]
     (try
       {:status 200
-       :body   (secure-store/update-instance-features! store (:user/uid actor) (:body parameters))}
+       :body   (instance-settings/switch! store (:user/uid actor) (:body parameters))}
       (catch ExceptionInfo ex
-        (or (errors/from-secure-store-exception ex) (throw ex))))))
+        (or (errors/from-refusal ex) (throw ex))))))
 
 
 (defn routes

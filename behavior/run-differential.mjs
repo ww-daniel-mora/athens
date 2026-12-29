@@ -1210,10 +1210,10 @@ try {
     && authAdmin.pendingInviteVisibleWithoutSecret
     && authAdmin.completeInviteStatus === 200
     // RFC 9457 semantics now (docs/adr/0004): a consumed invite is a real
-    // conflict with existing state (:secure-store/error :invite-unavailable),
+    // conflict with existing state (refused with :invite-unavailable),
     // not a validation error - 409, not the old flat 400 every admin-route
     // error used to return regardless of category (see web.errors'
-    // secure-store-error-status).
+    // refusal-status).
     && authAdmin.reusedInviteStatus === 409
     && authAdmin.memberSessionStatus === 200
     && authAdmin.memberAdminBeforeStatus === 403

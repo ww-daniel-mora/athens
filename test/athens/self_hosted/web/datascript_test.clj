@@ -52,7 +52,7 @@
 
 
 (defn- add-account+session!
-  "Transacts a real, :active account (active-session-user rejects anything
+  "Transacts a real, :active account (sign-in/signed-in rejects anything
   else) and returns the http-session map atomic-op-handler now resolves
   identity from, live, on every op - never from clients/get-client-session's
   cache, which is mutable and no longer trusted for identity at all (see

@@ -1,24 +1,26 @@
 (ns athens.self-hosted.web.api-v1-test
   (:require
-    [athens.common-db                  :as common-db]
-    [athens.common-events.graph.schema :as graph-schema]
-    [athens.common.utils               :as common.utils]
-    [athens.features.meaning.core      :as meaning]
-    [athens.self-hosted.auth-surface   :as auth-surface]
+    [athens.common-db                                :as common-db]
+    [athens.common-events.graph.schema               :as graph-schema]
+    [athens.common.utils                             :as common.utils]
+    [athens.features.accounts.core                   :as accounts]
+    [athens.features.api-tokens.core                 :as api-tokens]
+    [athens.features.meaning.core                    :as meaning]
+    [athens.features.membership.core                 :as membership]
+    [athens.self-hosted.auth-surface                 :as auth-surface]
     [athens.self-hosted.components.invitation-mailer :as mailer]
-    [athens.self-hosted.history        :as history]
-    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
-    [athens.self-hosted.secure-store   :as secure-store]
-    [athens.self-hosted.secure-store-test-helpers :as helpers]
-    [athens.self-hosted.web.api-v1     :as api-v1]
-    [athens.self-hosted.web.api-v1.reference :as reference]
-    [athens.self-hosted.web.api-v1.schema :as v1-schema]
-    [athens.self-hosted.web.assets     :as web.assets]
-    [clojure.set                       :as set]
-    [clojure.string                    :as string]
-    [clojure.test                      :as t :refer [deftest is testing]]
-    [datascript.core                   :as d]
-    [malli.core                        :as m])
+    [athens.self-hosted.history                      :as history]
+    [athens.self-hosted.op-log-test-helpers          :as op-log-helpers]
+    [athens.self-hosted.secure-store-test-helpers    :as helpers]
+    [athens.self-hosted.web.api-v1                   :as api-v1]
+    [athens.self-hosted.web.api-v1.reference         :as reference]
+    [athens.self-hosted.web.api-v1.schema            :as v1-schema]
+    [athens.self-hosted.web.assets                   :as web.assets]
+    [clojure.set                                     :as set]
+    [clojure.string                                  :as string]
+    [clojure.test                                    :as t :refer [deftest is testing]]
+    [datascript.core                                 :as d]
+    [malli.core                                      :as m])
   (:import
     (java.nio.file
       Files)
@@ -83,7 +85,7 @@
   (helpers/insert-account! *secure-store*
                            {:uid uid :email (str uid "@example.com")
                             :display-name uid :role role})
-  (:token/value (secure-store/create-api-token! *secure-store* uid {:access :write})))
+  (:token/value (api-tokens/make! *secure-store* uid {:access :write})))
 
 
 (defn- new-session!
@@ -98,7 +100,7 @@
 (defn- request!
   "session, when given, is a map matching what a real Ring session looks
    like once wrap-session has populated it (at least :user/uid) - the same
-   shape auth/active-session-user already reads via (:session request),
+   shape sign-in/signed-in already reads via (:session request),
    letting these tests exercise session-cookie resolution without a real
    HTTP round-trip through login/Set-Cookie (that's a socket-level concern,
    covered separately in components/web_test.clj)."
@@ -117,7 +119,7 @@
 
 (deftest requires-a-valid-bearer-token
   (testing "no header, malformed header, and an unknown/revoked token are all
-            rejected outright - same discipline as active-session-user"
+            rejected outright - same discipline as sign-in/signed-in"
     (let [conn    (common-db/create-conn)
           handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))]
@@ -538,7 +540,7 @@
         handler  (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                       (test-asset-store) *secure-store* (disabled-mailer))
         _admin   (new-session! conn "admin-uid" :admin)
-        token    #(:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {:access %}))
+        token    #(:token/value (api-tokens/make! *secure-store* "admin-uid" {:access %}))
         reader   (token :read)
         writer   (token :write)
         refused? (fn [token [method path]]
@@ -575,7 +577,7 @@
         change  (ops {:type "page/new" :title "From an agent"})]
     (testing "an account that is not connected gets nothing"
       (is (= 401 (status "writes" :get "/api/v1/whoami"))))
-    (secure-store/connect-oidc! *secure-store* "admin-uid" {:issuer issuer :subject "ann"})
+    (accounts/connect! *secure-store* "admin-uid" {:issuer issuer :subject "ann"})
     (is (= ["admin-uid" "read"] ((juxt :uid :access) (:body (request! handler :get "/api/v1/whoami" {:token "reads"})))))
     (is (= 403 (status "reads" :post "/api/v1/ops" change)))
     (is (= 200 (status "writes" :post "/api/v1/ops" change)))
@@ -598,12 +600,12 @@
                                            (test-asset-store) *secure-store* (disabled-mailer))
           _admin-tok  (new-token! conn "admin-uid" :admin)
           _member-tok (new-token! conn "member-uid" :member)
-          owned       (secure-store/create-api-token! *secure-store* "admin-uid" {:access :read})]
+          owned       (api-tokens/make! *secure-store* "admin-uid" {:access :read})]
       (is (= 404 (:status
                    (request! handler :delete
                              (str "/api/v1/tokens/" (:token/uid owned))
                              {:session {:user/uid "member-uid"}}))))
-      (is (some? (secure-store/active-api-token-account *secure-store* (:token/value owned)))))))
+      (is (some? (api-tokens/account-of *secure-store* (:token/value owned)))))))
 
 
 (deftest v1-auth-bootstrap-requires-token-and-closes-after-first-account
@@ -618,7 +620,7 @@
       (is (= 403 (:status (request! handler :post "/api/v1/auth/bootstrap" {:body-params body}))))
       (is (= 403 (:status (request! handler :post "/api/v1/auth/bootstrap"
                                     {:body-params (assoc body :bootstrapToken "wrong")}))))
-      (is (false? (secure-store/any-accounts? *secure-store*)))
+      (is (false? (accounts/any? *secure-store*)))
       (testing "spaces and line breaks from copying do not matter"
         (is (= 201 (:status (request! handler :post "/api/v1/auth/bootstrap"
                                       {:body-params (assoc body :bootstrapToken " pinned-secret\n")})))))
@@ -637,7 +639,7 @@
 
 (deftest v1-auth-login-establishes-a-usable-session
   (testing "the :session a successful login returns is the same shape
-            active-session-user reads - round-tripped through a real
+            sign-in/signed-in reads - round-tripped through a real
             dual-auth graph route, not just asserted on its own shape"
     (let [conn    (common-db/create-conn)
           handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
@@ -738,9 +740,9 @@
   (let [conn    (common-db/create-conn)
         handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
         admin   (helpers/bootstrap-admin! *secure-store*)
-        invite  (secure-store/create-link-invite! *secure-store* (:user/uid admin) :member)
+        invite  (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member})
         result  (request! handler :post "/api/v1/auth/complete-invite"
-                          {:body-params {:inviteToken (:raw-token invite)
+                          {:body-params {:inviteToken (:invite/token invite)
                                          :email "member@example.com"
                                          :displayName "Member"
                                          :password "a sufficiently long password"}})]
@@ -750,7 +752,7 @@
 
 (deftest v1-admin-non-admin-actor-is-rejected
   (testing "no route-level admin gate here - the rejection comes from
-            secure-store/list-accounts' own require-admin!"
+            accounts/all's own require-admin!"
     (let [conn    (common-db/create-conn)
           handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))
@@ -811,24 +813,54 @@
                                        (test-asset-store) *secure-store* mailer)
         response  (request! handler :post "/api/v1/admin/invites"
                             {:session admin :body-params {:kind "email" :email "failed@example.com" :role "member"}})
-        invites   (secure-store/list-invites *secure-store* "admin-uid")
+        invites   (membership/invites *secure-store* "admin-uid")
         failed    (some #(when (= "failed@example.com" (:invite/email %)) %) invites)]
     (is (= 503 (:status response)))
     (is (not (re-find (re-pattern @raw-token) (pr-str response))))
     (is (= :failed (:invite/email-delivery-status failed)))
+    (is (= [3 "network-transient"] ((juxt :invite/email-delivery-attempts :invite/email-last-error-code) failed)))
+    (is (= ["urn:athens:problem:delivery-failed" "Invitation email delivery failed; the invitation was revoked."]
+           ((juxt :type :detail) (:body response))))
     (is (some? (:invite/revoked-at failed)))))
+
+
+(deftest v1-admin-resend-and-another-error-of-the-mailer
+  (let [conn      (common-db/create-conn)
+        admin     (new-session! conn "admin-uid" :admin)
+        broken?   (atom false)
+        mailer    (fake-mailer
+                    (fn [_invite _token]
+                      (if @broken?
+                        (throw (ex-info "SMTP is set up wrong" {:invitation-mailer/error :invalid-config}))
+                        {:attempts 2})))
+        handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                       (test-asset-store) *secure-store* mailer)
+        sent      (request! handler :post "/api/v1/admin/invites"
+                            {:session admin :body-params {:kind "email" :email "again@example.com" :role "member"}})
+        resend!   #(request! handler :post (str "/api/v1/admin/invites/" (get-in % [:body :uid]) "/resend")
+                             {:session admin})
+        again     (resend! sent)]
+    (is (= [201 "sent" 2] [(:status again) (get-in again [:body :emailDeliveryStatus]) (get-in again [:body :emailDeliveryAttempts])]))
+    (reset! broken? true)
+    (testing "an error that is not one of delivery leaves the invite pending"
+      (let [response (resend! again)]
+        (is (= 503 (:status response)))
+        (is (= "urn:athens:problem:invalid-config" (get-in response [:body :type])))
+        (is (= [nil :pending]
+               ((juxt :invite/revoked-at :invite/email-delivery-status)
+                (first (membership/invites *secure-store* "admin-uid")))))))))
 
 
 (deftest v1-admin-role-and-revoke-round-trip
   (testing "promote/demote (PATCH) and revoke (DELETE) on the account's one
             canonical location (docs/adr/0005), mirroring web/admin.clj's
             former SecureStore-backed behavior, returned through the safe
-            api-v1.actor/public-account projection (no password-hash/oidc
+            account that athens.features.accounts.core returns (no password-hash/oidc
             fields leaked)"
     (let [conn       (common-db/create-conn)
           admin  (new-session! conn "admin-uid" :admin)
           _member    (new-session! conn "member-uid" :member)
-          token      (:token/value (secure-store/create-api-token! *secure-store* "member-uid" {:access :read}))
+          token      (:token/value (api-tokens/make! *secure-store* "member-uid" {:access :read}))
           handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                           (test-asset-store) *secure-store* (disabled-mailer))]
       (testing "promote"
@@ -878,10 +910,10 @@
       (testing "a change is made as a whole or not at all"
         (is (= 409 (:status (request! handler :patch "/api/v1/users/admin-uid"
                                       {:session admin :body-params {:displayName "New" :role "member"}}))))
-        (is (= "admin-uid" (:user/display-name (secure-store/account-by-uid *secure-store* "admin-uid"))))
+        (is (= "admin-uid" (:user/display-name (accounts/active *secure-store* "admin-uid"))))
         (is (= 400 (:status (request! handler :patch "/api/v1/users/other-uid"
                                       {:session admin :body-params {:displayName " " :role "admin"}}))))
-        (is (= :member (:user/role (secure-store/account-by-uid *secure-store* "other-uid")))))
+        (is (= :member (:user/role (accounts/active *secure-store* "other-uid")))))
       (testing "an account that was taken away cannot be changed"
         (request! handler :delete "/api/v1/users/other-uid" {:session admin})
         (is (= 409 (:status (request! handler :patch "/api/v1/users/other-uid"

@@ -1,6 +1,5 @@
-(ns athens.self-hosted.secure-store.queries
-  "Private HugSQL boundary. Domain code in athens.self-hosted.secure-store is
-  the only namespace that should call these generated functions."
+(ns ^:no-doc athens.features.sign-in.impl.queries
+  "The functions that HugSQL makes of `athens/features/sign_in.sql`."
   (:require
     [hugsql.adapter.next-jdbc :as next-adapter]
     [hugsql.core              :as hugsql]
@@ -8,6 +7,6 @@
 
 
 (hugsql/def-db-fns
-  "athens/self_hosted/secure_store.sql"
+  "athens/features/sign_in.sql"
   {:adapter (next-adapter/hugsql-adapter-next-jdbc
               {:builder-fn result-set/as-unqualified-kebab-maps})})

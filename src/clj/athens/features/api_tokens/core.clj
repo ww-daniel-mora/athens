@@ -1,0 +1,122 @@
+(ns athens.features.api-tokens.core
+  "The tokens with which a program acts for an account.
+
+  A function takes the store first. `revoke-all!` takes an open next.jdbc transaction of
+  the store instead. What a token may do is `:read`, or `:write`, which includes it.
+
+  A token is listed as a map with these keys:
+
+  - `:token/uid`
+  - `:token/prefix`, its first 20 characters
+  - `:token/display-name`, or nil
+  - `:token/access`, `:read` or `:write`
+  - `:token/status`, `:active` or `:revoked`
+  - `:token/created-at` and `:token/revoked-at`, instants in UTC as ISO 8601 text. The
+    last one is nil for an active token.
+
+  A refusal is an ex-info with `{:refused kind}` as its data."
+  (:require
+    [athens.features.accounts.core           :as accounts]
+    [athens.features.api-tokens.impl.queries :as queries]
+    [athens.lib.secrets.core                 :as secrets]
+    [athens.lib.sqlite.core                  :as sqlite]
+    [clojure.string                          :as str]
+    [next.jdbc                               :as jdbc])
+  (:import
+    (java.time
+      Instant)))
+
+
+(def ^:private token-start "athens_pat_")
+
+
+(defn- now
+  []
+  (str (Instant/now)))
+
+
+(defn make!
+  "Makes a token for this account. `:access` is `:read` or `:write`. `:display-name` can
+  be nil, and spaces at its ends are cut off. A blank one counts as nil.
+
+  Returns the token as it is listed, with the token itself at `:token/value`. No other
+  answer holds it, so show it now. It begins with `athens_pat_`.
+
+  Refuses with `:not-active` an account that is unknown or taken away."
+  [store user-uid {:keys [display-name access]}]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (accounts/require-active! tx user-uid)
+                         (let [raw-token    (secrets/new-token token-start)
+                               token-uid    (str (random-uuid))
+                               prefix       (subs raw-token 0 20)
+                               display-name (some-> display-name str/trim not-empty)
+                               created-at   (now)]
+                           (queries/insert-api-token!
+                             tx {:token_uid      token-uid
+                                 :token_hash     (secrets/hash-token raw-token)
+                                 :user_uid       user-uid
+                                 :display_prefix prefix
+                                 :display_name   display-name
+                                 :access         (name access)
+                                 :now            created-at})
+                           {:token/uid          token-uid
+                            :token/prefix       prefix
+                            :token/display-name display-name
+                            :token/access       access
+                            :token/status       :active
+                            :token/created-at   created-at
+                            :token/revoked-at   nil
+                            :token/value        raw-token})))
+
+
+(defn mine
+  "Returns the tokens of this account, newest first, also the revoked ones. Returns an
+  empty vector when it has none. Refuses with `:not-active` an account that is unknown or
+  taken away."
+  [store user-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (accounts/require-active! tx user-uid)
+                         (mapv (fn [row]
+                                 {:token/uid          (:token-uid row)
+                                  :token/prefix       (:display-prefix row)
+                                  :token/display-name (:display-name row)
+                                  :token/access       (keyword (:access row))
+                                  :token/status       (if (:revoked-at row) :revoked :active)
+                                  :token/created-at   (:created-at row)
+                                  :token/revoked-at   (:revoked-at row)})
+                               (queries/own-api-tokens tx {:user_uid user-uid}))))
+
+
+(defn revoke!
+  "Stops one of the tokens of this account at once, and returns true. Refuses with
+  `:not-found` a token that is unknown, of another account or revoked already, and with
+  `:not-active` an account that is unknown or taken away."
+  [store user-uid token-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (accounts/require-active! tx user-uid)
+                         (when-not (sqlite/changed? (queries/revoke-own-api-token!
+                                                      tx {:user_uid  user-uid
+                                                          :token_uid token-uid
+                                                          :now       (now)}))
+                           (throw (ex-info "Token not found." {:refused :not-found})))
+                         true))
+
+
+(defn revoke-all!
+  "Stops all tokens of this account. Needs a transaction. Returns nil."
+  [tx user-uid]
+  (queries/revoke-account-tokens! tx {:user_uid user-uid :now (now)})
+  nil)
+
+
+(defn account-of
+  "Returns the account of a token, as `athens.features.accounts.core` describes it, with
+  what the token may do at `:token/access`. Returns nil when the token is unknown, blank or
+  revoked, and when its account was taken away."
+  [store raw-token]
+  (when (and (string? raw-token) (not (str/blank? raw-token)))
+    (when-some [{:keys [user-uid access]} (queries/working-api-token
+                                            (sqlite/connectable store)
+                                            {:token_hash (secrets/hash-token raw-token)})]
+      (some-> (accounts/active store user-uid)
+              (assoc :token/access (keyword access))))))
