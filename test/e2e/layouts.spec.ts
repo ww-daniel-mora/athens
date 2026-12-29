@@ -98,11 +98,14 @@ test.describe('on a wide screen', () => {
             const boxes = await page.locator(`${place} button`).evaluateAll(all => all
                 .map(button => button.getBoundingClientRect())
                 .filter(({ width }) => width > 0)
-                .map(({ left, right, top }) => ({ left, right, top })));
+                .map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
             expect(boxes.length).toBeGreaterThan(6);
             for (const { left, right } of boxes) expect(left >= 0 && right <= 780, `${theme}: ${left} to ${right}`).toBe(true);
-            const row = boxes.filter(({ top }) => theme === 'hi-fi' || top < 48).sort((a, b) => a.left - b.left);
-            row.slice(1).forEach(({ left }, i) => expect(left, theme).toBeGreaterThanOrEqual(row[i].right - 1));
+            // A finger's button is a little taller than the second line, so look at both directions.
+            const cover = boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b =>
+                Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+                && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).map(b => [a, b]));
+            expect(cover, `${theme}: buttons that cover each other`).toEqual([]);
         }
     });
 
