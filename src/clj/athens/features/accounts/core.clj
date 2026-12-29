@@ -1,0 +1,308 @@
+(ns athens.features.accounts.core
+  "The accounts of the people who can sign in.
+
+  A function that reads or changes accounts takes the store first. One that says it needs a transaction takes an open
+  next.jdbc transaction of the store, so that it is part of a larger change. `require-admin!`
+  and `any?` take either, and so does `require-active!`.
+
+  An account is a map with these keys:
+
+  - `:user/uid`
+  - `:user/email`, as it was given
+  - `:user/display-name`
+  - `:user/role`, `:admin` or `:member`
+  - `:user/status`, `:active`, or `:revoked` when it was taken away
+  - `:user/auth-method`, `:password` or `:oidc` for single sign-on
+  - `:user/created-at`, `:user/updated-at` and `:user/revoked-at`, instants in UTC as
+    ISO 8601 text. The last one is nil for an active account.
+
+  A refusal is an ex-info with `{:refused kind}` as its data."
+  (:refer-clojure :exclude [any?])
+  (:require
+    [athens.features.accounts.impl.queries :as queries]
+    [athens.lib.secrets.core               :as secrets]
+    [athens.lib.sqlite.core                :as sqlite]
+    [clojure.string                        :as str]
+    [next.jdbc                             :as jdbc])
+  (:import
+    (java.time
+      Instant)
+    (java.util
+      Locale)))
+
+
+(defn- fail!
+  [kind message]
+  (throw (ex-info message {:refused kind})))
+
+
+(defn normalize-email
+  "Returns the form in which two email addresses are compared: without spaces at the ends
+  and in lower case. Refuses with `:invalid-email` nil and a text without `@`."
+  [email]
+  (let [normalized (some-> email str/trim (.toLowerCase Locale/ROOT))]
+    (when-not (and (string? normalized)
+                   (not (str/blank? normalized))
+                   (str/includes? normalized "@"))
+      (fail! :invalid-email "A valid email address is required."))
+    normalized))
+
+
+(defn require-role
+  "Returns the role `:admin` or `:member`, which `role` names as a keyword or as text.
+  Refuses every other value with `:invalid-role`."
+  [role]
+  (let [role (if (keyword? role) role (some-> role keyword))]
+    (when-not (#{:admin :member} role)
+      (fail! :invalid-role "Role must be admin or member."))
+    role))
+
+
+(defn require-identity!
+  "Refuses with `:invalid-oidc-identity` an identity whose `:issuer` or `:subject` is
+  blank."
+  [{:keys [issuer subject]}]
+  (when (or (str/blank? issuer) (str/blank? subject))
+    (fail! :invalid-oidc-identity "A verified OIDC issuer and subject are required.")))
+
+
+(defn- require-display-name
+  [display-name]
+  (let [display-name (some-> display-name str/trim)]
+    (when (str/blank? display-name)
+      (fail! :invalid-display-name "A display name is required."))
+    display-name))
+
+
+(defn- now
+  []
+  (str (Instant/now)))
+
+
+(defn- ->account
+  "The columns of a row that may leave this library: no password hash and no identity."
+  [row]
+  (when row
+    {:user/uid          (:user-uid row)
+     :user/email        (:email row)
+     :user/display-name (:display-name row)
+     :user/role         (keyword (:role row))
+     :user/status       (keyword (:status row))
+     :user/auth-method  (keyword (:auth-method row))
+     :user/created-at   (:created-at row)
+     :user/updated-at   (:updated-at row)
+     :user/revoked-at   (:revoked-at row)}))
+
+
+(defn- row-by-uid
+  [source user-uid]
+  (queries/account-by-uid (sqlite/connectable source) {:user_uid user-uid}))
+
+
+(defn active
+  "Returns the account with this uid, as it is now. Returns nil when there is none or it
+  was taken away."
+  [store user-uid]
+  (->account (queries/active-account-by-uid (sqlite/connectable store) {:user_uid user-uid})))
+
+
+(defn of-identity
+  "Returns the account that signs in with this identity of single sign-on. Returns nil
+  when there is none or it was taken away."
+  [store issuer subject]
+  (->account (queries/active-account-by-oidc (sqlite/connectable store)
+                                             {:oidc_issuer  issuer
+                                              :oidc_subject subject})))
+
+
+(def ^:private absent-account-hash
+  "Verified against when there is no such account, so that the time an answer
+  takes does not tell which emails have one."
+  (delay (secrets/hash-password (secrets/new-token ""))))
+
+
+(defn of-password
+  "Returns the account for this email address and password, or nil. Also nil for an
+  account that was taken away or that signs in with single sign-on. Case and spaces at the
+  ends of the address do not count. The time it takes does not tell whether the address has
+  an account."
+  [store email password]
+  (let [row        (try
+                     (queries/account-by-email (sqlite/connectable store)
+                                               {:email_normalized (normalize-email email)})
+                     (catch clojure.lang.ExceptionInfo ex
+                       (when-not (= :invalid-email (:refused (ex-data ex)))
+                         (throw ex))))
+        candidate? (and (= "active" (:status row))
+                        (= "password" (:auth-method row)))
+        valid?     (secrets/password? password (if candidate?
+                                                 (:password-hash row)
+                                                 @absent-account-hash))]
+    (when (and candidate? valid?)
+      (->account row))))
+
+
+(defn any?
+  "Checks whether an account was ever made here, also one that was taken away."
+  [store]
+  (pos? (long (:account-count (queries/account-count (sqlite/connectable store) {})))))
+
+
+(defn address-taken?
+  "Checks whether an account has this email address, also one that was taken away. Needs a
+  transaction. Refuses as `normalize-email` does."
+  [tx email]
+  (some? (queries/account-by-email tx {:email_normalized (normalize-email email)})))
+
+
+(defn require-active!
+  "Returns the account with this uid. Refuses with `:not-active` when there is none or it
+  was taken away."
+  [store-or-tx user-uid]
+  (or (active store-or-tx user-uid)
+      (fail! :not-active "An active account is required.")))
+
+
+(defn require-admin!
+  "Returns the account with this uid when it is an active admin. Refuses with `:not-active`
+  as `require-active!` does, and with `:admin-required` an account that is no admin."
+  [store-or-tx user-uid]
+  (let [account (require-active! store-or-tx user-uid)]
+    (when-not (= :admin (:user/role account))
+      (fail! :admin-required "Administrator access is required."))
+    account))
+
+
+(defn all
+  "Returns every account, also those taken away, by email address. Only an admin may ask,
+  and everyone else is refused as `require-admin!` does."
+  [store actor-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-admin! tx actor-uid)
+                         (mapv ->account (queries/list-accounts tx {}))))
+
+
+(defn- last-active-admin?
+  "Cannot be true for another account than that of the admin who asks, whom the callers
+  refuse first. It stays as a second guard."
+  [tx target]
+  (and (= "admin" (:role target))
+       (= "active" (:status target))
+       (= 1 (long (:admin-count (queries/active-admin-count tx {}))))))
+
+
+(defn- change-role!
+  [tx actor-uid target role]
+  (let [role (require-role role)]
+    (require-admin! tx actor-uid)
+    (when (= actor-uid (:user-uid target))
+      (fail! :self-target "You cannot change your own role."))
+    (when (and (= role :member) (last-active-admin? tx target))
+      (fail! :last-admin "The last active administrator cannot be demoted."))
+    (queries/update-account-role! tx {:user_uid (:user-uid target) :role (name role) :now (now)})))
+
+
+(defn change!
+  "Changes the `:display-name`, the `:role`, or both, of an account, and returns it.
+  A key that is nil or missing stays as it is. It changes all that is asked for or nothing.
+
+  Everyone can change their own name. The rest is for an admin, and nobody changes their
+  own role. Refuses with:
+
+  - `:not-active` when the account of `actor-uid` is not active
+  - `:admin-required` when someone who is no admin changes another account or a role
+  - `:not-found` for an unknown `target-uid`
+  - `:target-not-active` for an account that was taken away
+  - `:invalid-role`, `:self-target` or `:invalid-display-name`"
+  [store actor-uid target-uid {:keys [display-name role]}]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-active! tx actor-uid)
+                         (when-not (= actor-uid target-uid)
+                           (require-admin! tx actor-uid))
+                         (let [target (or (row-by-uid tx target-uid)
+                                          (fail! :not-found "Account not found."))]
+                           (when-not (= "active" (:status target))
+                             (fail! :target-not-active "This account was taken away."))
+                           (when (some? role)
+                             (change-role! tx actor-uid target role))
+                           (when (some? display-name)
+                             (queries/update-account-profile! tx {:user_uid     target-uid
+                                                                  :display_name (require-display-name display-name)
+                                                                  :now          (now)}))
+                           (->account (row-by-uid tx target-uid)))))
+
+
+(defn connect!
+  "From now on this account signs in with this identity of single sign-on, and no longer
+  with its password. Everything else about it stays. An identity belongs to one account at
+  most. Returns nil.
+
+  Refuses with `:conflict` an identity that another account has, and an account that is
+  unknown, taken away or connected already. Refuses as `require-identity!` does."
+  [store user-uid {:keys [issuer subject] :as identity}]
+  (require-identity! identity)
+  (sqlite/refusing-conflicts
+    (when-not (sqlite/changed? (queries/connect-account-to-oidc!
+                                 (sqlite/connectable store)
+                                 {:user_uid     user-uid
+                                  :oidc_issuer  issuer
+                                  :oidc_subject subject
+                                  :now          (now)}))
+      (fail! :conflict "Only an active account with a password can be connected."))))
+
+
+(defn add!
+  "Makes an active account and returns it. Needs a transaction.
+
+  `account` has `:email`, `:display-name` and `:role`, and `:uid` unless any new one will
+  do. It signs in either with `:password`, or with the `:issuer` and `:subject` of single
+  sign-on, when it has the key `:issuer`.
+
+  Refuses with `:invalid-password`, `:invalid-email`, `:invalid-display-name`,
+  `:invalid-role` or `:invalid-oidc-identity`. Refuses with `:conflict` a uid, address or
+  identity that another account has, also one that was taken away. `:email` must not be nil."
+  [tx {:keys [uid email display-name role password issuer subject] :as account}]
+  (let [sso?          (contains? account :issuer)
+        _             (when sso?
+                        (require-identity! account))
+        ;; First: a password that is refused is refused before anything else.
+        password-hash (when-not sso?
+                        (secrets/hash-password password))
+        uid           (or uid (str (random-uuid)))]
+    (sqlite/refusing-conflicts
+      (queries/insert-account!
+        tx {:user_uid         uid
+            :email            (str/trim email)
+            :email_normalized (normalize-email email)
+            :display_name     (require-display-name display-name)
+            :role             (name (require-role role))
+            :auth_method      (if sso? "oidc" "password")
+            :password_hash    password-hash
+            :oidc_issuer      issuer
+            :oidc_subject     subject
+            :now              (now)}))
+    (->account (row-by-uid tx uid))))
+
+
+(defn remove!
+  "Takes an account away and returns it. Needs a transaction. The account stays in `all`,
+  and its address stays taken. Its tokens are not stopped here.
+
+  Refuses with:
+
+  - `:not-active` or `:admin-required`, as `require-admin!` does for `actor-uid`
+  - `:self-target` for your own account
+  - `:not-found` for an unknown `target-uid`
+  - `:last-admin` for the last active admin
+  - `:target-not-active` for an account that was taken away already"
+  [tx actor-uid target-uid]
+  (require-admin! tx actor-uid)
+  (when (= actor-uid target-uid)
+    (fail! :self-target "You cannot revoke your own access."))
+  (let [target (or (row-by-uid tx target-uid)
+                   (fail! :not-found "Account not found."))]
+    (when (last-active-admin? tx target)
+      (fail! :last-admin "The last active administrator cannot be revoked."))
+    (when-not (sqlite/changed? (queries/revoke-account-row! tx {:user_uid target-uid :now (now)}))
+      (fail! :target-not-active "This account was taken away already."))
+    (->account (row-by-uid tx target-uid))))

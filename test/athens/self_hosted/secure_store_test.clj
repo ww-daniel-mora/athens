@@ -1,12 +1,23 @@
 (ns athens.self-hosted.secure-store-test
   (:require
-    [athens.lib.secrets.core                      :as secrets]
+    [athens.features.api-tokens.core              :as api-tokens]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
-    [clojure.test                                  :refer [deftest is testing]])
+    [clojure.test                                 :refer [deftest is testing]]
+    [next.jdbc                                    :as jdbc]
+    [next.jdbc.result-set                         :as result-set])
   (:import
     (clojure.lang
       ExceptionInfo)))
+
+
+(defn- refusal
+  [f]
+  (try
+    (f)
+    nil
+    (catch ExceptionInfo ex
+      (:refused (ex-data ex)))))
 
 
 (defn- domain-error
@@ -18,36 +29,29 @@
       (:secure-store/error (ex-data ex)))))
 
 
-(deftest api-token-material-is-random-hashed-and-safely-identifiable
+(defn- any-refusal
+  "The kind of a refusal, of the store or of a library. Calls `f` once."
+  [f]
+  (try
+    (f)
+    nil
+    (catch ExceptionInfo ex
+      (or (:refused (ex-data ex)) (:secure-store/error (ex-data ex))))))
+
+
+(deftest an-invitation-token-says-what-it-is
   (helpers/with-store
     (fn [store]
-      (let [uid    (:user/uid (helpers/bootstrap-admin! store))
-            tokens (repeatedly 20 #(:token/value (secure-store/create-api-token! store uid {:access :read})))
-            a      (first tokens)
-            b      (second tokens)
-            prefix (secure-store/api-token-display-prefix a)]
-        (is (= 20 (count (distinct tokens))))
-        (is (every? #(.startsWith ^String % "athens_pat_") tokens))
-        (is (every? #(> (count %) 30) tokens))
-        (is (= (secrets/hash-token a) (secrets/hash-token a)))
-        (is (not= (secrets/hash-token a) (secrets/hash-token b)))
-        (is (.startsWith ^String a prefix))
-        (is (< (count prefix) (count a)))
-        (testing "an invitation token says what it is, too"
-          (is (.startsWith ^String (:raw-token (secure-store/create-link-invite! store uid :member))
-                           "athens_inv_")))))))
+      (let [uid (:user/uid (helpers/bootstrap-admin! store))]
+        (is (.startsWith ^String (:raw-token (secure-store/create-link-invite! store uid :member))
+                         "athens_inv_"))))))
 
 
-(deftest bootstrap-and-password-authentication
+(deftest bootstrap-happens-once
   (helpers/with-store
     (fn [store]
       (let [admin (helpers/bootstrap-admin! store)]
         (is (= :admin (:user/role admin)))
-        (is (= (:user/uid admin)
-               (:user/uid (secure-store/authenticate-password
-                            store " ADMIN@example.com "
-                            "correct horse battery staple"))))
-        (is (nil? (secure-store/authenticate-password store "not-an-email" "wrong")))
         (is (= :bootstrap-closed
                (domain-error #(helpers/bootstrap-admin! store))))))))
 
@@ -120,30 +124,17 @@
         (is (= [:invite-unavailable] (filter keyword? results)))))))
 
 
-(deftest last-active-admin-is-preserved
-  "The sole admin acting on themselves now hits the self-target guard
-  (below) before ever reaching last-active-admin?'s own :last-admin
-  check - structurally, update-account!/revoke-account! only reach that
-  check when actor and target are the same account anyway (require-
-  admin! already forces the actor to be an active admin, and
-  last-active-admin? only fires when there's exactly one such account
-  total, so a distinct actor/target pair can never trigger it). The
-  invariant this test protects - the last admin can never be locked
-  out - still holds, just entirely via self-target now; last-
-  active-admin?/:last-admin stays in place as defense-in-depth."
+(deftest the-only-admin-cannot-revoke-themselves
   (helpers/with-store
     (fn [store]
-      (let [admin (helpers/bootstrap-admin! store)
-            uid   (:user/uid admin)]
+      (let [uid (:user/uid (helpers/bootstrap-admin! store))]
         (is (= :self-target
-               (domain-error #(secure-store/update-account! store uid uid {:role :member}))))
-        (is (= :self-target
-               (domain-error #(secure-store/revoke-account! store uid uid))))))))
+               (refusal #(secure-store/revoke-account! store uid uid))))))))
 
 
 (deftest self-targeting-is-always-rejected
-  "Distinct from last-active-admin-is-preserved above: this holds even
-  with other active admins around - self-revoke/self-demote is never a
+  "Distinct from the-only-admin-cannot-revoke-themselves above: this holds even
+  with other active admins around - self-revoke is never a
   sensible admin action, not just a last-admin-lockout risk."
   (helpers/with-store
     (fn [store]
@@ -155,22 +146,60 @@
                             {:email "second-admin@example.com" :display-name "Second Admin"
                              :password "a sufficiently long password"})]
         (is (= :self-target
-               (domain-error #(secure-store/update-account! store uid uid {:role :member}))))
-        (is (= :self-target
-               (domain-error #(secure-store/revoke-account! store uid uid))))))))
+               (refusal #(secure-store/revoke-account! store uid uid))))))))
 
 
-(deftest personal-access-token-lifecycle-is-account-scoped
+(deftest revoking-an-account-stops-its-tokens
   (helpers/with-store
     (fn [store]
-      (let [admin (helpers/bootstrap-admin! store)
-            uid   (:user/uid admin)
-            token (secure-store/create-api-token! store uid {:display-name "Automation" :access :read})]
-        (is (= uid (:user/uid
-                     (secure-store/active-api-token-account store (:token/value token)))))
-        (is (= 1 (count (secure-store/own-api-tokens store uid))))
-        (is (true? (secure-store/revoke-api-token! store uid (:token/uid token))))
-        (is (nil? (secure-store/active-api-token-account store (:token/value token))))))))
+      (let [uid   (:user/uid (helpers/bootstrap-admin! store))
+            _     (helpers/insert-account! store {:uid "ann" :email "ann@example.com" :display-name "Ann"})
+            token (api-tokens/make! store "ann" {:access :read})]
+        (testing "both or neither"
+          (with-redefs [api-tokens/revoke-all! (fn [_ _] (throw (ex-info "broken" {})))]
+            (is (thrown? Exception (secure-store/revoke-account! store uid "ann"))))
+          (is (= "ann" (:user/uid (api-tokens/account-of store (:token/value token))))))
+        (is (= :revoked (:user/status (secure-store/revoke-account! store uid "ann"))))
+        (is (= [(:token/uid token)]
+               (mapv :token-uid
+                     (jdbc/execute! (:datasource store)
+                                    ["SELECT token_uid FROM api_tokens WHERE user_uid = 'ann' AND revoked_at IS NOT NULL"]
+                                    {:builder-fn result-set/as-unqualified-kebab-maps}))))))))
+
+
+(deftest which-refusal-comes-first
+  (helpers/with-store
+    (fn [store]
+      (let [uid   (:user/uid (helpers/bootstrap-admin! store))
+            link  (:raw-token (secure-store/create-link-invite! store uid :member))
+            bound (:raw-token (secure-store/create-email-invite! store uid "bound@example.com" :member))
+            claim (fn [token email display-name password]
+                    (any-refusal #(secure-store/consume-password-invite!
+                                    store token {:email email :display-name display-name :password password})))
+            sso   (fn [token email display-name issuer]
+                    (any-refusal #(secure-store/consume-oidc-invite!
+                                    store token {:email email :display-name display-name :issuer issuer :subject "s"})))]
+        (testing "an unknown invitation before a bad password"
+          (is (= :invite-unavailable (claim "nothing" "bad" " " "x"))))
+        (testing "a bad password before the address"
+          (is (= :invalid-password (claim link "bad" " " "x"))))
+        (testing "but another address than the invited one before a bad password"
+          (is (= :invalid-email (claim bound "bad" " " "x")))
+          (is (= :invite-email-mismatch (claim bound "other@example.com" " " "x"))))
+        (testing "the address before the name"
+          (is (= :invalid-email (claim link "bad" " " "long enough")))
+          (is (= :invalid-email (claim bound "bad" " " "long enough")))
+          (is (= :invite-email-mismatch (claim bound "other@example.com" " " "long enough")))
+          (is (= :invite-email-mismatch (sso bound "other@example.com" " " "i"))))
+        (testing "a bad identity before the invitation"
+          (is (= :invalid-oidc-identity (sso "nothing" "bad" " " ""))))
+        (testing "and a refused claim leaves the invitation"
+          (is (nil? (claim bound "bound@example.com" "Bound" "long enough")))))))
+  (testing "at bootstrap, a bad address before a bad password"
+    (helpers/with-store
+      (fn [store]
+        (is (= :invalid-email
+               (any-refusal #(secure-store/bootstrap-admin! store {:email "bad" :display-name " " :password "x"}))))))))
 
 
 (deftest resend-rotates-email-invitation-token
@@ -234,6 +263,22 @@
                      {:email "member@example.com" :display-name "Member"
                       :password "a sufficiently long password"})]
         (is (= :admin-required
-               (domain-error #(secure-store/update-instance-features!
-                                store (:user/uid member) {:queries true}))))
+               (refusal #(secure-store/update-instance-features!
+                           store (:user/uid member) {:queries true}))))
         (is (false? (:queries (secure-store/instance-features store))))))))
+
+
+(deftest invitations-are-for-admins
+  (helpers/with-store
+    (fn [store]
+      (let [uid    (:user/uid (helpers/bootstrap-admin! store))
+            invite (:invite/uid (:invite (secure-store/create-email-invite! store uid "new@example.com" :member)))]
+        (helpers/insert-account! store {:uid "ann" :email "ann@example.com" :display-name "Ann"})
+        (doseq [ask [#(secure-store/create-link-invite! store "ann" :member)
+                     #(secure-store/create-email-invite! store "ann" "other@example.com" :member)
+                     #(secure-store/list-invites store "ann")
+                     #(secure-store/revoke-invite! store "ann" invite)
+                     #(secure-store/resend-email-invite! store "ann" invite)]]
+          (is (= :admin-required (any-refusal ask))))
+        (testing "and an address that has an account is not invited"
+          (is (= :conflict (any-refusal #(secure-store/create-email-invite! store uid "ANN@example.com" :member)))))))))

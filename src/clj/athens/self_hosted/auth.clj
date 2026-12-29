@@ -9,6 +9,8 @@
   Lives in this low-level namespace so every transport shares one identity
   resolution rule without depending on route handlers."
   (:require
+    [athens.features.accounts.core  :as accounts]
+    [athens.features.api-tokens.core  :as api-tokens]
     [athens.self-hosted.secure-store :as secure-store]))
 
 
@@ -31,7 +33,7 @@
   exactly one place."
   [store session]
   (when-let [uid (:user/uid session)]
-    (secure-store/active-account-by-uid store uid)))
+    (accounts/active store uid)))
 
 
 (defn active-member
@@ -51,7 +53,7 @@
   is true) and whether bootstrap-token is worth logging (see its
   docstring) at WebServer startup."
   [store]
-  (secure-store/any-accounts? store))
+  (accounts/any? store))
 
 
 (defn active-api-token-account
@@ -62,7 +64,7 @@
   SecureStore state transition, and authentication stops immediately when
   either the token or its owner is revoked."
   [store raw-token]
-  (secure-store/active-api-token-account store raw-token))
+  (api-tokens/account-of store raw-token))
 
 
 (defonce

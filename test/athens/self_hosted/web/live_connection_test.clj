@@ -5,6 +5,8 @@
     [athens.common-events                         :as common-events]
     [athens.common-events.graph.atomic            :as atomic-graph-ops]
     [athens.common-events.graph.composite         :as composite-ops]
+    [athens.features.accounts.core :as accounts]
+    [athens.features.api-tokens.core :as api-tokens]
     [athens.features.records.core                 :as records]
     [athens.lib.secrets.core                      :as secrets]
     [athens.self-hosted.auth                      :as auth]
@@ -17,7 +19,6 @@
     [athens.self-hosted.op-log                    :as op-log]
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
     [athens.self-hosted.parts                     :as parts]
-    [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.data.json                            :as json]
     [clojure.test                                 :refer [deftest is testing use-fixtures]]
@@ -492,7 +493,7 @@
       (with-redefs [secrets/password? (fn [password stored-hash]
                                         (swap! hashes conj stored-hash)
                                         (verify password stored-hash))]
-        (is (nil? (secure-store/authenticate-password *store* "nobody@example.com" "some password")))
+        (is (nil? (accounts/of-password *store* "nobody@example.com" "some password")))
         (is (= 1 (count @hashes)))
         (is (re-find #"^argon2id" (str (first @hashes))) "a real hash is checked")))))
 
@@ -556,7 +557,7 @@
       (is (= 200 (status "GET" (str address "health-check") bob)) "the app asks this before it connects")
       (is (= 404 (status "GET" "/api/v1/pages/Secret" bob))))
     (testing "for an admin, for nobody, and with a token of its maker, it is as if there were none"
-      (let [token {"Authorization" (str "Bearer " (:token/value (secure-store/create-api-token! *store* "bob" {:access :write})))}
+      (let [token {"Authorization" (str "Bearer " (:token/value (api-tokens/make! *store* "bob" {:access :write})))}
             never "/g/aaaaaaaaaaaa/"]
         (is (= 200 (status "GET" "/api/v1/pages" nil nil token)) "the token is good")
         (doseq [[who cookie headers] [["admin" alice nil] ["nobody" nil nil] ["token" nil token] ["token beside a session" bob token]]

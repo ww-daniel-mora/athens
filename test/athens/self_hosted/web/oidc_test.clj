@@ -1,5 +1,6 @@
 (ns athens.self-hosted.web.oidc-test
   (:require
+    [athens.features.accounts.core :as accounts]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.oidc                  :as web.oidc]
@@ -99,14 +100,14 @@
       (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
             session  (web.oidc/ask-to-connect {:user/uid uid})
             response (return-from-provider store session "subject-1")
-            account  (secure-store/account-by-uid store uid)]
+            account  (accounts/active store uid)]
         (is (= "connected" (outcome response)))
         (is (= {:user/uid uid} (:session response)))
         (testing "it is the same account, which now signs in with the provider only"
           (is (= [:oidc :admin "admin@example.com" "Admin"]
                  ((juxt :user/auth-method :user/role :user/email :user/display-name) account)))
-          (is (nil? (secure-store/authenticate-password store "admin@example.com" "correct horse battery staple")))
-          (is (= uid (:user/uid (secure-store/active-account-by-oidc store issuer "subject-1")))))))))
+          (is (nil? (accounts/of-password store "admin@example.com" "correct horse battery staple")))
+          (is (= uid (:user/uid (accounts/of-identity store issuer "subject-1")))))))))
 
 
 (deftest coming-back-connects-nothing-that-was-not-asked-for
@@ -122,7 +123,7 @@
             (is (= {:user/uid uid} (:session response)))))
         (testing "signed out meanwhile"
           (is (= "connect-expired" (outcome (return-from-provider store (dissoc (asked) :user/uid) "subject-1")))))
-        (is (= :password (:user/auth-method (secure-store/account-by-uid store uid))))))))
+        (is (= :password (:user/auth-method (accounts/active store uid))))))))
 
 
 (deftest a-blank-invite-token-invites-nobody
@@ -145,8 +146,8 @@
         (is (= "identity-taken" (outcome response)))
         (testing "nobody is signed in as the other account"
           (is (= {:user/uid uid} (:session response))))
-        (is (= :password (:user/auth-method (secure-store/account-by-uid store uid))))
-        (is (= (:user/uid other) (:user/uid (secure-store/active-account-by-oidc store issuer "taken"))))))))
+        (is (= :password (:user/auth-method (accounts/active store uid))))
+        (is (= (:user/uid other) (:user/uid (accounts/of-identity store issuer "taken"))))))))
 
 
 (deftest only-single-sign-on-fails-while-the-provider-is-away

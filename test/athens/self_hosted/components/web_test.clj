@@ -9,13 +9,14 @@
   token actually gates it."
   (:require
     [athens.common-db                  :as common-db]
+    [athens.features.accounts.core :as accounts]
+    [athens.features.api-tokens.core :as api-tokens]
     [athens.features.meaning.core      :as meaning]
     [athens.self-hosted.clients        :as clients]
     [athens.self-hosted.components.web :as web]
     [athens.self-hosted.core           :as core]
     [athens.self-hosted.fluree         :as fluree]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
-    [athens.self-hosted.secure-store   :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.java.io                   :as io]
     [clojure.test                      :as t :refer [deftest is testing]]
@@ -122,7 +123,7 @@
 
 (deftest the-api-has-the-search-by-meaning-of-the-installation
   (helpers/insert-account! *secure-store* {:uid "ann" :email "ann@example.com" :display-name "Ann" :role :member})
-  (let [auth   {"Authorization" (str "Bearer " (:token/value (secure-store/create-api-token! *secure-store* "ann" {:access :read})))}
+  (let [auth   {"Authorization" (str "Bearer " (:token/value (api-tokens/make! *secure-store* "ann" {:access :read})))}
         asked  (atom nil)
         server (test-webserver {:enabled? false :port 0 :token nil} 18395 {:meaning ::running})]
     (try
@@ -137,7 +138,7 @@
 (deftest the-api-over-a-connection
   (helpers/insert-account! *secure-store*
                            {:uid "admin-uid" :email "admin-uid@example.com" :display-name "Admin" :role :admin})
-  (let [token  (:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {:access :write}))
+  (let [token  (:token/value (api-tokens/make! *secure-store* "admin-uid" {:access :write}))
         server (test-webserver {:enabled? false :port 0 :token nil} 18394)
         auth   {"Authorization" (str "Bearer " token)}
         send!  #(post-request 18394 "/api/v1/ops" % auth)]
@@ -177,7 +178,7 @@
 (deftest a-program-gets-in-with-a-token-of-the-provider
   (helpers/insert-account! *secure-store*
                            {:uid "ann-uid" :email "ann@example.com" :display-name "Ann" :role :member})
-  (secure-store/connect-oidc! *secure-store* "ann-uid" {:issuer "https://idp.example.com" :subject "ann"})
+  (accounts/connect! *secure-store* "ann-uid" {:issuer "https://idp.example.com" :subject "ann"})
   (let [read   (fn [token] (when (= "good" token) {:issuer "https://idp.example.com" :subject "ann" :access :read}))
         server (test-webserver {:enabled? false :port 0 :token nil} 18395 {:oidc {:read-access-token read}})
         status (fn [token] (:status (get-request 18395 "/api/v1/whoami" {"Authorization" (str "Bearer " token)})))]

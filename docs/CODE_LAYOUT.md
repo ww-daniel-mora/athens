@@ -75,6 +75,9 @@ exists. For the others, the last column says where that code is.
 | `mcp/` | the MCP server for AI agents, a program of its own that uses the API | in place |
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |
+| `src/clj/athens/features/accounts/` | a library: the accounts of the people who can sign in | in place |
+| `src/clj/athens/features/api_tokens/` | a library: the tokens with which a program acts for an account | in place |
+| `src/clj/athens/lib/sqlite/` | a library: running statements on a SQLite file and refusing conflicts | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text | in place |
 | `src/clj/athens/lib/oidc/` | a library: asking a single sign-on provider who signed in and what a token allows | in place |

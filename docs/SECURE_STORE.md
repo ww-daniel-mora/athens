@@ -5,6 +5,10 @@ status, credentials, invitations, personal access tokens, email-delivery
 state, and the graphs with the people in each. The default file is
 `/srv/athens/secure-store/athens.sqlite`.
 
+In the code, accounts are `athens.features.accounts.core` and API tokens
+`athens.features.api-tokens.core`. `athens.self-hosted.secure-store` has the
+rest. All three use this one file.
+
 ## Startup and migrations
 
 Flyway Community validates applied checksums and automatically runs pending

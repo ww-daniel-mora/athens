@@ -4,15 +4,16 @@
   lives in api-v1.users instead - the account resource has one canonical
   location, PATCH/DELETE /users/:uid (docs/adr/0005), used by both
   self-service and admin actions. No route-level admin check is
-  duplicated here: every SecureStore call below (list-accounts,
+  duplicated here: every SecureStore call below (accounts/all,
   create-link-invite!, etc) already calls its own require-admin! against
   the LIVE actor-uid inside its own transaction, the same 'ownership
   scoped in the domain layer, not check-then-act' discipline api-v1.tokens
   already follows - a non-admin actor gets a real 403
-  (:secure-store/error :admin-required, mapped by web.errors) from
+  (a refusal :admin-required, mapped by web.errors) from
   the first domain call, not a route-level gate guessing at the same
   answer ahead of time."
   (:require
+    [athens.features.accounts.core  :as accounts]
     [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.health                       :as health]
@@ -134,7 +135,7 @@
   [store invitation-mailer datascript op-log config]
   (fn [{:keys [actor]}]
     (try
-      (secure-store/assert-admin! store (:user/uid actor))
+      (accounts/require-admin! store (:user/uid actor))
       {:status 200
        :body   {:version            (version/current)
                 :oidc-enabled?      (boolean (get-in config [:config :oidc]))
@@ -159,7 +160,7 @@
            :parameters {:query collection/query}
            :responses  (merge {200 {:body (collection/of v1-schema/account)}} (v1-schema/problems 403))
            :handler    (list-handler "accounts" (juxt :user/email :user/uid) compare
-                                     #(mapv actor/public-account (secure-store/list-accounts store %)))}}]
+                                     #(accounts/all store %))}}]
 
    ["/invites"
     {:tags ["People"]}

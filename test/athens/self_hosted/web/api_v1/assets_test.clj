@@ -5,9 +5,9 @@
    (session OR Bearer, not session-only) that didn't exist there."
   (:require
     [athens.common-db                                :as common-db]
+    [athens.features.api-tokens.core :as api-tokens]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
-    [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.secure-store-test-helpers    :as helpers]
     [athens.self-hosted.web.api-v1                   :as api-v1]
     [athens.self-hosted.web.assets                   :as web.assets]
@@ -174,7 +174,7 @@
     (let [conn    (common-db/create-conn)
           handler (test-handler conn)]
       (active-user! "uploader-uid")
-      (let [token         (:token/value (secure-store/create-api-token! *secure-store* "uploader-uid" {:access :write}))
+      (let [token         (:token/value (api-tokens/make! *secure-store* "uploader-uid" {:access :write}))
             upload-result (handler (upload-request {:token token} png-signature-bytes "photo.png" "image/png"))
             expected-hash (sha256-hex png-signature-bytes)]
         (is (= 201 (:status upload-result)))

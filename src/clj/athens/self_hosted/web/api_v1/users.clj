@@ -1,8 +1,9 @@
 (ns athens.self-hosted.web.api-v1.users
   "People: who is in a graph, for everyone in it, and changing an account. The
-  SecureStore decides who may change what. An account holds an email address and a
+  accounts library decides who may change what. An account holds an email address and a
   role, so it is shown only to its owner and to an admin."
   (:require
+    [athens.features.accounts.core  :as accounts]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.web.api-v1.actor   :as actor]
@@ -30,8 +31,7 @@
   (fn [{:keys [actor parameters]}]
     (try
       {:status 200
-       :body   (actor/public-account
-                 (secure-store/update-account! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters)))}
+       :body   (accounts/change! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))}
       (catch ExceptionInfo ex
         (or (errors/from-secure-store-exception ex) (throw ex))))))
 

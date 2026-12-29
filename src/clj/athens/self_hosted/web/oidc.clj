@@ -5,6 +5,7 @@
   The address they are sent to says what happened in `oidc`; athens.events.auth in the
   client reads it."
   (:require
+    [athens.features.accounts.core  :as accounts]
     [athens.lib.logging.core          :as log]
     [athens.self-hosted.auth          :as auth]
     [athens.self-hosted.directory     :as directory]
@@ -22,7 +23,7 @@
 
 (defn- complete-or-login!
   [store issuer invite-token {:keys [email email-verified? name subject]}]
-  (or (secure-store/active-account-by-oidc store issuer subject)
+  (or (accounts/of-identity store issuer subject)
       (when invite-token
         (when-not email-verified?
           (throw (ex-info "OIDC provider did not verify the invitation email"
@@ -32,7 +33,7 @@
                                          :display-name name
                                          :issuer issuer
                                          :subject subject})]
-          ;; A genuinely new account, unlike the active-account-by-oidc
+          ;; A genuinely new account, unlike the of-identity
           ;; branch above (an existing account just logging in again) -
           ;; see `directory/welcome!`.
           (directory/welcome! store (:user/uid user))
@@ -66,7 +67,7 @@
     (if (and user (< (System/currentTimeMillis) connect-until))
       (go-to-app (auth/session-for user)
                  (try
-                   (secure-store/connect-oidc! store (:user/uid user) {:issuer issuer :subject subject})
+                   (accounts/connect! store (:user/uid user) {:issuer issuer :subject subject})
                    "connected"
                    (catch ExceptionInfo ex
                      (if (= :conflict (errors/refusal-kind ex))

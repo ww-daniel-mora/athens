@@ -1,102 +1,9 @@
--- :name account-count :? :1
-SELECT count(*) AS account_count
-FROM accounts;
-
--- :name account-by-uid :? :1
-SELECT *
-FROM accounts
-WHERE user_uid = :user_uid;
-
--- :name account-by-email :? :1
-SELECT *
-FROM accounts
-WHERE email_normalized = :email_normalized;
-
--- :name account-by-oidc :? :1
-SELECT *
-FROM accounts
-WHERE oidc_issuer = :oidc_issuer
-  AND oidc_subject = :oidc_subject;
-
--- :name active-account-by-uid :? :1
-SELECT *
-FROM accounts
-WHERE user_uid = :user_uid
-  AND status = 'active';
-
--- :name active-account-by-oidc :? :1
-SELECT *
-FROM accounts
-WHERE oidc_issuer = :oidc_issuer
-  AND oidc_subject = :oidc_subject
-  AND status = 'active';
-
--- :name insert-account! :! :n
-INSERT INTO accounts (
-  user_uid, email, email_normalized, display_name, role, status,
-  auth_method, password_hash, oidc_issuer, oidc_subject,
-  created_at, updated_at, revoked_at
-) VALUES (
-  :user_uid, :email, :email_normalized, :display_name, :role, 'active',
-  :auth_method, :password_hash, :oidc_issuer, :oidc_subject,
-  :now, :now, NULL
-);
-
--- :name list-accounts :? :*
-SELECT *
-FROM accounts
-ORDER BY email_normalized;
-
 -- :name people-of-graph :? :*
 SELECT user_uid, display_name
 FROM accounts JOIN graph_members USING (user_uid)
 WHERE graph_uid = :graph_uid
   AND status = 'active'
 ORDER BY display_name, user_uid;
-
--- :name active-admin-count :? :1
-SELECT count(*) AS admin_count
-FROM accounts
-WHERE status = 'active' AND role = 'admin';
-
--- :name update-account-role! :! :n
-UPDATE accounts
-SET role = :role,
-    updated_at = :now
-WHERE user_uid = :user_uid
-  AND status = 'active';
-
--- :name update-account-profile! :! :n
-UPDATE accounts
-SET display_name = :display_name,
-    updated_at = :now
-WHERE user_uid = :user_uid
-  AND status = 'active';
-
--- :name connect-account-to-oidc! :! :n
-UPDATE accounts
-SET auth_method = 'oidc',
-    password_hash = NULL,
-    oidc_issuer = :oidc_issuer,
-    oidc_subject = :oidc_subject,
-    updated_at = :now
-WHERE user_uid = :user_uid
-  AND status = 'active'
-  AND auth_method = 'password';
-
--- :name revoke-account-row! :! :n
-UPDATE accounts
-SET status = 'revoked',
-    revoked_at = :now,
-    updated_at = :now
-WHERE user_uid = :user_uid
-  AND status = 'active';
-
--- :name revoke-account-tokens! :! :n
-UPDATE api_tokens
-SET revoked_at = :now
-WHERE user_uid = :user_uid
-  AND revoked_at IS NULL;
 
 -- :name insert-invite! :! :n
 INSERT INTO invites (
@@ -163,36 +70,6 @@ WHERE invite_uid = :invite_uid
   AND kind = 'email'
   AND email_delivery_status = 'pending'
   AND consumed_at IS NULL
-  AND revoked_at IS NULL;
-
--- :name insert-api-token! :! :n
-INSERT INTO api_tokens (
-  token_uid, token_hash, user_uid, display_prefix, display_name, access,
-  created_at, revoked_at
-) VALUES (
-  :token_uid, :token_hash, :user_uid, :display_prefix, :display_name, :access,
-  :now, NULL
-);
-
--- :name active-api-token-account :? :1
-SELECT a.*, t.access
-FROM api_tokens t
-JOIN accounts a ON a.user_uid = t.user_uid
-WHERE t.token_hash = :token_hash
-  AND t.revoked_at IS NULL
-  AND a.status = 'active';
-
--- :name own-api-tokens :? :*
-SELECT token_uid, display_prefix, display_name, access, created_at, revoked_at
-FROM api_tokens
-WHERE user_uid = :user_uid
-ORDER BY created_at DESC;
-
--- :name revoke-own-api-token! :! :n
-UPDATE api_tokens
-SET revoked_at = :now
-WHERE token_uid = :token_uid
-  AND user_uid = :user_uid
   AND revoked_at IS NULL;
 
 -- :name instance-features :? :1

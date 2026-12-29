@@ -11,6 +11,7 @@
   domain functions - no authentication logic is duplicated, mirrors
   web/auth.clj's behavior under the new root."
   (:require
+    [athens.features.accounts.core  :as accounts]
     [athens.lib.problem.core                         :as problem]
     [athens.lib.secrets.core                         :as secrets]
     [athens.self-hosted.auth                         :as auth]
@@ -18,7 +19,6 @@
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.directory                    :as directory]
     [athens.self-hosted.secure-store                 :as secure-store]
-    [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.errors                   :as errors]
     [athens.self-hosted.web.oidc                     :as web.oidc]
@@ -40,7 +40,7 @@
 
 (defn- signed-in
   [status account]
-  {:status status :session (auth/session-for account) :body (actor/public-account account)})
+  {:status status :session (auth/session-for account) :body account})
 
 
 (defn- new-login-limiter
@@ -76,7 +76,7 @@
       (do (outcome "limited")
           (assoc-in (problem/problem 429 :too-many-requests "Too many attempts. Try again in a minute.")
                     [:headers "Retry-After"] "60"))
-      (if-let [user (secure-store/authenticate-password store email password)]
+      (if-let [user (accounts/of-password store email password)]
         (do (reset! limit-key)
             (outcome "success")
             (on-right user))
@@ -134,7 +134,7 @@
   (fn [{:keys [session]}]
     (if-let [user (auth/active-session-user store session)]
       {:status 200
-       :body   {:user              (actor/public-account user)
+       :body   {:user              user
                 :instance-features (secure-store/instance-features store)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)

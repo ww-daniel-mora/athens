@@ -1,13 +1,10 @@
 (ns athens.self-hosted.web.api-v1.tokens
   "Personal Access Token self-service under /api/v1 - list/create/revoke
   the caller's OWN tokens, with the session cookie only: a token cannot make
-  another (docs/adr/0017). Calls straight into SecureStore's existing
-  transactional domain functions (create-api-token!/own-api-tokens/
-  revoke-api-token!) - no authorization logic is duplicated here, those
-  functions already scope every mutation to the caller's own account in
-  the SQL predicate itself, not a check-then-act pattern."
+  another (docs/adr/0017). `athens.features.api-tokens.core` keeps every
+  change to the caller's own tokens."
   (:require
-    [athens.self-hosted.secure-store        :as secure-store]
+    [athens.features.api-tokens.core  :as api-tokens]
     [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.collection :as collection]
     [athens.self-hosted.web.api-v1.schema   :as v1-schema]
@@ -22,7 +19,7 @@
   (fn [{:keys [actor parameters]}]
     (try
       {:status 201
-       :body   (secure-store/create-api-token! store (:user/uid actor) (update (:body parameters) :access keyword))}
+       :body   (api-tokens/make! store (:user/uid actor) (update (:body parameters) :access keyword))}
       (catch ExceptionInfo ex
         (or (errors/from-secure-store-exception ex) (throw ex))))))
 
@@ -36,7 +33,7 @@
                           :position        position
                           :position-schema [:tuple :string :string]
                           :fetch           (collection/sorted position
-                                                              (secure-store/own-api-tokens store (:user/uid actor))
+                                                              (api-tokens/mine store (:user/uid actor))
                                                               collection/newest-first)}))))
 
 
@@ -44,7 +41,7 @@
   [store]
   (fn [{:keys [actor parameters]}]
     (try
-      (secure-store/revoke-api-token! store (:user/uid actor) (get-in parameters [:path :uid]))
+      (api-tokens/revoke! store (:user/uid actor) (get-in parameters [:path :uid]))
       {:status 204}
       (catch ExceptionInfo ex
         (or (errors/from-secure-store-exception ex) (throw ex))))))

@@ -3,6 +3,8 @@
     [athens.common-db                  :as common-db]
     [athens.common-events.graph.schema :as graph-schema]
     [athens.common.utils               :as common.utils]
+    [athens.features.accounts.core :as accounts]
+    [athens.features.api-tokens.core :as api-tokens]
     [athens.features.meaning.core      :as meaning]
     [athens.self-hosted.auth-surface   :as auth-surface]
     [athens.self-hosted.components.invitation-mailer :as mailer]
@@ -82,7 +84,7 @@
   (helpers/insert-account! *secure-store*
                            {:uid uid :email (str uid "@example.com")
                             :display-name uid :role role})
-  (:token/value (secure-store/create-api-token! *secure-store* uid {:access :write})))
+  (:token/value (api-tokens/make! *secure-store* uid {:access :write})))
 
 
 (defn- new-session!
@@ -537,7 +539,7 @@
         handler  (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                       (test-asset-store) *secure-store* (disabled-mailer))
         _admin   (new-session! conn "admin-uid" :admin)
-        token    #(:token/value (secure-store/create-api-token! *secure-store* "admin-uid" {:access %}))
+        token    #(:token/value (api-tokens/make! *secure-store* "admin-uid" {:access %}))
         reader   (token :read)
         writer   (token :write)
         refused? (fn [token [method path]]
@@ -574,7 +576,7 @@
         change  (ops {:type "page/new" :title "From an agent"})]
     (testing "an account that is not connected gets nothing"
       (is (= 401 (status "writes" :get "/api/v1/whoami"))))
-    (secure-store/connect-oidc! *secure-store* "admin-uid" {:issuer issuer :subject "ann"})
+    (accounts/connect! *secure-store* "admin-uid" {:issuer issuer :subject "ann"})
     (is (= ["admin-uid" "read"] ((juxt :uid :access) (:body (request! handler :get "/api/v1/whoami" {:token "reads"})))))
     (is (= 403 (status "reads" :post "/api/v1/ops" change)))
     (is (= 200 (status "writes" :post "/api/v1/ops" change)))
@@ -597,12 +599,12 @@
                                            (test-asset-store) *secure-store* (disabled-mailer))
           _admin-tok  (new-token! conn "admin-uid" :admin)
           _member-tok (new-token! conn "member-uid" :member)
-          owned       (secure-store/create-api-token! *secure-store* "admin-uid" {:access :read})]
+          owned       (api-tokens/make! *secure-store* "admin-uid" {:access :read})]
       (is (= 404 (:status
                    (request! handler :delete
                              (str "/api/v1/tokens/" (:token/uid owned))
                              {:session {:user/uid "member-uid"}}))))
-      (is (some? (secure-store/active-api-token-account *secure-store* (:token/value owned)))))))
+      (is (some? (api-tokens/account-of *secure-store* (:token/value owned)))))))
 
 
 (deftest v1-auth-bootstrap-requires-token-and-closes-after-first-account
@@ -617,7 +619,7 @@
       (is (= 403 (:status (request! handler :post "/api/v1/auth/bootstrap" {:body-params body}))))
       (is (= 403 (:status (request! handler :post "/api/v1/auth/bootstrap"
                                     {:body-params (assoc body :bootstrapToken "wrong")}))))
-      (is (false? (secure-store/any-accounts? *secure-store*)))
+      (is (false? (accounts/any? *secure-store*)))
       (testing "spaces and line breaks from copying do not matter"
         (is (= 201 (:status (request! handler :post "/api/v1/auth/bootstrap"
                                       {:body-params (assoc body :bootstrapToken " pinned-secret\n")})))))
@@ -749,7 +751,7 @@
 
 (deftest v1-admin-non-admin-actor-is-rejected
   (testing "no route-level admin gate here - the rejection comes from
-            secure-store/list-accounts' own require-admin!"
+            accounts/all's own require-admin!"
     (let [conn    (common-db/create-conn)
           handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* (disabled-mailer))
@@ -822,12 +824,12 @@
   (testing "promote/demote (PATCH) and revoke (DELETE) on the account's one
             canonical location (docs/adr/0005), mirroring web/admin.clj's
             former SecureStore-backed behavior, returned through the safe
-            api-v1.actor/public-account projection (no password-hash/oidc
+            account that athens.features.accounts.core returns (no password-hash/oidc
             fields leaked)"
     (let [conn       (common-db/create-conn)
           admin  (new-session! conn "admin-uid" :admin)
           _member    (new-session! conn "member-uid" :member)
-          token      (:token/value (secure-store/create-api-token! *secure-store* "member-uid" {:access :read}))
+          token      (:token/value (api-tokens/make! *secure-store* "member-uid" {:access :read}))
           handler    (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                           (test-asset-store) *secure-store* (disabled-mailer))]
       (testing "promote"
@@ -877,10 +879,10 @@
       (testing "a change is made as a whole or not at all"
         (is (= 409 (:status (request! handler :patch "/api/v1/users/admin-uid"
                                       {:session admin :body-params {:displayName "New" :role "member"}}))))
-        (is (= "admin-uid" (:user/display-name (secure-store/account-by-uid *secure-store* "admin-uid"))))
+        (is (= "admin-uid" (:user/display-name (accounts/active *secure-store* "admin-uid"))))
         (is (= 400 (:status (request! handler :patch "/api/v1/users/other-uid"
                                       {:session admin :body-params {:displayName " " :role "admin"}}))))
-        (is (= :member (:user/role (secure-store/account-by-uid *secure-store* "other-uid")))))
+        (is (= :member (:user/role (accounts/active *secure-store* "other-uid")))))
       (testing "an account that was taken away cannot be changed"
         (request! handler :delete "/api/v1/users/other-uid" {:session admin})
         (is (= 409 (:status (request! handler :patch "/api/v1/users/other-uid"
