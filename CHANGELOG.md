@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.39 (2026-12-29)
+
+### Feat
+
+- the encryption key comes only from outside the cluster
+- what Athens and its Fluree keep can be encrypted
+
+### Fix
+
+- indent the encryption check in the build workflow
+
 ## v3.0.0-beta.38 (2026-12-29)
 
 ### Fix
