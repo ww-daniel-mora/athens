@@ -4,6 +4,7 @@
     [athens.card-stage                       :as stage]
     [athens.features.graphs.core             :as graphs]
     [athens.features.install.core            :as install]
+    [athens.lib.saving.core                  :as saving]
     [athens.views.pages.settings             :as settings]
     [cljs.test                               :refer-macros [async deftest is testing]]
     [re-frame.core                           :as rf]
@@ -55,16 +56,16 @@
                             (is (= ["profile" "agents" "look" "notifications" "device" "graph" "people" "accounts" "graphs" "features" "status"]
                                    (sections))))
                           (testing "start with your profile"
-                            (is (= ["Profile" "About you, in every graph." "card profile"] (shown))))
+                            (is (= ["Profile" "About you, in every graph. Changes are saved at once." "card profile"] (shown))))
                           (rf/dispatch [:settings/open :agents])
                           (-> (stage/tick)
                               (.then (fn []
                                        (testing "can have two cards"
-                                         (is (= ["AI agents" "About you, in every graph." "card agents" "card tokens"]
+                                         (is (= ["AI agents" "About you, in every graph. Changes are saved at once." "card agents" "card tokens"]
                                                 (filterv #(not (re-find #"token that" %)) (shown)))))
                                        (rf/dispatch [:settings/open :people])
                                        (stage/tick)))
-                              (.then #(testing "say the name of the graph"
+                              (.then #(testing "say the name of the graph, and nothing of changes to who is no owner"
                                         (is (= ["People" "For everyone in Book Club." "card people"] (shown))))))))))
 
 
@@ -95,6 +96,40 @@
                             (stage/tick)))
                    (.then #(testing "again has the section of the last time, behind the list"
                              (is (= {:settings/open? true :settings/section :people :settings/listed? true} (state)))))))))))
+
+
+(defn- status
+  "What stands beside the title of the section. The list has a status of its own before it."
+  []
+  (stage/text (last (stage/all js/document.body "[role=dialog] [role=status]"))))
+
+
+(rf/reg-event-db ::done (fn [db _] db))
+
+
+(rf/reg-event-fx
+  ::change
+  (fn [{:keys [db]} _]
+    (saving/save db {:method :patch :path "/thing" :on-success [::done] :on-failure [::done]})))
+
+
+(deftest what-became-of-a-change
+  (async done
+         (open-settings (assoc (stage/signed-in) :settings/section :features) nil done
+                        (fn [_]
+                          (rf/dispatch [::change])
+                          (-> (stage/tick)
+                              (.then (fn []
+                                       (testing "is that it is on its way"
+                                         (is (= "Saving…" (status))))
+                                       (stage/answer! "/thing" {})))
+                              (.then (fn []
+                                       (testing "and then saved"
+                                         (is (= "Saved" (status))))
+                                       (rf/dispatch [:settings/open :look])
+                                       (stage/tick)))
+                              (.then #(testing "and is not said of another section"
+                                        (is (= "" (status))))))))))
 
 
 (deftest the-device

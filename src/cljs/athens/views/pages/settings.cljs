@@ -14,6 +14,7 @@
     [athens.features.notifications.core :as notifications]
     [athens.features.session.core :as session]
     [athens.features.themes.core :as themes]
+    [athens.lib.saving.core :as saving]
     [athens.lib.settings-card.core :as settings-card]
     [athens.subs]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
@@ -58,7 +59,7 @@
 (rf/reg-event-db
   :settings/toggle-open
   (fn [db _]
-    (-> db
+    (-> (saving/forget db)
         (update :settings/open? not)
         (assoc :settings/listed? true))))
 
@@ -67,7 +68,7 @@
 (rf/reg-event-db
   :settings/open
   (fn [db [_ section]]
-    (assoc db
+    (assoc (saving/forget db)
            :settings/open? true
            :settings/section section
            :settings/listed? false)))
@@ -77,7 +78,7 @@
 (rf/reg-event-db
   ::show-list
   (fn [db _]
-    (assoc db :settings/listed? true)))
+    (assoc (saving/forget db) :settings/listed? true)))
 
 
 (rf/reg-sub
@@ -171,14 +172,14 @@
         labels     (fn [k] (map :label (k (notifications/preferences))))]
     (cond->
       [{:id "you" :title "You" :affects "About you, in every graph."
-        :sections [{:id :profile :title "Profile" :icon PersonIcon :content (:profile cards)
+        :sections [{:id :profile :title "Profile" :savesItself true :icon PersonIcon :content (:profile cards)
                     :settings ["Your name" "Your color" "Email" "Role" "Single sign-on" "Log out"]}
-                   {:id :agents :title "AI agents" :icon RobotIcon :content [(:agents cards) (:tokens cards)]
+                   {:id :agents :title "AI agents" :savesItself true :icon RobotIcon :content [(:agents cards) (:tokens cards)]
                     :settings ["What your agents may do" "Tokens" "API access"]}]}
        {:id "device" :title "This device" :affects "Only for this device. Your other devices keep their own."
-        :sections [{:id :look :title "Look" :icon PaletteIcon :content look
+        :sections [{:id :look :title "Look" :savesItself true :icon PaletteIcon :content look
                     :settings (into ["Dark mode" "Theme"] (map :name) (themes/themes))}
-                   {:id :notifications :title "Notifications" :icon BellIcon :content notification-switches
+                   {:id :notifications :title "Notifications" :savesItself true :icon BellIcon :content notification-switches
                     :settings (concat (labels :types) (labels :channels))}
                    {:id :device :title (if install? "Install and reset" "Reset") :icon DeviceIcon :content this-device
                     :settings (cond->> ["Start over" "Reset this device"]
@@ -186,9 +187,9 @@
 
       graph
       (conj {:id "graph" :title (:name graph) :graph graph :affects (str "For everyone in " (:name graph) ".")
-             :sections [{:id :graph :title "Name and color" :icon TagIcon :content (:graph cards)
+             :sections [{:id :graph :title "Name and color" :savesItself (= :owner (:role graph)) :icon TagIcon :content (:graph cards)
                          :settings ["Name of the graph" "Color of the graph"]}
-                        {:id :people :title "People" :icon PeopleIcon :content (:people cards)
+                        {:id :people :title "People" :savesItself (= :owner (:role graph)) :icon PeopleIcon :content (:people cards)
                          :settings ["Add a person" "Owners" "Invite someone" "Leave this graph"]}]})
 
       (session/admin?)
@@ -197,7 +198,7 @@
                          :settings ["Members" "Invitations" "Admins"]}
                         {:id :graphs :title "Graphs" :icon BooksIcon :content (:graphs cards)
                          :settings ["Graphs on this server" "Owners of graphs"]}
-                        {:id :features :title "Features" :icon ToggleIcon :content (:parts cards)
+                        {:id :features :title "Features" :savesItself true :icon ToggleIcon :content (:parts cards)
                          :settings ["Experimental features" "Queries" "Reactions" "Notifications" "Properties" "Cover photo" "Comments"]}
                         {:id :status :title "Status" :icon ActivityIcon :content (:status cards)
                          :settings ["Version" "Storage of files" "Upload limit" "Health"]}]}))))
@@ -222,6 +223,7 @@
                                                    (r/as-element [:> GraphTile {:name (:name graph) :color (name (:color graph)) :size 20}]))
                                        :sections (map #(dissoc % :content) (:sections group))))))
       :section   (name (:id shown))
+      :outcome   (some-> (saving/outcome) name)
       :isListed  (boolean @(subscribe [::listed?]))
       :onSection #(dispatch [:settings/open (keyword %)])
       :onList    #(dispatch [::show-list])
