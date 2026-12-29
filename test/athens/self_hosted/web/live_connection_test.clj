@@ -549,8 +549,9 @@
                                   (testing "it starts with nothing of the first graph"
                                     (is (not-any? #{"Elsewhere"} (keep :page/title (:records (first (graphs client)))))))
                                   client))]
-    (is (= {:name "Diary" :color "green" :role "owner" :people [{:uid "bob" :displayName "bob"}]}
-           (select-keys made [:name :color :role :people])))
+    (is (= {:name "Diary" :color "green" :role "owner" :agentAccess "none"
+            :people [{:uid "bob" :displayName "bob" :role "owner"}]}
+           (select-keys made [:name :color :role :agentAccess :people])))
     (is (re-matches #"/g/[a-z0-9]{12}/" address))
     (testing "its maker reads it at its address, and not at that of the first graph"
       (is (= 200 (status "GET" (str address "api/v1/pages/Secret") bob)))
@@ -615,3 +616,108 @@
     (is (= 400 (status "PATCH" path alice {:name "  "})))
     (is (= 400 (status "PATCH" path alice {:color "pink"})))
     (is (= 404 (status "GET" "/g/first/api/v1/pages" alice)) "the first graph has one address")))
+
+
+(deftest sharing-a-graph
+  (let [alice                 (login "alice")
+        bob                   (login "bob")
+        {:keys [address uid]} (new-graph! bob "Shared")
+        people                (str "/api/v1/graphs/" uid "/people")
+        directories           (fn [{:keys [received]}]
+                                (into [] (comp (filter (comp #{:users/directory-updated} :event/type)) (map (comp count :users :event/args))) @received))]
+    (binding [*graph* address]
+      (let [owner (join! "bob")]
+        (testing "whoever is added can open it at once, and the others are told"
+          (is (= 409 (status "POST" people bob {:email "nobody@example.com"})))
+          (is (= 404 (status "POST" people alice {:email "alice@example.com"})) "an admin does not add themselves")
+          (let [answer (request "POST" people bob {:email "alice@example.com"})]
+            (is (= 201 (.statusCode answer)))
+            (is (= [["alice" "member"] ["bob" "owner"]] (map (juxt :uid :role) (:people (body answer))))))
+          (is (eventually #(= [2] (directories owner))))
+          (is (= 409 (status "POST" people bob {:email "alice@example.com"}))))
+        (let [guest     (join! "alice")
+              elsewhere (binding [*graph* "/"] (join! "alice"))]
+          (testing "a member changes nobody, and an owner stays as long as there is no other"
+            (is (= 403 (status "PATCH" (str people "/alice") alice {:role "owner"})))
+            (is (= 403 (status "DELETE" (str people "/bob") alice)))
+            (is (= 409 (status "DELETE" (str people "/bob") bob))))
+          (testing "whoever is taken out hears nothing more, and stays in their other graphs"
+            (is (= 204 (status "DELETE" (str people "/alice") bob)))
+            (is (eventually #(deref (:closed? guest))))
+            (is (not @(:closed? elsewhere)))
+            (is (eventually #(= [2 1] (directories owner))))
+            (is (= 404 (status "GET" (str address "api/v1/pages") alice))))
+          (testing "whoever is taken out, or is not signed in, is told so when their client connects again"
+            (doseq [session [alice nil]]
+              (let [{:keys [received] :as client} (connect session nil)]
+                (say! client (common-events/build-presence-hello-event {:username "alice" :color "#fff"} nil))
+                (is (eventually #(= [:not-authenticated] (keep (comp :auth-error :reject/data) @received))))))))))))
+
+
+(deftest agents-in-a-graph
+  (let [bob                   (login "bob")
+        {:keys [address uid]} (new-graph! bob "Work")
+        token                 (fn [access] {"Authorization" (str "Bearer " (:token/value (api-tokens/make! *store* "bob" {:access access})))})
+        reader                (token :read)
+        writer                (token :write)
+        allow!                (fn [access] (is (= 200 (status "PUT" (str "/api/v1/graphs/" uid "/agents") bob {:access access}))))
+        read'                 (fn [token] (status "GET" (str address "api/v1/pages") nil nil token))
+        write'                (fn [token] (status "POST" (str address "api/v1/ops") nil {:ops [{:type "page/new" :title (str (random-uuid))}]} token))
+        listed                (fn [token] (map :name (:data (body (request "GET" "/api/v1/graphs" nil nil token)))))]
+    (testing "a new graph is not there for them"
+      (is (= [404 404] (map read' [reader writer])))
+      (is (= ["Athens"] (listed writer))))
+    (testing "they can read when their person says so, and not write"
+      (allow! "read")
+      (is (= [200 200] (map read' [reader writer])))
+      (is (= [403 403] (map write' [reader writer])))
+      (is (= ["Athens" "Work"] (listed reader))))
+    (testing "a token that can only read does not write, whatever its person says"
+      (allow! "write")
+      (is (= [200 200] (map read' [reader writer])))
+      (is (= [403 200] (map write' [reader writer]))))
+    (testing "what one person says is not about the agents of another"
+      (is (= 201 (status "POST" (str "/api/v1/graphs/" uid "/people") bob {:email "alice@example.com"})))
+      (let [hers {"Authorization" (str "Bearer " (:token/value (api-tokens/make! *store* "alice" {:access :write})))}]
+        (is (= 404 (read' hers)))
+        (is (= ["Athens"] (listed hers)))))
+    (testing "no agent can allow itself more"
+      (is (= 403 (status "PUT" (str "/api/v1/graphs/" uid "/agents") nil {:access "write"} writer))))
+    (testing "they can be kept out again, also of the first graph"
+      (allow! "none")
+      (is (= 404 (read' writer)))
+      (is (= 200 (status "PUT" "/api/v1/graphs/first/agents" bob {:access "none"})))
+      (is (= 404 (status "GET" "/api/v1/pages" nil nil writer)))
+      (is (= [] (listed writer)))
+      (is (= 200 (status "GET" "/api/v1/pages" bob)) "their person is still in"))))
+
+
+(deftest the-graphs-of-a-server
+  (let [alice                 (login "alice")
+        bob                   (login "bob")
+        {:keys [address uid]} (new-graph! bob "Diary")
+        all                   #(:data (body (request "GET" "/api/v1/admin/graphs" alice nil)))]
+    (testing "an admin sees who owns each and how large it is, also before anyone opened it"
+      (is (= {:uid uid :name "Diary" :color "green" :owners [{:uid "bob" :displayName "bob"}] :blocks 0} (second (all))))
+      (binding [*graph* address]
+        (let [before (or (:blocks (second (all))) 0)
+              _      (join! "bob")
+              opened (:blocks (second (all)))]
+          (is (< before opened) "the welcome page")
+          (is (= 200 (status "POST" (str address "api/v1/ops") bob
+                             {:ops [{:type "page/new" :title "P"}
+                                    {:type "block/new" :uid "b1" :position {:title "P" :relation "first"}}]})))
+          (is (= (inc opened) (:blocks (second (all)))))))
+      (testing "and Fluree says the same as the graph in memory"
+        (is (= 200 (status "POST" "/api/v1/ops" alice
+                           {:ops [{:type "page/new" :title "P"}
+                                  {:type "block/new" :uid "b1" :position {:title "P" :relation "first"}}
+                                  {:type "block/new" :uid "b2" :position {:title "P" :relation "first"}}
+                                  {:type "block/remove" :uid "b1"}]})))
+        (is (= 1 (graphs/count-blocks @*conn*) (op-log/count-of (:connection *op-log*) :block/string)))))
+    (testing "and still cannot open it"
+      (is (= 404 (status "GET" (str address "api/v1/pages") alice))))
+    (testing "nobody else sees them"
+      (is (= 403 (status "GET" "/api/v1/admin/graphs" bob))))
+    (testing "an owner is named only for a graph that lost its own"
+      (is (= 409 (status "PUT" (str "/api/v1/admin/graphs/" uid "/owner") alice {:user "alice"}))))))

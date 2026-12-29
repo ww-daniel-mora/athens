@@ -2,7 +2,7 @@ import {
     createMcpHandler, getOAuthProtectedResourceMetadataUrl, OAuthError, OAuthErrorCode, requireBearerAuth,
     type OAuthProtectedResourceMetadata, type OAuthTokenVerifier,
 } from '@modelcontextprotocol/server';
-import { body, connect, Refused } from './athens.ts';
+import { body, connect, graphsOf, Refused } from './athens.ts';
 import { athensServer } from './server.ts';
 
 /** Where a client can get access without a token that someone made in Athens. */
@@ -48,7 +48,7 @@ const metadata = ({ resource, issuer }: Provider) => Response.json({
 /** Answers the requests of MCP clients for the Athens at `athensUrl`. */
 export const handler = (athensUrl: string, provider?: Provider) => {
     const mcp = createMcpHandler(
-        ({ authInfo }) => athensServer(connect(athensUrl, authInfo!.token), authInfo!.scopes.includes('write')),
+        ({ authInfo }) => athensServer(graphsOf(athensUrl, authInfo!.token), authInfo!.scopes.includes('write')),
         { onerror: error => console.error(error) },
     );
     const metadataUrl = provider && getOAuthProtectedResourceMetadataUrl(provider.resource);

@@ -12,11 +12,10 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events]
-    [athens.events.auth]
-    [athens.events.users]
     [athens.features.graph.core           :as graph]
     [athens.features.reactions.core       :as reactions]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.subs]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is testing use-fixtures]]
@@ -64,11 +63,11 @@
 (defn- signed-in!
   "An app state where `me` is signed in, and Athens has reactions on."
   [me]
-  (reset! rf-db/app-db {:something              "else"
-                        :auth/current-user      {:user/uid me}
-                        :auth/instance-features {:reactions true}
-                        :users/directory        [{:user/uid ada :user/display-name "Ada Lovelace"}
-                                                 {:user/uid grace :user/display-name "grace"}]})
+  (reset! rf-db/app-db (-> {:something       "else"
+                            :users/directory [{:user/uid ada :user/display-name "Ada Lovelace"}
+                                              {:user/uid grace :user/display-name "grace"}]}
+                           (session/account-changed {:user/uid me})
+                           (session/parts-changed {:reactions true})))
   (rf/clear-subscription-cache!)
   (rf/reg-event-fx :resolve-transact-forward
                    (fn [_ [_ event]]
@@ -192,9 +191,9 @@
             (is (nil? (.querySelector container "button")))))
         (testing "draws nothing when this Athens has reactions off"
           (draw! [reactions/shown note given])
-          (act! #(swap! rf-db/app-db assoc :auth/instance-features {:reactions false}))
+          (act! #(swap! rf-db/app-db session/parts-changed {:reactions false}))
           (is (nil? (.querySelector container "button")))
-          (act! #(swap! rf-db/app-db assoc :auth/instance-features {:reactions true}))
+          (act! #(swap! rf-db/app-db session/parts-changed {:reactions true}))
           (is (= ["👍3" "👎1"] (chips container))))))))
 
 
@@ -331,10 +330,10 @@
           (is (= {"👎" #{ada grace}} (reacted reply)))
           (is (nil? (reactions-property note))))
         (testing "draws nothing when this Athens has reactions off, and a view follows"
-          (act! #(swap! rf-db/app-db assoc :auth/instance-features {:reactions false}))
+          (act! #(swap! rf-db/app-db session/parts-changed {:reactions false}))
           (is (= 0 (count (choices))))
           (is (nil? (.querySelector js/document "[data-part=item-group-label]")))
-          (act! #(swap! rf-db/app-db assoc :auth/instance-features {:reactions true}))
+          (act! #(swap! rf-db/app-db session/parts-changed {:reactions true}))
           (is (= 8 (count (choices)))))))))
 
 

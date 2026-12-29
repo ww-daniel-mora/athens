@@ -30,19 +30,25 @@
   {:of-account true})
 
 
+(defn- at-most
+  "What a token may do in a graph where the agents of its person may do `allowed`."
+  [allowed access]
+  (if (= :write allowed access) :write :read))
+
+
 (def wrap-graph
-  "Refuses whoever is not in the graph, and any token for another graph than the first:
-  nobody has said yet what an agent may do there. The answer is the one for a graph that
-  is not there."
+  "Refuses whoever is not in the graph, and a token when its person lets no agents into it.
+  The answer is the one for a graph that is not there. A token can then do no more here than
+  that person said."
   {:name    ::wrap-graph
    :compile (fn [{:keys [of-account]} _]
               (when-not of-account
                 (fn [handler store graph]
-                  (fn [{:keys [actor] :as request}]
-                    (if (and (or (= graph-access/first-graph graph) (nil? (sign-in/bearer-token request)))
-                             (graph-access/in? store graph (:user/uid actor)))
-                      (handler request)
-                      (problem/not-found "There is no such graph."))))))})
+                  (fn [{:keys [actor access] :as request}]
+                    (let [allowed (graph-access/agent-access store graph (:user/uid actor))]
+                      (if (or (nil? allowed) (and access (= :none allowed)))
+                        (problem/not-found "There is no such graph.")
+                        (handler (cond-> request access (update :access (partial at-most allowed))))))))))})
 
 
 (def session-only
@@ -66,5 +72,5 @@
                   (fn [{:keys [access] :as request}]
                     (cond
                       (or (nil? access) (enough access)) (handler request)
-                      (= :write needed) (problem/forbidden "This token can only read.")
+                      (= :write needed) (problem/forbidden "This token can only read here.")
                       :else             (problem/forbidden "A token cannot do this. Sign in to Athens instead."))))))})

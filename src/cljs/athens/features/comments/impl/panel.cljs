@@ -16,6 +16,7 @@
     [athens.features.graph.core      :as graph]
     [athens.features.people.core     :as people]
     [athens.features.reactions.core  :as reactions]
+    [athens.features.session.core    :as session]
     [athens.lib.links.core           :as links]
     [athens.lib.logging.core         :as log]
     [athens.parse-renderer           :as parse-renderer]
@@ -66,7 +67,6 @@
         ;; between consecutive key events and drop characters while
         ;; typing fast.
         value-atom        (atom string)
-        current-user      (rf/subscribe [:auth/current-user])
         show-edit-atom?   (r/atom true)]
 
     (fn [{:keys [string time author is-followup? edited?] :as item}]
@@ -75,7 +75,7 @@
         (reset! value-atom string))
       (let [linked-refs-count       (graph/link-count uid)
             human-timestamp         (timeAgo time)
-            current-user-is-author? (threads/mine? @current-user item)
+            current-user-is-author? (threads/mine? (session/me) item)
             properties              (:block/properties (graph/block uid))
             menu                    (r/as-element (create-menu item current-user-is-author?))]
         [:> CommentContainer {:menu menu :isFollowUp is-followup? :isEdited edited?}

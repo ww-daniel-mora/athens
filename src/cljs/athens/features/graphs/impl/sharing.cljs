@@ -1,0 +1,190 @@
+(ns ^:no-doc athens.features.graphs.impl.sharing
+  "Who is in a graph, what your agents may do there, and what an admin sees of all graphs.
+  Each change is made at once, without the form being saved."
+  (:require
+    [athens.features.graphs.impl.known :as known]
+    [athens.features.session.core      :as session]
+    [athens.lib.problem.core           :as problem]
+    [athens.lib.wire.core              :as wire]
+    [re-frame.core                     :as rf]))
+
+
+(rf/reg-sub ::error (fn [db _] (::error db)))
+(rf/reg-sub ::invite (fn [db _] (::invite db)))
+
+
+(defn- ask
+  "Sends a request. What was said about the one before goes away."
+  [db request]
+  {:db  (dissoc db ::error ::invite)
+   :api (merge {:on-failure [::refused]} request)})
+
+
+(defn- path
+  [graph & parts]
+  (apply str "/graphs/" graph parts))
+
+
+(rf/reg-event-db
+  ::refused
+  (fn [db [_ response]]
+    (assoc db ::error (problem/detail response))))
+
+
+(rf/reg-event-db ::forget (fn [db _] (dissoc db ::error ::invite)))
+
+
+;; People
+
+(rf/reg-event-fx
+  ::add-person
+  (fn [{:keys [db]} [_ graph email]]
+    (ask db {:method     :post
+             :path       (path graph "/people")
+             :body       {:email email}
+             :read       (known/reader db)
+             :on-success [::known/changed]
+             :on-failure [::not-added graph email]})))
+
+
+;; Only an admin makes accounts. Anyone else is told what the server says.
+(rf/reg-event-db
+  ::not-added
+  (fn [db [_ graph email {:keys [body] :as response}]]
+    (cond
+      (not= "urn:athens:problem:no-account" (:type body))
+      (assoc db ::error (problem/detail response))
+
+      (= :admin (:user/role (session/me db)))
+      (assoc db ::invite {:state :offered :graph graph :email email :by-email? (session/can? db :email)})
+
+      :else
+      (assoc db ::error (str (problem/detail response) " An admin of this Athens can invite them.")))))
+
+
+(rf/reg-event-fx
+  ::invite
+  (fn [{:keys [db]} _]
+    (let [{:keys [graph email by-email?]} (::invite db)]
+      (ask db {:method     :post
+               :path       "/admin/invites"
+               :body       (cond-> {:kind (if by-email? "email" "link") :role "member" :graph graph}
+                             by-email? (assoc :email email))
+               :on-success [::invited email]}))))
+
+
+(rf/reg-event-db
+  ::invited
+  (fn [db [_ email {:keys [url]}]]
+    ;; Without a public address of its own, the server gives a link without the server.
+    (assoc db ::invite (if url
+                         {:state :link :url (.-href (js/URL. url (.-origin js/location)))}
+                         {:state :sent :email email}))))
+
+
+(rf/reg-event-fx
+  ::change-role
+  (fn [{:keys [db]} [_ graph person role]]
+    (ask db {:method     :patch
+             :path       (path graph "/people/" person)
+             :body       {:role role}
+             :read       (known/reader db)
+             :on-success [::known/changed]})))
+
+
+(rf/reg-event-fx
+  ::remove-person
+  (fn [{:keys [db]} [_ graph person]]
+    (ask db {:method     :delete
+             :path       (path graph "/people/" person)
+             :on-success [::known/load]})))
+
+
+(rf/reg-event-fx
+  ::leave
+  (fn [{:keys [db]} [_ graph]]
+    (ask db {:method     :delete
+             :path       (path graph "/people/" (:user/uid (session/me db)))
+             :on-success [::left]})))
+
+
+;; A new start, as what is open belongs to the graph. The address of the server goes on to
+;; another graph when it has to.
+(rf/reg-event-fx
+  ::left
+  (fn [_ _]
+    {::known/remember!        {:last "/"}
+     ::known/replace-address! "/"}))
+
+
+;; Agents
+
+(rf/reg-event-fx
+  ::let-agents
+  (fn [{:keys [db]} [_ graph access]]
+    (ask db {:method     :put
+             :path       (path graph "/agents")
+             :body       {:access access}
+             :read       (known/reader db)
+             :on-success [::known/changed]})))
+
+
+;; For an admin
+
+(defn- read-summary
+  [json]
+  (-> (wire/internal json)
+      (update :color keyword)
+      (update :owners (partial mapv :display-name))))
+
+
+(rf/reg-sub ::every (fn [db _] (::every db)))
+(rf/reg-sub ::accounts (fn [db _] (::accounts db)))
+(rf/reg-sub ::every-error (fn [db _] (::every-error db)))
+
+
+(rf/reg-event-fx
+  ::load-every
+  (fn [{:keys [db]} _]
+    {:db (dissoc db ::every-error)
+     :fx [[:api {:path       "/admin/graphs"
+                 :all?       true
+                 :read       read-summary
+                 :on-success [::every-loaded]
+                 :on-failure [::every-refused]}]]}))
+
+
+(rf/reg-event-fx
+  ::every-loaded
+  (fn [{:keys [db]} [_ graphs]]
+    (cond-> {:db (assoc db ::every graphs)}
+      ;; To choose an owner from.
+      (some (comp empty? :owners) graphs)
+      (assoc :api {:path       "/admin/users"
+                   :all?       true
+                   :read       session/read-account
+                   :on-success [::accounts-loaded]
+                   :on-failure [::every-refused]}))))
+
+
+(rf/reg-event-db
+  ::accounts-loaded
+  (fn [db [_ accounts]]
+    (assoc db ::accounts (filterv (comp #{:active} :user/status) accounts))))
+
+
+(rf/reg-event-db
+  ::every-refused
+  (fn [db [_ response]]
+    (assoc db ::every-error (problem/detail response))))
+
+
+(rf/reg-event-fx
+  ::name-owner
+  (fn [{:keys [db]} [_ graph person]]
+    {:db  (dissoc db ::every-error)
+     :api {:method     :put
+           :path       (str "/admin/graphs/" graph "/owner")
+           :body       {:user person}
+           :on-success [::load-every]
+           :on-failure [::every-refused]}}))

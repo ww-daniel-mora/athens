@@ -70,7 +70,7 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   await page.goto('/');
   await page.waitForSelector('[data-athens-ready="true"]');
 
-  // The admin's own in-memory user directory (athens.events.users) used
+  // The admin's own in-memory user directory (athens.features.people) used
   // to be fetched only at that session's own login/profile-update, never
   // when a DIFFERENT account joined mid-session - without this,
   // people/mentioned would silently find no match for a brand new
@@ -120,7 +120,7 @@ const leaveSettings = async (page: Page) => {
 // Grid {:as "section"}); scoping to the one whose own heading is
 // "Notifications" - not just any label with matching text on the page -
 // is required, not optional: the e2e account is always admin, so the
-// admin-only "Experimental features" card (instance-features-comp) is on
+// admin-only "Experimental features" card (server-settings.view/parts-card) is on
 // the same page and has its own, unrelated "Comments" switch (confirmed
 // live: an unscoped locator for "Comments" resolved to both).
 const notificationsCard = (page: Page) =>

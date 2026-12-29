@@ -8,6 +8,7 @@
     [athens.db                            :as db]
     [athens.events]
     [athens.features.page-history.core    :as page-history]
+    [athens.features.session.core         :as session]
     [athens.lib.undo.core                 :as undo]
     [athens.lib.wire.core                 :as wire]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
@@ -95,10 +96,11 @@
      (rf/reg-fx :navigate! (fn [[_ params]] (rf/dispatch [::went-to (:title params)])))
      (rf/reg-event-db ::went-to (fn [db [_ title id]] (assoc-in db [:current-route :path-params] {:title title :id id})))
      (reset! rf-db/app-db
-             (undo/reset {:current-route           {:path-params {:title "Elsewhere"}}
-                          :users/directory         [#:user{:uid "ann" :display-name "Ann"}]
-                          :auth/current-user       {:user/display-name "Ann"}
-                          :remote/rollback-tx-data {}}))
+             (-> {:current-route           {:path-params {:title "Elsewhere"}}
+                  :users/directory         [#:user{:uid "ann" :display-name "Ann"}]
+                  :remote/rollback-tx-data {}}
+                 (session/account-changed {:user/display-name "Ann"})
+                 (undo/reset)))
      (let [request-frame js/window.requestAnimationFrame]
        (set! js/window.requestAnimationFrame #(reset! frame %))
        (try (check)

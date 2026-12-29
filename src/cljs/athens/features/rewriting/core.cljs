@@ -21,6 +21,7 @@
     [athens.features.editor.core          :as editor]
     [athens.features.outline.core         :as outline]
     [athens.features.queries.core         :as queries]
+    [athens.features.session.core         :as session]
     [athens.lib.editor-elements.core      :as editor-elements]
     [athens.lib.embeds.core               :as embeds]
     [athens.util                          :as util]
@@ -142,7 +143,7 @@
   "Checks whether the server has a language model. Takes the app state. Without it, a
   view that calls this updates when the answer changes."
   ([] @(rf/subscribe [::enabled?]))
-  ([db] (boolean (:auth/text-cleanup-enabled? db))))
+  ([db] (session/can? db :text-cleanup)))
 
 
 (rf/reg-sub ::enabled? (fn [db _] (enabled? db)))

@@ -16,6 +16,7 @@
     [athens.features.notifications.core   :as notifications]
     [athens.features.people.core          :as people]
     [athens.features.properties.core      :as properties]
+    [athens.features.session.core         :as session]
     [athens.features.sync.core            :as sync]
     [athens.lib.logging.core              :as log]
     [athens.lib.undo.core                 :as undo]
@@ -158,7 +159,7 @@
   (let [dsdb        @db/dsdb
         undo?       (undo-resolver/undo? event)
         presence-id (:username (presence.subs/current-user-value db))
-        user-uid    (get-in db [:auth/current-user :user/uid])
+        user-uid    (:user/uid (session/me db))
         ;; The server finds out for itself who it is. These are for the graph here.
         event       (cond-> event
                       presence-id (common-events/add-presence presence-id)

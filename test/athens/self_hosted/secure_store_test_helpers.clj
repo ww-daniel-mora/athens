@@ -69,8 +69,6 @@
        uid email (accounts/normalize-email email) display-name
        (name role) (name status) (secrets/hash-password "test-only-password")
        timestamp timestamp revoked-at])
-    (jdbc/execute-one!
-      (:datasource store)
-      ["INSERT INTO graph_members (graph_uid, user_uid, role, added_at) VALUES (?, ?, ?, ?)"
-       graph-access/first-graph uid (if (= :admin role) "owner" "member") timestamp])
+    (jdbc/with-transaction [tx (:datasource store)]
+                           (graph-access/join! tx graph-access/first-graph {:user/uid uid :user/role role :user/created-at timestamp}))
     (accounts/active store uid)))

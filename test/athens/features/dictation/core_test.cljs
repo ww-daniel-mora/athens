@@ -12,6 +12,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.link-offers.core     :as link-offers]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.lib.dates.core                :as dates]
     [athens.lib.editor-elements.core      :as editor-elements]
     [athens.lib.embeds.core               :as embeds]
@@ -180,13 +181,13 @@
 
 (deftest whether-the-user-can-dictate
   (testing "yes, with a speech service and a browser that records"
-    (is (true? (dictation/enabled? {:auth/transcription-enabled? true}))))
+    (is (true? (dictation/enabled? (session/signed-in {} {:transcription-enabled true})))))
   (testing "no, without a speech service"
     (is (false? (dictation/enabled? {})))
-    (is (false? (dictation/enabled? {:auth/transcription-enabled? false}))))
+    (is (false? (dictation/enabled? (session/signed-in {} {:transcription-enabled false})))))
   (testing "no, on a page that gets no microphone"
     (set-global! js/navigator "mediaDevices" js/undefined)
-    (is (false? (dictation/enabled? {:auth/transcription-enabled? true})))))
+    (is (false? (dictation/enabled? (session/signed-in {} {:transcription-enabled true}))))))
 
 
 (deftest the-stages
@@ -408,7 +409,7 @@
     (testing "is not there without a speech service"
       (is (nil? (dictation/button))))
     (testing "starts, gives up what waits for the microphone, and stops"
-      (swap! rf-db/app-db assoc :auth/transcription-enabled? true)
+      (swap! rf-db/app-db session/signed-in {:transcription-enabled true})
       (is (= :none (dictation/button)))
       (dictation/press!)
       (is (= :asking (dictation/button)))

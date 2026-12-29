@@ -55,10 +55,12 @@ These hold for every route, so after two or three you can guess the rest.
 
 A server can hold several graphs. The addresses in this document are those of the first
 one. Any other graph has the same addresses after `/g/{uid}`, such as
-`/g/k7m2p9q4x8aa/api/v1/pages`, for someone who is signed in and in that graph. An access
-token works only in the first graph.
+`/g/k7m2p9q4x8aa/api/v1/pages`, for whoever is in that graph. An access token
+works there as far as its owner lets agents in, which is `agentAccess` of the graph: `none`,
+`read` or `write`. A new graph starts with `none`.
 
-`GET /graphs` lists the graphs of the person who is signed in, each with its `address`.
+`GET /graphs` lists the graphs of the person who is signed in, each with its `address`. For a
+token it lists the graphs that it can read.
 
 ## Read what is around a page or a block
 

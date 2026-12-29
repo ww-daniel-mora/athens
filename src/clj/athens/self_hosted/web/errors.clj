@@ -63,6 +63,11 @@
    :wrong-invite-kind      400
    :admin-required         403
    :owner-required         403
+   :no-account             409
+   :in-graph               409
+   :not-in-graph           409
+   :last-owner             409
+   :has-owner              409
    :delivery-failed        503})
 
 

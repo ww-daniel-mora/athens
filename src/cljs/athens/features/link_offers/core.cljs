@@ -20,6 +20,7 @@
     [athens.common-db        :as common-db]
     [athens.db               :as db]
     [athens.events.when-here :as when-here]
+    [athens.features.session.core :as session]
     [athens.lib.editor-elements.core  :as editor-elements]
     [athens.lib.links.core   :as links]
     [clojure.string          :as str]
@@ -70,7 +71,7 @@
   (fn [{:keys [db]} [_ uid place text]]
     (let [id    (random-uuid)
           paths (cond-> {:mentions "/mentions"}
-                  (:auth/page-suggestions-enabled? db) (assoc :pages "/suggested-pages"))]
+                  (session/can? db :page-suggestions) (assoc :pages "/suggested-pages"))]
       (if (or (str/blank? text) (< longest (count text)))
         {:db (dissoc db ::current)}
         {:db (assoc db ::current {:id id :uid uid :place place :text text :waiting (set (keys paths))})

@@ -194,6 +194,19 @@
       {:status 403 :body {:error "This origin may not connect."}})))
 
 
+(defn- refuse-websocket
+  "Opens a connection that refuses every message. A browser does not tell the client why
+  the server did not open one, so the client would go on trying."
+  [request]
+  (if (same-origin? request)
+    (http/as-channel request
+                     {:on-receive (fn [channel message]
+                                    (if-some [id (:event/id (try (common-events/deserialize message) (catch Exception _ nil)))]
+                                      (clients/send! channel (presence/unauthenticated id))
+                                      (http/close channel)))})
+    {:status 403 :body {:error "This origin may not connect."}}))
+
+
 (defn- make-ws-route
   [datascript op-log config secure-store]
   (compojure/routes
@@ -297,14 +310,15 @@
 
 (defn- make-graphs-handler
   "Everything in `/g/`: the graphs besides the first. A graph is loaded only for someone
-  who is in it. For anyone else, and for a token, it is not there.
+  who is in it, and for a token only when that person lets agents in. For anyone else it is
+  not there.
 
   `first-api` answers what is not about a graph, so that signing in works at each address,
   with one limit for all. The files of the client are those of the first graph, so that a
   browser keeps one copy of them. `graph-handler` makes the handler of a graph from its
   components."
-  [first-api secure-store graphs graph-handler]
-  (fn [{address :uri :keys [session] :as request}]
+  [first-api secure-store read-access-token graphs graph-handler]
+  (fn [{address :uri :as request}]
     (when-some [{:keys [graph uri]} (graph-address/parse address)]
       (let [request (assoc request :uri uri)]
         (cond
@@ -321,12 +335,13 @@
           (ring.response/redirect uri)
 
           :else
-          (if-some [{:keys [ledger]} (when-not (sign-in/bearer-token request)
-                                       (some->> (sign-in/signed-in secure-store session)
-                                                :user/uid
-                                                (graph-access/ledger secure-store graph)))]
-            ((graphs/open! graphs graph ledger graph-handler) request)
-            (problem/not-found "There is no such graph.")))))))
+          (let [ledger (when-some [{:keys [token/access] :user/keys [uid]} (sign-in/caller secure-store read-access-token request)]
+                         (when-not (and access (= :none (graph-access/agent-access secure-store graph uid)))
+                           (:ledger (graph-access/ledger secure-store graph uid))))]
+            (cond
+              ledger                ((graphs/open! graphs graph ledger graph-handler) request)
+              (:websocket? request) (refuse-websocket request)
+              :else                 (problem/not-found "There is no such graph."))))))))
 
 
 (defn make-metrics-handler
@@ -418,17 +433,22 @@
   wrap-format like every other error response)."
   [{:keys [datascript op-log config metrics oidc secure-store invitation-mailer meaning graphs]}]
   (let [asset-store   (web.assets/make-store (-> config :config :assets) (-> config :config :encryption :key))
+        blocks-of     (fn [{:graph/keys [uid ledger]}]
+                        (if (= graph-access/first-graph uid)
+                          (graphs/count-blocks @(:conn datascript))
+                          (graphs/blocks-in graphs uid ledger)))
         graph-handler (fn [{:keys [datascript op-log meaning]}]
                         {:ws  (make-ws-route datascript op-log config secure-store)
                          :api (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer
                                                    {:read-access-token (:read-access-token oidc)
-                                                    :meaning           (:meaning meaning)})})
+                                                    :meaning           (:meaning meaning)
+                                                    :blocks-of         blocks-of})})
         {:keys [ws api]} (graph-handler {:datascript datascript :op-log op-log :meaning meaning})]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
                           (single-sign-on/routes secure-store oidc (-> config :config :oidc :issuer) directory/welcome!)
                           (web.errors/wrap-unavailable
-                            (make-graphs-handler api secure-store graphs
+                            (make-graphs-handler api secure-store (:read-access-token oidc) graphs
                                                  #(let [{:keys [ws api]} (graph-handler %)]
                                                     (compojure/routes (make-health-check-route (:datascript %) (:op-log %) secure-store)
                                                                       ws

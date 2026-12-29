@@ -1,8 +1,8 @@
 (ns athens.features.graph-access.core
-  "Which graphs there are, and who is in them.
+  "Which graphs there are, who is in them, and what the agents of each person may do there.
 
-  A function takes the store first. `join-first!` takes an open next.jdbc transaction of
-  the store instead.
+  A function takes the store first. `join!` and `require-owner!` take an open next.jdbc
+  transaction of the store instead.
 
   A graph is a map with these keys:
 
@@ -10,8 +10,12 @@
   - `:graph/name`, a text of 1 to 60 characters
   - `:graph/color`, one of `colors`
   - `:graph/role`, the role of the account that asks, `:owner` or `:member`
+  - `:graph/agent-access`, what the agents of the account that asks may do in it, `:none`,
+    `:read` or `:write`. `:write` includes `:read`.
   - `:graph/created-at`, an instant in UTC as ISO 8601 text
-  - `:graph/people`, as `people` returns them
+  - `:graph/people`, as `people` returns them, each also with their `:graph/role`
+
+  A graph has at least one owner. Only taking an account away can leave it without one.
 
   A refusal is an ex-info with `{:refused kind}` as its data."
   (:require
@@ -28,7 +32,7 @@
 
 (def first-graph
   "The uid of the graph that every installation has. Its ledger is the one in the
-  configuration, and everyone with an account is in it."
+  configuration. Whoever gets an account without an invite to another graph is in it."
   "first")
 
 
@@ -46,18 +50,20 @@
   [db graph-uid]
   (mapv (fn [row]
           {:user/uid          (:user-uid row)
-           :user/display-name (:display-name row)})
+           :user/display-name (:display-name row)
+           :graph/role        (keyword (:role row))})
         (queries/people-of-graph db {:graph_uid graph-uid})))
 
 
 (defn- ->graph
   [db {:keys [graph-uid] :as row}]
-  {:graph/uid        graph-uid
-   :graph/name       (:name row)
-   :graph/color      (keyword (:color row))
-   :graph/role       (keyword (:role row))
-   :graph/created-at (:created-at row)
-   :graph/people     (people-of db graph-uid)})
+  {:graph/uid          graph-uid
+   :graph/name         (:name row)
+   :graph/color        (keyword (:color row))
+   :graph/role         (keyword (:role row))
+   :graph/agent-access (keyword (:agent-access row))
+   :graph/created-at   (:created-at row)
+   :graph/people       (people-of db graph-uid)})
 
 
 (defn- row-of-member
@@ -69,6 +75,15 @@
   [db graph-uid user-uid]
   (or (row-of-member db graph-uid user-uid)
       (fail! :not-found "There is no such graph.")))
+
+
+(defn require-owner!
+  "Refuses with `:not-found` whoever is not in the graph, as `ledger` returns nil, and with
+  `:owner-required` whoever is in it and is no owner. Needs a transaction. Returns nil."
+  [tx graph-uid user-uid]
+  (when-not (= "owner" (:role (require-graph! tx graph-uid user-uid)))
+    (fail! :owner-required "Only an owner of a graph can change it."))
+  nil)
 
 
 (defn ledger
@@ -86,6 +101,13 @@
   (some? (ledger store graph-uid user-uid)))
 
 
+(defn agent-access
+  "Returns what the agents of this account may do in the graph now, `:none`, `:read` or
+  `:write`. Returns nil where `ledger` does."
+  [store graph-uid user-uid]
+  (some-> (row-of-member (:datasource store) graph-uid user-uid) :agent-access keyword))
+
+
 (defn people
   "Returns who is in a graph, by display name, for someone who is in it. Each is a map
   with `:user/uid` and `:user/display-name`. Accounts that were taken away are left out.
@@ -94,7 +116,7 @@
   [store graph-uid user-uid]
   (jdbc/with-transaction [tx (:datasource store)]
                          (require-graph! tx graph-uid user-uid)
-                         (people-of tx graph-uid)))
+                         (mapv #(dissoc % :graph/role) (people-of tx graph-uid))))
 
 
 (defn mine
@@ -130,8 +152,19 @@
     (apply str (repeatedly 12 #(nth uid-letters (.nextInt random (count uid-letters)))))))
 
 
+(defn- insert-member!
+  "Agents could use the first graph before there were others, so there they still can."
+  [tx graph-uid user-uid role timestamp]
+  (queries/insert-graph-member! tx {:graph_uid    graph-uid
+                                    :user_uid     user-uid
+                                    :role         (name role)
+                                    :agent_access (if (= first-graph graph-uid) "write" "none")
+                                    :now          timestamp}))
+
+
 (defn make!
-  "Makes a graph that only this account is in, as its owner, and returns it. `:name` is
+  "Makes a graph that only this account is in, as its owner, and returns it. No agent may
+  use it. `:name` is
   text, and spaces at its ends are cut off. `:color` names one of `colors`, as a keyword
   or as text.
 
@@ -150,10 +183,7 @@
                                                       :color     (name (require-color color))
                                                       :ledger    (str first-ledger "-graph-" graph-uid)
                                                       :now       timestamp})
-                           (queries/insert-graph-member! tx {:graph_uid graph-uid
-                                                             :user_uid  user-uid
-                                                             :role      "owner"
-                                                             :now       timestamp})
+                           (insert-member! tx graph-uid user-uid :owner timestamp)
                            (->graph tx (require-graph! tx graph-uid user-uid)))))
 
 
@@ -161,13 +191,12 @@
   "Changes the `:name`, the `:color`, or both, of a graph, and returns it. A key that is
   nil or missing stays as it is. Both are as `make!` takes them.
 
-  Only an owner of the graph can. Refuses with `:not-found` as `people` does, with
-  `:owner-required`, `:invalid-graph-name` or `:invalid-graph-color`."
+  Only an owner of the graph can. Refuses as `require-owner!` does, and with
+  `:invalid-graph-name` or `:invalid-graph-color`."
   [store user-uid graph-uid {:keys [color] graph-name :name}]
   (jdbc/with-transaction [tx (:datasource store)]
+                         (require-owner! tx graph-uid user-uid)
                          (let [graph (require-graph! tx graph-uid user-uid)]
-                           (when-not (= "owner" (:role graph))
-                             (fail! :owner-required "Only an owner of a graph can change it."))
                            (queries/update-graph!
                              tx {:graph_uid graph-uid
                                  :name      (if (some? graph-name) (require-name graph-name) (:name graph))
@@ -175,13 +204,157 @@
                            (->graph tx (require-graph! tx graph-uid user-uid)))))
 
 
-(defn join-first!
-  "Puts a new account in the first graph, an admin as an owner of it and anyone else as a
-  member. `account` is as `athens.features.accounts.core` describes it. Needs a
-  transaction. Returns nil."
-  [tx {:user/keys [uid role created-at]}]
-  (queries/insert-graph-member! tx {:graph_uid first-graph
-                                    :user_uid  uid
-                                    :role      (if (= :admin role) "owner" "member")
-                                    :now       created-at})
+(defn let-agents!
+  "Says what the agents of this account may do in a graph from now on, `:none`, `:read` or
+  `:write`, as a keyword or as text, and returns the graph. It is about all agents and
+  tokens of the account, and about nobody else's.
+
+  Refuses with `:not-found` as `people` does, and with `:invalid-agent-access`."
+  [store user-uid graph-uid access]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (let [{:keys [role]} (require-graph! tx graph-uid user-uid)
+                               access         (or (#{:none :read :write} (keyword access))
+                                                  (fail! :invalid-agent-access "Agents may do `none`, `read` or `write`."))]
+                           (queries/update-graph-member! tx {:graph_uid    graph-uid
+                                                             :user_uid     user-uid
+                                                             :role         role
+                                                             :agent_access (name access)})
+                           (->graph tx (require-graph! tx graph-uid user-uid)))))
+
+
+;; Who is in a graph
+
+(defn join!
+  "Puts a new account in a graph. In the first graph an admin is an owner, and in any other
+  everyone is a member. `account` is as `athens.features.accounts.core` describes it. Needs
+  a transaction. Returns nil."
+  [tx graph-uid {:user/keys [uid role created-at]}]
+  (insert-member! tx graph-uid uid (if (and (= first-graph graph-uid) (= :admin role)) :owner :member) created-at)
   nil)
+
+
+(defn add-person!
+  "Puts the account with this email address in a graph, as a member, and returns the graph.
+  Case and spaces at the ends of the address do not count.
+
+  Only an owner of the graph can. Refuses as `require-owner!` does, and with:
+
+  - `:invalid-email`, as `accounts/normalize-email` does
+  - `:no-account` when no active account has the address
+  - `:in-graph` for someone who is in the graph already"
+  [store user-uid graph-uid email]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-owner! tx graph-uid user-uid)
+                         (let [{:user/keys [uid]} (or (accounts/of-address tx email)
+                                                      (fail! :no-account "Nobody here has an account with this email address."))]
+                           (when (row-of-member tx graph-uid uid)
+                             (fail! :in-graph "This person is in the graph already."))
+                           (insert-member! tx graph-uid uid :member (str (Instant/now)))
+                           (->graph tx (require-graph! tx graph-uid user-uid)))))
+
+
+(defn- keep-an-owner!
+  "Refuses when this account is the only active owner of the graph."
+  [tx graph-uid user-uid]
+  (when (= [user-uid] (keep #(when (= :owner (:graph/role %)) (:user/uid %)) (people-of tx graph-uid)))
+    (fail! :last-owner "A graph needs an owner. Make someone else an owner first.")))
+
+
+(defn- require-person!
+  [tx graph-uid user-uid]
+  (or (row-of-member tx graph-uid user-uid)
+      (fail! :not-in-graph "This person is not in the graph.")))
+
+
+(defn- set-role!
+  [tx graph-uid user-uid role]
+  (queries/update-graph-member! tx {:graph_uid    graph-uid
+                                    :user_uid     user-uid
+                                    :role         (name role)
+                                    :agent_access (:agent-access (require-person! tx graph-uid user-uid))}))
+
+
+(defn change-role!
+  "Makes someone in a graph an `:owner` or a `:member`, as a keyword or as text, and returns
+  the graph. An owner can do so for themselves too.
+
+  Only an owner of the graph can. Refuses as `require-owner!` does, and with:
+
+  - `:invalid-role`
+  - `:not-in-graph` for someone who is not in the graph
+  - `:last-owner` when the graph would have no owner"
+  [store user-uid graph-uid person-uid role]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-owner! tx graph-uid user-uid)
+                         (let [role (or (#{:owner :member} (keyword role))
+                                        (fail! :invalid-role "Role must be owner or member."))]
+                           (require-person! tx graph-uid person-uid)
+                           (when (= :member role)
+                             (keep-an-owner! tx graph-uid person-uid))
+                           (set-role! tx graph-uid person-uid role)
+                           (->graph tx (require-graph! tx graph-uid user-uid)))))
+
+
+(defn remove-person!
+  "Takes someone out of a graph, and returns who is left, as `people` does. What they wrote
+  stays. Everyone can take themselves out, and an owner of the graph anyone.
+
+  Refuses as `require-owner!` does. Refuses with `:not-in-graph` someone who is not in the
+  graph, and with `:last-owner` the only owner, also when nobody else is in the graph."
+  [store user-uid graph-uid person-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (if (= user-uid person-uid)
+                           (require-graph! tx graph-uid user-uid)
+                           (require-owner! tx graph-uid user-uid))
+                         (require-person! tx graph-uid person-uid)
+                         (keep-an-owner! tx graph-uid person-uid)
+                         (queries/delete-graph-member! tx {:graph_uid graph-uid :user_uid person-uid})
+                         (mapv #(dissoc % :graph/role) (people-of tx graph-uid))))
+
+
+;; For an admin of the server
+
+(defn- ->summary
+  [db {:keys [graph-uid] :as row}]
+  {:graph/uid        graph-uid
+   :graph/name       (:name row)
+   :graph/color      (keyword (:color row))
+   :graph/created-at (:created-at row)
+   :graph/ledger     (:ledger row)
+   :graph/owners     (into [] (comp (filter #(= :owner (:graph/role %)))
+                                    (map #(dissoc % :graph/role)))
+                           (people-of db graph-uid))})
+
+
+(defn all
+  "Returns every graph of this installation, the oldest first, for an admin, who need not be
+  in them. It says no more than who the owners are: `:graph/uid`, `:graph/name`,
+  `:graph/color`, `:graph/created-at`, `:graph/owners`, which are as `people` returns them,
+  and `:graph/ledger`, nil for the first graph.
+
+  Refuses as `accounts/require-admin!` does."
+  [store user-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (accounts/require-admin! tx user-uid)
+                         (mapv #(->summary tx %) (queries/all-graphs tx {}))))
+
+
+(defn name-owner!
+  "Makes someone who is in a graph an owner of it, for an admin, when it has no owner any
+  more. Returns the graph as `all` does. It lets nobody into the graph.
+
+  Refuses as `accounts/require-admin!` does, and with:
+
+  - `:not-found` when there is no such graph
+  - `:has-owner` when the graph has an owner
+  - `:not-in-graph` for someone who is not in the graph"
+  [store user-uid graph-uid person-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (accounts/require-admin! tx user-uid)
+                         (let [summary #(some (fn [row] (when (= graph-uid (:graph-uid row)) (->summary tx row)))
+                                              (queries/all-graphs tx {}))
+                               graph   (or (summary) (fail! :not-found "There is no such graph."))]
+                           (when (seq (:graph/owners graph))
+                             (fail! :has-owner "This graph has an owner."))
+                           (set-role! tx graph-uid person-uid :owner)
+                           (summary))))

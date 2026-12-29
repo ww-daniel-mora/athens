@@ -18,6 +18,7 @@
     [athens.features.pages.core           :as pages]
     [athens.features.records.core         :as records]
     [athens.features.right-sidebar.core   :as sidebar]
+    [athens.features.session.core         :as session]
     [athens.lib.dates.core                :as dates]
     [athens.lib.undo.core                 :as undo]
     [athens.screen                        :as screen]
@@ -65,9 +66,10 @@
     (rf/reg-fx :navigate! #(swap! went conj (vec %)))
     (reset! went [])
     (reset! rf-db/app-db
-            (undo/reset {:auth/current-user       {:user/uid "ada" :user/display-name "Ada"}
-                         :remote/rollback-tx-data {}
-                         :something/else          7}))
+            (-> {:remote/rollback-tx-data {}
+                 :something/else          7}
+                (session/account-changed {:user/uid "ada" :user/display-name "Ada"})
+                (undo/reset)))
     (check)))
 
 
