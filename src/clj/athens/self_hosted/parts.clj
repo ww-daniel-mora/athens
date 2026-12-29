@@ -37,7 +37,7 @@
   (let [filters (dissoc question :near :distance :depth :order)]
     (if-some [centre (:db/id (d/entity db [:block/uid near]))]
       (up-to n #(near/place db %) :e
-             (near/blocks db centre
+             (near/blocks db [centre]
                           (cond-> (select-keys question [:distance :depth :order])
                             (seq filters) (assoc :fits? (set (find/matching db filters))))
                           after (inc n)))

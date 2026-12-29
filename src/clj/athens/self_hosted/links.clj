@@ -39,11 +39,11 @@
 
 
 (defn near
-  "The pages around a page or block `centre`, an entity id, in any direction: a set for
-  each distance up to `distance`, the first of which is the centre alone. Each page is in
+  "The pages around the pages or blocks `centres`, entity ids, in any direction: a set for
+  each distance up to `distance`, the first of which is the centres alone. Each page is in
   the nearest one."
-  [db centre distance]
-  (loop [rings [#{centre}] seen #{centre}]
+  [db centres distance]
+  (loop [rings [(set centres)] seen (set centres)]
     (if (or (< distance (count rings)) (empty? (peek rings)))
       rings
       (let [ring (into #{}
@@ -62,13 +62,13 @@
        :link/to     {:page/uid .. :page/title ..}
        :link/blocks 2}                             ; so many blocks have the link
 
-  With the title of a page as `:near`, only those between that page and the pages at most
-  `:distance` links away, 1 when left out."
-  [db {:keys [distance] title :near} after n]
+  With the titles of pages as `:near`, only those between those pages and the pages at most
+  `:distance` links away from one of them, 1 when left out."
+  [db {:keys [distance] titles :near} after n]
   (let [uid      #(common-db/v-by-ea db % :block/uid)
         page     (fn [e] #:page{:uid (uid e) :title (common-db/v-by-ea db e :node/title)})
-        shown    (when title
-                   (into #{} cat (near db (:db/id (d/entity db [:node/title title])) (or distance 1))))
+        shown    (when titles
+                   (into #{} cat (near db (map #(:db/id (d/entity db [:node/title %])) titles) (or distance 1))))
         [from _] after]
     (sequence
       (comp (mapcat (fn [[from-uid from]]
