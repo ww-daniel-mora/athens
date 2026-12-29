@@ -43,7 +43,7 @@
           random (java.util.Random. seed)
           op-log (op-log-helpers/new-op-log)
           conn   (common-db/create-conn)
-          exec!  #(:event/status (web.datascript/exec! {:conn conn} op-log {} (common-events/build-atomic-event %)))]
+          exec!  #(:event/status (web.datascript/exec! {:conn conn} op-log (common-events/build-atomic-event %)))]
       (exec! (atomic-graph-ops/make-page-new-op "Page"))
       (let [answers (frequencies (repeatedly 400 #(exec! (op-log-helpers/random-op random @conn))))]
         (is (< 150 (:accepted answers)) (str "seed " seed answers)))

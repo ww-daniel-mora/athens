@@ -292,7 +292,7 @@
 (defn make-router
   [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of]}]
   (let [graph (:graph (:connection op-log))
-        api (graph-api/new-graph-api datascript op-log config asset-store meaning)
+        api (graph-api/new-graph-api datascript op-log asset-store meaning)
         {:keys [text-cleanup? page-suggestions?] :as settings} (-> config :config :language-model)
         language-model (ai-service/service settings)]
     (ring/router

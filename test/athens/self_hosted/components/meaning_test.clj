@@ -11,9 +11,7 @@
 (defn- started
   [ledger embeddings]
   (component/start (assoc (meaning/new-meaning)
-                          ;; Not the ledger of the settings: a graph in memory has another.
-                          :config     {:config {:fluree (assoc ledger :ledger "not-this-one") :embeddings embeddings}}
-                          :op-log     {:connection (fluree/connect ledger)}
+                          :place      {:fluree ledger :embeddings embeddings}
                           :datascript {:conn (common-db/create-conn)})))
 
 

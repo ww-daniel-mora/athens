@@ -19,7 +19,7 @@
 (defn datascript-conn
   "Gets you Datascript connection from system."
   []
-  (get-in system [:datascript :conn]))
+  (get-in system [:graphs :first-graph :datascript :conn]))
 
 
 (comment
