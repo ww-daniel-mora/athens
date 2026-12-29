@@ -1,0 +1,18 @@
+{{- with include "athens.flureeServer" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ . }}
+  labels:
+    helm.sh/chart: {{ include "athens.chart" $ }}
+    {{- include "athens.flureeSelectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  ports:
+    - port: 8090
+      targetPort: http
+      protocol: TCP
+      name: http
+  selector:
+    {{- include "athens.flureeSelectorLabels" $ | nindent 4 }}
+{{- end }}

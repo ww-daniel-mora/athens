@@ -52,10 +52,16 @@ tests:
     set: {bootstrap.existingSecret: mine, bootstrap.tokenKey: t}
     asserts:
       - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_BOOTSTRAP_TOKEN, valueFrom: {secretKeyRef: {name: mine, key: t}}}}
-  - it: fails without the address of Fluree
+  - it: uses the Fluree of the chart when there is no other
     set: {fluree.url: ''}
     asserts:
-      - failedTemplate: {errorMessage: fluree.url is required}
+      - equal:
+          path: 'spec.template.spec.containers[0].env[0].value'
+          value: '{:http {:port 3010} :fluree {:url "http://RELEASE-NAME-athens-fluree:8090" :ledger "athens"}}'
+  - it: fails without any Fluree
+    set: {fluree.url: '', fluree.server.enabled: false}
+    asserts:
+      - failedTemplate: {errorMessage: fluree.url is required when fluree.server.enabled is false}
   - it: takes the Fluree token from a secret
     set: {fluree.existingSecret: mine}
     asserts:

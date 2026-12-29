@@ -1,0 +1,12 @@
+# Athens with every optional service in the cluster, on the processor: dictation, search by
+# meaning, and the language model. No note leaves the cluster.
+transcription:
+  server:
+    enabled: true
+embeddings:
+  server:
+    enabled: true
+languageModel:
+  pageSuggestions: true
+  server:
+    enabled: true

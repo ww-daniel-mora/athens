@@ -1,0 +1,4 @@
+# Athens with dictation. The speech server runs in the cluster, on the processor.
+transcription:
+  server:
+    enabled: true

@@ -8,14 +8,15 @@ Athens runs in the browser. The server keeps the graph on your own machine.
 
 ## Install
 
-Athens needs a [Fluree](https://flur.ee) 5 server, which keeps the graph. With one
-at `http://fluree:8090`, Athens installs on Kubernetes with Helm:
+Athens installs on Kubernetes with Helm, together with the [Fluree](https://flur.ee) server
+that keeps the graph:
 
 ```sh
-helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --namespace athens --create-namespace --set fluree.url=http://fluree:8090
+helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace
 ```
 
-The [chart's README](helm/athens/README.md) lists the settings.
+[Install Athens on Kubernetes](https://ww-daniel-mora.github.io/athens/get-started/kubernetes/) has
+ready-made setups with dictation, search by meaning and a language model. The [chart's README](helm/athens/README.md) lists the settings.
 
 ## Documentation
 

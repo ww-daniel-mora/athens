@@ -43,7 +43,9 @@
           merged-config  (update merged-config :bootstrap-token
                                  #(or % (not-empty (:athens-bootstrap-token config))))
           merged-config  (update-in merged-config [:fluree :token]
-                                    #(or % (not-empty (:fluree-token config))))
+                                    #(or %
+                                         (not-empty (:fluree-token config))
+                                         (some-> (not-empty (:fluree-token-file config)) slurp not-empty)))
           merged-config  (update-in merged-config [:transcription :key]
                                     #(or % (not-empty (:transcription-api-key config))))
           merged-config  (update-in merged-config [:embeddings :key]

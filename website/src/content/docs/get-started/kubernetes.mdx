@@ -7,29 +7,65 @@ sidebar:
 
 import { Steps } from '@astrojs/starlight/components'
 
-This guide installs Athens with its Helm chart and creates the first administrator.
+Athens is a self-hosted knowledge graph: notes that link to each other, which several people can edit
+together. This guide installs Athens with its Helm chart and creates the first administrator. The chart
+also installs [Fluree](https://flur.ee), the database that stores the graph.
 
-## Prerequisites
+## Before you begin
+
+You need:
 
 - Kubernetes 1.29 or later, and [Helm](https://helm.sh).
-- A [Fluree](https://flur.ee) 5 server. Fluree is the database that stores the graph. The chart does
-  not install it. If your server requires a token, store the token in a secret and set
-  `fluree.existingSecret` to the name of the secret.
+- A default storage class. Athens and Fluree each keep their data on a volume.
+- Up to 5 GiB of memory for Athens and Fluree. The larger [setups](#choose-a-setup) need more.
 
-## Installation
+If you already have a Fluree 5 server, first read
+[Use your own Fluree server](#use-your-own-fluree-server).
 
-The commands on this page use the release name `athens`, the namespace `athens`, and a Fluree server
-at `http://fluree:8090`. Replace the address with that of your own Fluree server.
+## Choose a setup
+
+The chart can run more services alongside Athens. The basic setup needs no file. Each of the others is a
+small values file that you add to the install command:
+
+| Setup | What it adds | Memory, at most | File |
+|---|---|---|---|
+| Basic | Athens and Fluree only | 5 GiB | none |
+| Dictation | People can speak instead of type | 6.5 GiB | `dictation.yaml` |
+| Self-hosted | Dictation, search by meaning, text clean-up, summaries, and page suggestions | 12.5 GiB | `self-hosted.yaml` |
+
+If you are not sure, start with the basic setup. You can [change the setup later](#change-the-configuration).
+
+In all three, your notes and recordings stay in your cluster. The added services run on the CPU and
+download their models from huggingface.co each time their pods start. The self-hosted setup needs an
+x86-64 node and downloads about 3 GB of models. The speech server and the language model each use 4 CPU
+cores while they work.
+
+Browsers offer the microphone only over HTTPS or on `localhost`. To dictate from other computers, you
+need an ingress with HTTPS.
+
+## Install Athens
+
+The commands on this page use the release name `athens` and the namespace `athens`.
 
 <Steps>
 
-1. Install the chart:
+1. Install the chart. For the basic setup, run:
 
    ```sh
-   helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens \
-     --namespace athens --create-namespace \
-     --set fluree.url=http://fluree:8090
+   helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel \
+     --namespace athens --create-namespace
    ```
+
+   For another setup, run this command instead. It installs the self-hosted setup. For dictation only,
+   replace `self-hosted.yaml` with `dictation.yaml`:
+
+   ```sh
+   helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel \
+     --namespace athens --create-namespace \
+     --values https://raw.githubusercontent.com/ww-daniel-mora/athens/main/helm/athens/values/self-hosted.yaml
+   ```
+
+   Athens has only beta versions, and Helm installs those only with the option `--devel`.
 
 2. Wait until Athens is running:
 
@@ -37,35 +73,74 @@ at `http://fluree:8090`. Replace the address with that of your own Fluree server
    kubectl --namespace athens rollout status deploy/athens
    ```
 
-3. Get the setup token, which you need to create the first administrator:
+   Athens can restart a few times until Fluree is ready.
+
+3. Show the setup token and copy it. You need it to create the first administrator:
 
    ```sh
    kubectl --namespace athens get secret athens-bootstrap -o jsonpath='{.data.token}' | base64 -d; echo
    ```
 
-4. If you have not configured an ingress, forward a local port to Athens. Athens is available at
-   `http://localhost:3010` while this command runs:
+4. Forward a local port to Athens, and leave the command running. If you have
+   [configured an ingress](https://github.com/ww-daniel-mora/athens/blob/main/helm/athens/README.md#values),
+   skip this step:
 
    ```sh
    kubectl --namespace athens port-forward svc/athens 3010:3010
    ```
 
-5. Open Athens in the browser and create the administrator account. Enter the token from step 3 under
-   **Setup token**.
+5. Open `http://localhost:3010`, or the address of your ingress, in the browser.
+
+6. Create the administrator account. Enter the token from step 3 under **Setup token**.
 
 </Steps>
 
 ## Change the configuration
 
-Save your values in a file, for example `values.yaml`, and upgrade the release:
+To change a setting after the installation, save your values in a file, for example `values.yaml`, and
+upgrade the release:
 
 ```sh
-helm upgrade athens oci://ghcr.io/ww-daniel-mora/charts/athens \
+helm upgrade athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel \
   --namespace athens --reset-then-reuse-values --values values.yaml
 ```
 
-The option `--reset-then-reuse-values` keeps the values that you set before, such as `fluree.url`. It
-requires Helm 3.14 or later.
+The option `--reset-then-reuse-values` keeps the values that you set before. It requires Helm 3.14 or
+later.
+
+To change to a larger [setup](#choose-a-setup), use the address of its file from step 1 of the
+installation in place of `values.yaml`.
+
+## Use your own Fluree server
+
+If you already have a Fluree 5 server, Athens can use it, and the chart then doesn't install one. Save
+its address in a file, and add `--values values.yaml` to the install command:
+
+```yaml title="values.yaml"
+fluree:
+  url: http://fluree:8090
+  # Only if your server requires a token: a secret that you created, with the token under the key `token`.
+  # existingSecret: athens-fluree
+```
+
+The token must not name a user, because Fluree applies its own rules to a named user.
+
+Keep `fluree.url` in your values when you upgrade. If it is missing, Helm stops the upgrade, because
+Athens would otherwise open an empty graph. The upgrade command in
+[Change the configuration](#change-the-configuration) keeps it.
+
+## Access to Fluree
+
+The Fluree server that the chart installs requires a token. The chart generates the key for it at the
+first installation, and Athens uses it, so you don't need to configure anything. A network policy also
+allows only Athens to connect to Fluree, if your cluster enforces network policies.
+
+## License of Fluree
+
+Athens is open source. Fluree has a different license, the
+[Business Source License 1.1](https://github.com/fluree/db/blob/main/LICENSE). You can use Fluree for your
+own Athens, but you can't sell it as a hosted database. Each version of Fluree becomes open source under
+the Apache License 2.0 four years after its release.
 
 ## See also
 
