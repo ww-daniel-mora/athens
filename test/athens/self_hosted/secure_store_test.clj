@@ -1,5 +1,6 @@
 (ns athens.self-hosted.secure-store-test
   (:require
+    [athens.lib.secrets.core                      :as secrets]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                                  :refer [deftest is testing]])
@@ -18,17 +19,23 @@
 
 
 (deftest api-token-material-is-random-hashed-and-safely-identifiable
-  (let [tokens (repeatedly 20 secure-store/generate-api-token)
-        a      (first tokens)
-        b      (second tokens)
-        prefix (secure-store/api-token-display-prefix a)]
-    (is (= 20 (count (distinct tokens))))
-    (is (every? #(.startsWith ^String % "athens_pat_") tokens))
-    (is (every? #(> (count %) 30) tokens))
-    (is (= (secure-store/hash-token a) (secure-store/hash-token a)))
-    (is (not= (secure-store/hash-token a) (secure-store/hash-token b)))
-    (is (.startsWith ^String a prefix))
-    (is (< (count prefix) (count a)))))
+  (helpers/with-store
+    (fn [store]
+      (let [uid    (:user/uid (helpers/bootstrap-admin! store))
+            tokens (repeatedly 20 #(:token/value (secure-store/create-api-token! store uid {:access :read})))
+            a      (first tokens)
+            b      (second tokens)
+            prefix (secure-store/api-token-display-prefix a)]
+        (is (= 20 (count (distinct tokens))))
+        (is (every? #(.startsWith ^String % "athens_pat_") tokens))
+        (is (every? #(> (count %) 30) tokens))
+        (is (= (secrets/hash-token a) (secrets/hash-token a)))
+        (is (not= (secrets/hash-token a) (secrets/hash-token b)))
+        (is (.startsWith ^String a prefix))
+        (is (< (count prefix) (count a)))
+        (testing "an invitation token says what it is, too"
+          (is (.startsWith ^String (:raw-token (secure-store/create-link-invite! store uid :member))
+                           "athens_inv_")))))))
 
 
 (deftest bootstrap-and-password-authentication
@@ -230,9 +237,3 @@
                (domain-error #(secure-store/update-instance-features!
                                 store (:user/uid member) {:queries true}))))
         (is (false? (:queries (secure-store/instance-features store))))))))
-
-
-(deftest password-length
-  (doseq [password [nil "" "1234567" (apply str (repeat 257 "a"))]]
-    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"8 to 256" (secure-store/hash-password password))))
-  (is (string? (secure-store/hash-password "12345678"))))

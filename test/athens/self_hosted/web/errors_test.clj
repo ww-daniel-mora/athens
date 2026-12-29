@@ -33,3 +33,23 @@
   (doseq [type [:muuntaja/decode :other]
           text (answer type)]
     (is (not (string/includes? (pr-str text) "the-token")))))
+
+
+(deftest knows-the-kind-of-a-refusal
+  (testing "of the account store and of a library"
+    (is (= :conflict (errors/refusal-kind (ex-info "Taken" {:secure-store/error :conflict}))))
+    (is (= :invalid-token (errors/refusal-kind (ex-info "No token" {:refused :invalid-token})))))
+  (testing "and none of any other exception"
+    (doseq [ex [(ex-info "It broke" {:type :other}) (RuntimeException. "It broke")]]
+      (is (nil? (errors/refusal-kind ex)))
+      (is (nil? (errors/from-secure-store-exception ex))))))
+
+
+(deftest answers-a-refusal-of-a-library-with-its-kind-and-message
+  (doseq [kind [:invalid-password :invalid-token]]
+    (is (= (errors/from-secure-store-exception (ex-info "Not so" {:secure-store/error kind}))
+           (errors/from-secure-store-exception (ex-info "Not so" {:refused kind})))))
+  (let [{:keys [status body]} (errors/from-secure-store-exception (ex-info "Not so" {:refused :invalid-token}))]
+    (is (= 400 status))
+    (is (string/includes? (pr-str body) "invalid-token"))
+    (is (string/includes? (pr-str body) "Not so"))))

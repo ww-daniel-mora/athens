@@ -1,18 +1,31 @@
 (ns athens.self-hosted.components.oidc-test
   (:require
-    [athens.self-hosted.access-token-test :as access-token-test]
     [athens.self-hosted.components.oidc :as sut]
+    [clojure.data.json :as json]
     [clojure.test :refer [deftest is testing]]
     [com.stuartsierra.component :as component]
     [org.httpkit.server :as http])
   (:import
+    (com.nimbusds.jose
+      JWSAlgorithm
+      JWSHeader$Builder)
+    (com.nimbusds.jose.crypto
+      RSASSASigner)
+    (com.nimbusds.jose.jwk
+      JWKSet
+      RSAKey)
     (com.nimbusds.jose.jwk.gen
-      RSAKeyGenerator)))
+      RSAKeyGenerator)
+    (com.nimbusds.jwt
+      JWTClaimsSet$Builder
+      SignedJWT)
+    (java.util
+      Date)))
 
 
-(def discovery
-  {:authorization_endpoint "https://issuer.example/authorize"
-   :token_endpoint         "https://issuer.example/token"})
+(def endpoints
+  {:authorization-endpoint "https://issuer.example/authorize"
+   :token-endpoint         "https://issuer.example/token"})
 
 
 (deftest oidc-profile-contract
@@ -28,55 +41,75 @@
             :pkce?            true}
            (#'sut/build-profile {:client-id "athens-client"
                                  :client-secret "secret"}
-                                discovery))))
+                                endpoints))))
 
   (testing "preserves explicitly configured provider scopes"
     (is (= ["openid" "groups"]
            (:scopes (#'sut/build-profile {:client-id "athens-client"
                                           :client-secret "secret"
                                           :scopes ["openid" "groups"]}
-                                         discovery))))))
+                                         endpoints))))))
 
 
-(deftest the-provider-is-asked-until-it-answers
-  (let [answers  (atom [nil discovery])
-        provider (fn [config] (:provider (component/start (assoc (sut/new-oidc) :config {:config config}))))]
-    (is (nil? (provider {})))
-    (with-redefs [sut/fetch-discovery (fn [_]
-                                        (let [[answer & others] @answers]
-                                          (reset! answers others)
-                                          answer))]
-      (let [find-provider (provider {:oidc {:issuer "https://issuer.example"}})]
-        (testing "starting does not ask"
-          (is (= 2 (count @answers))))
-        (is (nil? (find-provider)))
-        (is (= "https://issuer.example/authorize" (get-in (find-provider) [:profile :authorize-uri])))
-        (testing "and not again after that"
-          (is (find-provider)))))))
+(defn- started
+  [config]
+  (component/start (assoc (sut/new-oidc) :config {:config config})))
 
 
-(deftest tokens-of-the-provider-are-read-when-they-are-for-athens
-  (let [asked  (atom 0)
-        server (http/run-server (fn [_] (swap! asked inc) {:status 200 :body (access-token-test/provider-keys)})
-                                {:port 0 :legacy-return-value? false})
-        keys   {:jwks_uri (str "http://localhost:" (http/server-port server) "/jwks.json")}
-        read   (fn [config] (:read-access-token (component/start (assoc (sut/new-oidc) :config {:config {:oidc config}}))))
-        token  (access-token-test/token {})]
+(defn- signed-token
+  [^RSAKey signing-key issuer resource]
+  (let [claims (-> (JWTClaimsSet$Builder.)
+                   (.issuer issuer)
+                   (.audience ^String resource)
+                   (.subject "ann")
+                   (.claim "scope" "read")
+                   (.expirationTime (Date. (+ (System/currentTimeMillis) 600000)))
+                   (.build))]
+    (.serialize (doto (SignedJWT. (-> (JWSHeader$Builder. JWSAlgorithm/RS256) (.keyID "k") (.build)) claims)
+                  (.sign (RSASSASigner. signing-key))))))
+
+
+(deftest without-a-provider-there-is-nothing-to-ask
+  (is (= [nil nil nil] ((juxt :provider :who-signed-in :read-access-token) (started {})))))
+
+
+(deftest what-athens-gets-of-the-configured-provider
+  (let [signing-key (-> (RSAKeyGenerator. 2048) (.keyID "k") (.generate))
+        asked       (atom 0)
+        address     (atom nil)
+        server      (http/run-server
+                      (fn [{:keys [uri]}]
+                        (swap! asked inc)
+                        {:status 200
+                         :body   (case uri
+                                   "/keys" (str (JWKSet. (.toPublicJWK ^RSAKey signing-key)))
+                                   "/who"  (json/write-str {:sub "ann"})
+                                   (json/write-str {:authorization_endpoint "https://issuer.example/authorize"
+                                                    :token_endpoint         "https://issuer.example/token"
+                                                    :userinfo_endpoint      (str @address "/who")
+                                                    :jwks_uri               (str @address "/keys")}))})
+                      {:port 0 :legacy-return-value? false :ip "127.0.0.1"})
+        _           (reset! address (str "http://127.0.0.1:" (http/server-port server)))
+        config      {:issuer @address :resource "https://athens.example.com/mcp" :client-id "athens-client" :client-secret "secret"}]
     (try
-      (testing "not without a resource"
-        (is (nil? (read (dissoc access-token-test/athens :resource)))))
-      (testing "while the provider is silent, only a JWT is a reason to ask it"
-        (with-redefs [sut/fetch-discovery (constantly nil)]
-          (is (nil? ((read access-token-test/athens) "athens_pat_x")))
-          (is (= :oidc/unanswered (try ((read access-token-test/athens) token)
-                                       (catch clojure.lang.ExceptionInfo ex (:type (ex-data ex))))))))
-      (with-redefs [sut/fetch-discovery (constantly keys)]
-        (let [read (read access-token-test/athens)]
-          (is (= :read (:access (read token))))
-          (testing "unknown keys do not make Athens ask again and again, nor stop those who are known"
-            (dotimes [n 5]
-              (is (nil? (read (access-token-test/token {} (-> (RSAKeyGenerator. 2048) (.keyID (str n)) (.generate)) "at+jwt")))))
-            (is (> 4 @asked))
-            (is (read token)))))
+      (let [{:keys [provider who-signed-in read-access-token] :as oidc} (started {:oidc config})]
+        (testing "starting does not ask"
+          (is (zero? @asked)))
+        (testing "the profile for the ring library"
+          (is (= ["https://issuer.example/authorize" "https://issuer.example/token" "athens-client"]
+                 ((juxt :authorize-uri :access-token-uri :client-id) (:profile (provider))))))
+        (testing "who signed in"
+          (is (= "ann" (:subject (who-signed-in "t")))))
+        (testing "what a token is for"
+          (is (= {:issuer @address :subject "ann" :access :read}
+                 (read-access-token (signed-token signing-key @address (:resource config))))))
+        (testing "nothing after stopping"
+          (is (= [nil nil nil] ((juxt :provider :who-signed-in :read-access-token) (component/stop oidc))))))
+      (testing "no reading of tokens without a resource"
+        (let [oidc (started {:oidc (dissoc config :resource)})]
+          (is (nil? (:read-access-token oidc)))
+          (is (some? (:who-signed-in oidc)))))
       (finally
-        (http/server-stop! server)))))
+        (http/server-stop! server))))
+  (testing "no profile while the provider does not answer"
+    (is (nil? ((:provider (started {:oidc {:issuer "http://127.0.0.1:1"}})))))))

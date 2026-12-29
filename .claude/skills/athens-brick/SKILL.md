@@ -267,3 +267,9 @@ Read these. Each one was a real miss.
 | A browser test sent an event as `c.keyword('page', 'rename')`, a search for `:page/rename` missed it, and the event got a new name | Search `test/e2e` for `keyword(` before you rename an event |
 | A docstring took back a part of a promise that the owner had approved | A docstring that narrows an approved promise is a question for the owner, not a docstring |
 | Tests of a function that chooses a view compared shapes, not which view it chose | Draw it, and assert which view each case picks |
+| "Nil while it does not answer" was tested with a server that was silent, and an answer that was a page or an error with a JSON body threw or passed | Let a stand-in for a server vary the status and the body, each on its own |
+| "Throws when it does not answer" held for the first call only: after two, a limit on asking gave another answer | Ask at least five times while the other side is silent |
+| Another password was tested with short ones, so counting only the first 72 characters passed | Compare two long inputs that differ in the last character, and two different characters that are not ASCII |
+| A caller still checked a limit that the library has | Search the callers for the numbers of the library too |
+| "Never the token" was tested on one refusal | Test a "never" of the log on each path that writes one |
+| A document named the test file that checks a rule, and the check had moved | Search the documents for the name of a test file that lost a test |

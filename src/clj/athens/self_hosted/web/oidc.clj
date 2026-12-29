@@ -9,11 +9,10 @@
     [athens.self-hosted.auth          :as auth]
     [athens.self-hosted.directory     :as directory]
     [athens.self-hosted.secure-store  :as secure-store]
+    [athens.self-hosted.web.errors    :as errors]
     [athens.self-hosted.web.session   :as session]
-    [clojure.data.json                :as json]
     [clojure.string                   :as str]
     [compojure.core                   :as compojure]
-    [org.httpkit.client               :as http]
     [ring.middleware.oauth2           :as oauth2]
     [ring.util.response               :as resp])
   (:import
@@ -21,30 +20,18 @@
       ExceptionInfo)))
 
 
-(defn- fetch-userinfo
-  "Who the token is for, or nil when the provider does not say."
-  [userinfo-endpoint access-token]
-  (let [{:keys [status body]} @(http/get userinfo-endpoint
-                                         {:headers {"Authorization" (str "Bearer " access-token)}
-                                          :as      :text
-                                          :timeout 5000})]
-    (if (= 200 status)
-      (json/read-str body :key-fn keyword)
-      (log/warn "The OIDC provider did not say who signed in." {:status status}))))
-
-
 (defn- complete-or-login!
-  [store issuer invite-token {:keys [email email_verified name sub]}]
-  (or (secure-store/active-account-by-oidc store issuer sub)
+  [store issuer invite-token {:keys [email email-verified? name subject]}]
+  (or (secure-store/active-account-by-oidc store issuer subject)
       (when invite-token
-        (when-not (true? email_verified)
+        (when-not email-verified?
           (throw (ex-info "OIDC provider did not verify the invitation email"
                           {:secure-store/error :unverified-oidc-email})))
         (let [user (secure-store/consume-oidc-invite!
                      store invite-token {:email email
                                          :display-name name
                                          :issuer issuer
-                                         :subject sub})]
+                                         :subject subject})]
           ;; A genuinely new account, unlike the active-account-by-oidc
           ;; branch above (an existing account just logging in again) -
           ;; see `directory/welcome!`.
@@ -74,15 +61,15 @@
 
 (defn- connect!
   "Never signs in to another account, also when the identity has one."
-  [store issuer {:keys [sub]} {:oidc/keys [connect-until] :as session}]
+  [store issuer {:keys [subject]} {:oidc/keys [connect-until] :as session}]
   (let [user (auth/active-session-user store session)]
     (if (and user (< (System/currentTimeMillis) connect-until))
       (go-to-app (auth/session-for user)
                  (try
-                   (secure-store/connect-oidc! store (:user/uid user) {:issuer issuer :subject sub})
+                   (secure-store/connect-oidc! store (:user/uid user) {:issuer issuer :subject subject})
                    "connected"
                    (catch ExceptionInfo ex
-                     (if (= :conflict (:secure-store/error (ex-data ex)))
+                     (if (= :conflict (errors/refusal-kind ex))
                        "identity-taken"
                        (throw ex)))))
       (go-to-app (some-> user auth/session-for) "connect-expired"))))
@@ -95,7 +82,7 @@
       (go-to-app (auth/session-for user))
       (go-to-app nil "not-invited"))
     (catch ExceptionInfo ex
-      (if (:secure-store/error (ex-data ex))
+      (if (errors/refusal-kind ex)
         (go-to-app nil "not-invited")
         (throw ex)))))
 
@@ -117,13 +104,11 @@
 
 
 (defn- make-complete-handler
-  [store config {:keys [provider]}]
+  [store config {:keys [provider who-signed-in]}]
   (fn [{:keys [session] :as request}]
     (if provider
       (let [issuer (-> config :config :oidc :issuer)]
-        (if-let [identity (some-> (provider)
-                                  :userinfo-endpoint
-                                  (fetch-userinfo (get-in request [:oauth2/access-tokens :oidc :token])))]
+        (if-let [identity (who-signed-in (get-in request [:oauth2/access-tokens :oidc :token]))]
           (if (:oidc/connect-until session)
             (connect! store issuer identity session)
             (sign-in! store issuer identity (:oidc/invite-token session)))

@@ -1,4 +1,4 @@
-(ns athens.self-hosted.access-token
+(ns ^:no-doc athens.lib.oidc.impl.access-token
   "Checks the access tokens that an OIDC provider gives to programs for Athens: JWTs as
   RFC 9068 describes them. Athens gives out none of these."
   (:require
@@ -84,17 +84,23 @@
   token that is not valid, that is for something other than `resource`, or that allows
   neither. It throws `:oidc/unanswered` when the keys of the provider cannot be read."
   [{:keys [issuer] :as oidc-config} public-keys]
-  (let [processor (processor oidc-config public-keys)]
+  (let [processor  (processor oidc-config public-keys)
+        silent?    (atom false)
+        unanswered (fn [ex]
+                     (reset! silent? true)
+                     (log/warn "The keys of the OIDC provider could not be read." {:reason (ex-message ex)})
+                     (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered} ex)))]
     (fn [^SignedJWT token]
       (try
         (let [claims  (.process ^DefaultJWTProcessor processor token nil)
               allowed (scopes claims)]
+          (reset! silent? false)
           (when-some [access (cond (allowed "write") :write (allowed "read") :read)]
             {:issuer issuer :subject (.getSubject claims) :access access}))
-        ;; Too many tokens with a key that the provider does not have.
-        (catch RateLimitReachedException ex (refused ex))
-        (catch KeySourceException ex
-          (log/warn "The keys of the OIDC provider could not be read." {:reason (ex-message ex)})
-          (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered} ex)))
+        ;; The keys are not asked for again so soon: because the provider was silent, or
+        ;; after too many tokens with a key that it does not have.
+        (catch RateLimitReachedException ex
+          (if @silent? (unanswered ex) (refused ex)))
+        (catch KeySourceException ex (unanswered ex))
         (catch BadJOSEException ex (refused ex))
         (catch JOSEException ex (refused ex))))))

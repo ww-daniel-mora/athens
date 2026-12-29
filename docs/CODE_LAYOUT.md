@@ -78,6 +78,8 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text | in place |
 | `src/clj/athens/lib/encryption/` | a library: encrypting bytes before they are on a disk | in place |
+| `src/clj/athens/lib/oidc/` | a library: asking a single sign-on provider who signed in and what a token allows | in place |
+| `src/clj/athens/lib/secrets/` | a library: passwords, tokens and comparing secrets | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |
 
 ## What this is based on

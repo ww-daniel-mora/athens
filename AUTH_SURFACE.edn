@@ -57,7 +57,7 @@
   :signed-off? true}
 
  {:method :get  :path "/oidc/complete"                  :auth :none
-  :justification "This codebase's own route, reached after wrap-oauth2's exchange. Resolves the account via web/oidc.clj's complete-or-login! using userinfo FETCHED SERVER-SIDE from the exchanged token (fetch-userinfo) - or, when the session asked for it, connects the account of that session to that identity - the identity comes from the OIDC provider's response, never from client-supplied request data."
+  :justification "This codebase's own route, reached after wrap-oauth2's exchange. Resolves the account via web/oidc.clj's complete-or-login! using userinfo FETCHED SERVER-SIDE from the exchanged token (athens.lib.oidc.core/who-signed-in) - or, when the session asked for it, connects the account of that session to that identity - the identity comes from the OIDC provider's response, never from client-supplied request data."
   :signed-off? true}
 
  {:method :get  :path "/oidc/invite"                    :auth :none

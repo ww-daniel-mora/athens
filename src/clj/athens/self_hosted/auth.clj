@@ -9,10 +9,7 @@
   Lives in this low-level namespace so every transport shares one identity
   resolution rule without depending on route handlers."
   (:require
-    [athens.self-hosted.secure-store :as secure-store])
-  (:import
-    (java.security
-      MessageDigest)))
+    [athens.self-hosted.secure-store :as secure-store]))
 
 
 (defn session-for
@@ -66,16 +63,6 @@
   either the token or its owner is revoked."
   [store raw-token]
   (secure-store/active-api-token-account store raw-token))
-
-
-(defn constant-time-eq?
-  "Timing-safe string comparison - shared by every Bearer-token-style gate
-  that isn't already a hashed SecureStore lookup: the metrics listener's
-  optional token (components/web.clj) and POST /api/v1/auth/bootstrap's
-  own token (web.api-v1.auth)."
-  [a b]
-  (and (string? a) (string? b)
-       (MessageDigest/isEqual (.getBytes ^String a) (.getBytes ^String b))))
 
 
 (defonce

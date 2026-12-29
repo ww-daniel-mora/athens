@@ -1,5 +1,6 @@
 (ns athens.self-hosted.secure-store-test-helpers
   (:require
+    [athens.lib.secrets.core                    :as secrets]
     [athens.self-hosted.components.secure-store :as secure-store-component]
     [athens.self-hosted.secure-store            :as secure-store]
     [com.stuartsierra.component                 :as component]
@@ -64,7 +65,7 @@
            created_at, updated_at, revoked_at)
         VALUES (?, ?, ?, ?, ?, ?, 'password', ?, NULL, NULL, ?, ?, ?)"
        uid email (secure-store/normalize-email email) display-name
-       (name role) (name status) (secure-store/hash-password "test-only-password")
+       (name role) (name status) (secrets/hash-password "test-only-password")
        timestamp timestamp revoked-at])
     (jdbc/execute-one!
       (:datasource store)
