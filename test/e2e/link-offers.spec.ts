@@ -226,3 +226,27 @@ test('names without a page can become new pages, which join the offers later', a
     await expect(page.locator('.page-title').first()).toContainText(`S${idea.slice(1)}`);
     await expect(page.getByRole('button', { name: 'Linked References 1', exact: true })).toBeVisible();
 });
+
+test('a language model that does not answer is told, and can be asked again', async ({ page }) => {
+    const lee = unique('Ann Lee');
+    const text = `Lunch with ${lee}.`;
+    await start(page, [text]);
+    await pretendServices(page, { transcriptionEnabled: true, pageSuggestionsEnabled: true });
+    let up = false;
+    await page.route('**/api/v1/suggested-pages', route => up
+        ? route.fulfill({ status: 200, json: { pages: [{ title: lee, start: 11, end: 11 + lee.length }] } })
+        : route.fulfill({
+            status: 503,
+            json: { status: 503, code: 'unavailable', detail: 'The language model did not answer. Try again later.' },
+        }));
+    await waitForBoot(page);
+    await blockOn(page, 'offers that fail');
+    await dictate(page);
+    await expect(page.getByText("Couldn't look for new pages")).toBeVisible();
+    await expect(page.getByText('The language model did not answer. Try again later.')).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+    up = true;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(card(page).getByRole('checkbox', { name: lee })).toBeVisible();
+    await expect(exactBlock(page, text)).toBeVisible();
+});

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.47 (2026-12-29)
+
+### Fix
+
+- **import**: athens-cli load makes the graph of the file, or writes nothing
+
 ## v3.0.0-beta.46 (2026-12-29)
 
 ### Fix

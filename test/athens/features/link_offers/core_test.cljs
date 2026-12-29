@@ -121,15 +121,13 @@
         (is (nil? (link-offers/current)))
         (rf/dispatch (conj (:on-success earlier) {:mentions [(mention "Backup" "Backup" true)]}))
         (is (nil? (link-offers/current)))))
-    (testing "shows nothing when there is no page, no answer, or only the page that the block is on"
+    (testing "shows nothing when there is no page, or only the page that the block is on"
       (answer!)
       (is (nil? (link-offers/current)))
       (link-offers/look-for! note 7 said)
-      (rf/dispatch (conj (:on-failure (peek (:asked @world))) {:status 503}))
-      (is (nil? (link-offers/current)))
-      (link-offers/look-for! note 7 said)
       (answer! (mention "Notes" "box" true))
-      (is (nil? (link-offers/current))))
+      (is (nil? (link-offers/current)))
+      (is (= [] (told))))
     (testing "does not ask about an empty text, or one that is too long for the server"
       (reset! world {:asked [] :told []})
       (link-offers/look-for! note 0 " ")
@@ -207,8 +205,62 @@
       (run-test-sync
         (look!)
         (answer)
-        (rf/dispatch (conj (:on-failure (peek (:asked @world))) {:status 503}))
+        (suggest!)
+        (is (= [] (told)))
         (is (= (session/signed-in {:something "else"} {:page-suggestions-enabled true}) @rf-db/app-db))))))
+
+
+(deftest what-could-not-be-looked-for
+  (let [look! (fn []
+                (outside!)
+                (swap! rf-db/app-db session/signed-in {:page-suggestions-enabled true})
+                (link-offers/look-for! note 7 said))
+        fail! (fn [asked problem] (rf/dispatch (conj (:on-failure asked) problem)))
+        down  {:status 503 :body {:detail "The language model did not answer."}}
+        press (fn [] (.onClick (.-action (peek (:told @world)))))]
+    (testing "is told with the reason, beside the offers that came"
+      (run-test-sync
+        (look!)
+        (let [[mentions pages] (:asked @world)]
+          (rf/dispatch (conj (:on-success mentions) {:mentions [(mention "Backup" "Backup" true)]}))
+          (fail! pages down)
+          (is (= [["Backup" false true]] (offered)))
+          (is (= ["Couldn't look for new pages"] (told)))
+          (is (= "The language model did not answer." (.-description (peek (:told @world))))))))
+    (testing "is told once when both fail, whatever the server answers"
+      (doseq [problem [down {:status 0 :body nil} {:status 500 :body nil}]]
+        (run-test-sync
+          (look!)
+          (run! #(fail! % problem) (:asked @world))
+          (is (nil? (link-offers/current)))
+          (is (= ["Couldn't look for pages to link"] (told))))))
+    (testing "can be tried again, which asks only for what failed and keeps the offers"
+      (run-test-sync
+        (look!)
+        (let [[mentions pages] (:asked @world)]
+          (fail! pages down)
+          (rf/dispatch (conj (:on-success mentions) {:mentions [(mention "Backup" "Backup" true)]}))
+          (press)
+          (is (= ["/mentions" "/suggested-pages" "/suggested-pages"] (map :path (:asked @world))))
+          (press)
+          (is (= 3 (count (:asked @world))) "not twice at once")
+          (suggest! "hot")
+          (is (= [["Backup" false true] ["hot" true false]] (offered)))
+          (is (= 1 (count (told)))))))
+    (testing "is not told after the offers were closed or a later text came, and is not tried again then"
+      (run-test-sync
+        (look!)
+        (let [[_ pages] (:asked @world)]
+          (link-offers/close!)
+          (fail! pages down)
+          (is (= [] (told)))
+          (link-offers/look-for! note 7 said)
+          (fail! pages down)
+          (is (= [] (told)))
+          (run! #(fail! % down) (drop 2 (:asked @world)))
+          (link-offers/close!)
+          (press)
+          (is (= 4 (count (:asked @world)))))))))
 
 
 (deftest picking
