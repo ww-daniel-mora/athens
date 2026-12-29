@@ -11,8 +11,8 @@ the cluster. A GPU makes the largest and most accurate Whisper model practical.
 
 :::note
 Both images have been tested on a GeForce RTX 2060 with the compressed model. The one for driver 535 to
-575 ran as a speech server with driver 535. Of the one for driver 580 or later, only the command-line
-program has been tested, with driver 580. Follow step 5 to check that your GPU is used.
+575 ran with driver 535, and the one for driver 580 or later with driver 620. Follow step 5 to check
+that your GPU is used.
 :::
 
 ## Before you begin
@@ -62,7 +62,7 @@ to 3Gi.
        enabled: true
        runtimeClassName: nvidia
        image:
-         tag: main-cuda-96ec4d9823e9d0211944172da35f9f29134af990
+         tag: main-cuda-c331e9ca30b539cb5104150cabd654b6d6cd011c
        modelUrl: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3.bin
        resources:
          limits:
@@ -148,10 +148,12 @@ contains `failed to initialize CUDA`, see
 
 ## Speed
 
-On a GeForce RTX 2060 with the compressed model, transcribing an 11-second recording took 1.2 seconds.
-With the image for driver 535 to 575, the first recording after each start of the speech server took 24
-seconds. With the image for driver 580 or later, the first run of its command-line program took 1.5
-seconds.
+The following times are for an 11-second recording on a GeForce RTX 2060 with the compressed model:
+
+| Image | First recording after a start | Later recordings |
+|---|---|---|
+| Driver 580 or later | 0.9 seconds | 0.7 seconds |
+| Driver 535 to 575 | 24 seconds | 1.2 seconds |
 
 ## After a driver update
 
