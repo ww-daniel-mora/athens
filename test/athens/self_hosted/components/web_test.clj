@@ -12,18 +12,23 @@
     [athens.features.accounts.core :as accounts]
     [athens.features.api-tokens.core :as api-tokens]
     [athens.features.meaning.core      :as meaning]
+    [athens.features.membership.core   :as membership]
     [athens.self-hosted.clients        :as clients]
+    [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web :as web]
     [athens.self-hosted.core           :as core]
+    [athens.self-hosted.directory      :as directory]
     [athens.self-hosted.fluree         :as fluree]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.java.io                   :as io]
+    [clojure.string                    :as string]
     [clojure.test                      :as t :refer [deftest is testing]]
     [com.stuartsierra.component        :as component]
     [iapetos.collector.jvm             :as jvm]
     [iapetos.collector.ring            :as iapetos.ring]
-    [iapetos.core                      :as prometheus])
+    [iapetos.core                      :as prometheus]
+    [ring.middleware.oauth2            :as oauth2])
   (:import
     (java.io
       ByteArrayOutputStream
@@ -369,3 +374,42 @@
             (is (= 200 (:status (asked "Thu, 01 Jan 1970 00:00:00 GMT"))))
             (is (= 200 (:status (asked "Fri, 01 Jan 2100 00:00:00 GMT")))
                 "a newer one, from before the server went back a release")))))))
+
+
+(deftest an-invite-through-single-sign-on
+  (testing "goes through the whole server: to the provider, back, and into an account"
+    (let [admin    (helpers/bootstrap-admin! *secure-store*)
+          token    (:invite/token (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member}))
+          welcomed (atom [])
+          profile  {:authorize-uri "https://idp.example.com/authorize" :access-token-uri "https://idp.example.com/token"
+                    :client-id "id" :client-secret "secret" :scopes [:openid]
+                    :launch-uri "/oidc/login" :redirect-uri "/oidc/callback" :landing-uri "/oidc/complete"}]
+      (with-redefs [directory/welcome!      (fn [_ uid] (swap! welcomed conj uid))
+                    oauth2/get-access-token (constantly {:token "the-token"})]
+        (let [handler  (web/make-handler
+                         {:datascript        {:conn (common-db/create-conn)}
+                          :op-log            (op-log-helpers/new-op-log)
+                          :config            {:config {:in-memory? true :oidc {:issuer "https://idp.example.com"}}}
+                          :metrics           {:registry (test-registry)}
+                          :secure-store      *secure-store*
+                          :invitation-mailer (mailer/map->SmtpInvitationMailer {:smtp-config {:enabled? false}})
+                          :oidc              {:provider      (constantly {:profile profile})
+                                              :who-signed-in (fn [given]
+                                                               (when (= "the-token" given)
+                                                                 {:subject "ann" :email "ann@example.com"
+                                                                  :email-verified? true :name "Ann"}))}})
+              cookie   (atom nil)
+              visit    (fn [uri query]
+                         (let [response (handler {:request-method :get :uri uri :query-string query :scheme :https
+                                                  :headers (cond-> {"host" "athens.example.com"}
+                                                             @cookie (assoc "cookie" @cookie))})]
+                           (when-some [[given] (get-in response [:headers "Set-Cookie"])]
+                             (reset! cookie (first (string/split given #";"))))
+                           (get-in response [:headers "Location"])))]
+          (is (= "/oidc/login" (visit "/oidc/invite" (str "invite-token=" token))))
+          (let [[_ state] (re-find #"state=([^&]+)" (visit "/oidc/login" nil))]
+            (is (= "/oidc/complete" (visit "/oidc/callback" (str "code=c&state=" state)))))
+          (is (= "/" (visit "/oidc/complete" nil)))
+          (let [{:user/keys [uid display-name]} (accounts/of-identity *secure-store* "https://idp.example.com" "ann")]
+            (is (= "Ann" display-name))
+            (is (= [uid] @welcomed))))))))

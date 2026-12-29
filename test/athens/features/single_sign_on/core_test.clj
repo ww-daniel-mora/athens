@@ -77,6 +77,7 @@
             account  (accounts/active store uid)]
         (is (= "connected" (outcome response)))
         (is (= {:user/uid uid} (:session response)))
+        (is (:recreate (meta (:session response))))
         (testing "it is the same account, which now signs in with the provider only"
           (is (= [:oidc :admin "admin@example.com" "Admin"]
                  ((juxt :user/auth-method :user/role :user/email :user/display-name) account)))
@@ -94,7 +95,8 @@
         (testing "too late"
           (let [response (return-from-provider store (assoc (asked) :oidc/connect-until 0) "subject-1")]
             (is (= "connect-expired" (outcome response)))
-            (is (= {:user/uid uid} (:session response)))))
+            (is (= {:user/uid uid} (:session response)))
+            (is (:recreate (meta (:session response))))))
         (testing "signed out meanwhile"
           (is (= "connect-expired" (outcome (return-from-provider store (dissoc (asked) :user/uid) "subject-1")))))
         (is (= :password (:user/auth-method (accounts/active store uid))))))))
@@ -214,6 +216,19 @@
       (is (nil? (ask "/oidc/other" {}))))
     (testing "cannot complete without a provider"
       (is (= 404 (:status (ask "/oidc/complete" {})))))))
+
+
+(deftest a-failure-that-is-no-refusal-comes-through
+  (helpers/with-store
+    (fn [store]
+      (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
+            broken (fn [& _] (throw (ex-info "The disk is full" {})))]
+        (with-redefs [accounts/connect! broken
+                      membership/accept! broken]
+          (is (thrown-with-msg? Exception #"disk is full"
+                (return-from-provider store (single-sign-on/ask-to-connect {:user/uid uid}) "subject-1")))
+          (is (thrown-with-msg? Exception #"disk is full"
+                (return-from-provider store {:oidc/invite-token "athens_inv_abc"} "subject-1"))))))))
 
 
 (deftest asking-to-connect-lasts-ten-minutes

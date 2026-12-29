@@ -142,6 +142,15 @@
           (is (nil? (sign-in/signed-in store {:user/uid "uid-other"}))))))))
 
 
+(deftest the-token-of-a-request
+  (testing "is the one in the header, also when it does not work"
+    (is (= "abc" (sign-in/bearer-token {:headers {"authorization" "Bearer abc"}})))
+    (is (= "" (sign-in/bearer-token {:headers {"authorization" "Bearer "}}))))
+  (testing "is nil without that header"
+    (is (nil? (sign-in/bearer-token {:headers {}})))
+    (is (nil? (sign-in/bearer-token {:headers {"authorization" "Basic abc"}})))))
+
+
 (deftest asking-who-sent-a-request
   (helpers/with-store
     (fn [store]
@@ -234,5 +243,6 @@
     (is (re-matches #"[0-9a-f]{8}-[0-9a-f-]{27}" sign-in/process-setup-token))
     (is (not (sign-in/setup-token? nil "pinned-secret"))))
   (testing "is never nothing"
-    (is (not (sign-in/setup-token? nil nil)))
-    (is (not (sign-in/setup-token? "pinned-secret" nil)))))
+    (doseq [configured [nil "pinned-secret"]
+            given      [nil "" "  "]]
+      (is (not (sign-in/setup-token? configured given)) (pr-str configured given)))))

@@ -1,7 +1,7 @@
 (ns athens.self-hosted.components.secure-store-test
   (:require
+    [athens.features.accounts.core                :as accounts]
     [athens.self-hosted.components.secure-store   :as secure-store-component]
-    [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.java.io                              :as io]
     [clojure.string                               :as string]
@@ -66,7 +66,7 @@
       (spit (io/file folder "athens.sqlite.partial") "half of one"))
     (let [store (start folder key-1)]
       (is (= #{"admin@example.com"} (emails store)))
-      (is (some? (secure-store/authenticate-password store "admin@example.com" "correct horse battery staple"))))
+      (is (some? (accounts/of-password store "admin@example.com" "correct horse battery staple"))))
     (is (not (string/includes? (on-disk folder) "admin@example.com")))
     (is (not (.exists (io/file folder "athens.sqlite.partial"))))))
 

@@ -53,15 +53,14 @@
 (defn- routes-in
   [file]
   (let [content (slurp file)
-        prefix  (or (context-prefix content) "")
-        fname   (.getName (io/file file))]
+        prefix  (or (context-prefix content) "")]
     (for [[_ method path] (re-seq #"\((?:c|compojure)/(GET|POST)\s+\"([^\"]*)\"" content)]
       {:method (keyword (str/lower-case method))
        :path   (let [full (str prefix path)]
                  (if (and (> (count full) 1) (str/ends-with? full "/"))
                    (subs full 0 (dec (count full)))
                    full))
-       :file   fname})))
+       :file   (str file)})))
 
 
 (defn- scan-rest-routes

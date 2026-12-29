@@ -142,7 +142,9 @@
     (accounts/active store uid)))
 
 
-(defn- bearer-token
+(defn bearer-token
+  "Returns the token in the header `Authorization: Bearer` of a request, whether it works
+  or not. Returns nil without that header."
   [request]
   (let [header (get-in request [:headers "authorization"])]
     (when (and header (.startsWith ^String header "Bearer "))
@@ -220,10 +222,11 @@
 
 ;; The first account
 
-(def process-setup-token
-  "A random setup token, new in each process. It counts for `setup-token?` when the
+(defonce
+  ^{:doc "A random setup token, new in each process. It counts for `setup-token?` when the
   configuration names none. The server writes it to its log, so that only someone who can
-  read the log can make the first account."
+  read the log can make the first account."}
+  process-setup-token
   (str (random-uuid)))
 
 

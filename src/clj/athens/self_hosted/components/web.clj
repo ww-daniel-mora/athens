@@ -237,12 +237,6 @@
   "X-Requested-With")
 
 
-(defn- bearer-request?
-  [request]
-  (some-> ^String (get-in request [:headers "authorization"])
-          (.startsWith "Bearer ")))
-
-
 (def ^:private json-only
   "The API has one format, so that every client gets what the reference says."
   (muuntaja/create (update muuntaja/default-options :formats select-keys ["application/json"])))
@@ -268,7 +262,7 @@
                      :strategy       session/header-only-csrf
                      :error-response (problem/forbidden "Send a token, or the header X-Requested-With. (CSRF)")})]
     (fn [request]
-      (if (bearer-request? request)
+      (if (sign-in/bearer-token request)
         (handler request)
         (protected request)))))
 
@@ -327,7 +321,7 @@
           (ring.response/redirect uri)
 
           :else
-          (if-some [{:keys [ledger]} (when-not (bearer-request? request)
+          (if-some [{:keys [ledger]} (when-not (sign-in/bearer-token request)
                                        (some->> (sign-in/signed-in secure-store session)
                                                 :user/uid
                                                 (graph-access/ledger secure-store graph)))]

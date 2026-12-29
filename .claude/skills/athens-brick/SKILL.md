@@ -273,3 +273,10 @@ Read these. Each one was a real miss.
 | A caller still checked a limit that the library has | Search the callers for the numbers of the library too |
 | "Never the token" was tested on one refusal | Test a "never" of the log on each path that writes one |
 | A document named the test file that checks a rule, and the check had moved | Search the documents for the name of a test file that lost a test |
+| "As part of a larger change" was tested for two of three functions that take a transaction | For each one, throw after it inside the transaction and look that nothing is left |
+| An order of refusals was tested with one bad thing at a time | Pass two bad things at once, for each pair that the caller can tell apart |
+| A test of a security promise compared two times, and could fail on a busy machine | Look at what makes the time the same, such as one password hash for each try |
+| The function that puts the bricks together passed nil and an empty function, and no test failed | One test goes through the whole server for each brick with parts that come from outside |
+| A `catch` that lets only refusals through became one that takes everything | Let the function below throw something that is no refusal, and see it come out |
+| A `defonce` became a `def` when it moved | Compare the kind of each definition too, not only its body |
+| A bug of the old code was written down as a promise, with a test | Report it. A promise says what the owner wants. |

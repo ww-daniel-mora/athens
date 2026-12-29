@@ -10,20 +10,13 @@
     [athens.self-hosted.web.api-v1.schema  :as v1-schema]))
 
 
-(defn- bearer-token
-  [request]
-  (let [header (get-in request [:headers "authorization"])]
-    (when (and header (.startsWith ^String header "Bearer "))
-      (subs header 7))))
-
-
 (defn wrap-actor
   "401s outright if no credential resolves - no anonymous fallthrough.
   Attaches the account under :actor. What a token may do is `:access`, for
   `wrap-access`. A session has none, as it may do all that the account may."
   [handler store read-access-token]
   (fn [request]
-    (let [path (if (bearer-token request) "pat" "session")]
+    (let [path (if (sign-in/bearer-token request) "pat" "session")]
       (if-let [account (sign-in/caller store read-access-token request)]
         (do (metrics/inc! :athens/auth-outcomes-total {:path path :outcome "success"})
             (handler (assoc request :actor (dissoc account :token/access) :access (:token/access account))))
@@ -46,7 +39,7 @@
               (when-not of-account
                 (fn [handler store graph]
                   (fn [{:keys [actor] :as request}]
-                    (if (and (or (= graph-access/first-graph graph) (nil? (bearer-token request)))
+                    (if (and (or (= graph-access/first-graph graph) (nil? (sign-in/bearer-token request)))
                              (graph-access/in? store graph (:user/uid actor)))
                       (handler request)
                       (problem/not-found "There is no such graph."))))))})
