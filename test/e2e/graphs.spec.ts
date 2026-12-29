@@ -1,4 +1,4 @@
-import { expect, Page } from '@playwright/test';
+import { Browser, expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, exactBlock, saveLastBlock } from './utils';
 
@@ -110,4 +110,99 @@ test('An owner changes the name, and an address of no graph says so', async ({ p
     await page.getByRole('button', { name: 'Go to your graphs' }).click();
     await ready(page);
     await expect(switcher(page)).toContainText('Athens');
+});
+
+const openSettings = async (page: Page, name: string) => {
+    await switcher(page).click();
+    await row(page, `Settings of ${name}`).click();
+    const form = page.getByRole('dialog', { name: `Settings of ${name}` });
+    await expect(form).toBeVisible();
+    return form;
+};
+
+/** Someone else in a browser of their own, who accepted this invite. */
+const guest = async (browser: Browser, link: string, name: string, email: string) => {
+    const page = await (await browser.newContext()).newPage();
+    const answer = await page.request.post('/api/v1/auth/complete-invite', {
+        data: { inviteToken: link.split('/').pop(), displayName: name, email, password: 'a password for tests' },
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    await page.goto('/');
+    await ready(page);
+    return page;
+};
+
+test('An owner invites, adds and removes people, and who is taken out no longer sees the graph', async ({ page, browser }) => {
+    const stamp = Date.now();
+    const name = `Club ${stamp}`;
+    const email = `bo-${stamp}@example.com`;
+    await bootWithFeatures(page);
+    await newGraph(page, name, 'brown');
+    await createPage(page, 'Dates');
+    await saveLastBlock(page, 'Thursday');
+
+    // No account has this address yet, and an admin can invite.
+    const form = await openSettings(page, name);
+    await form.getByRole('button', { name: 'Add a person' }).click();
+    await form.getByLabel('Email of the person to add').fill(email);
+    await form.getByLabel('Email of the person to add').press('Enter');
+    await form.getByRole('button', { name: 'Make an invite link' }).click();
+    const link = await form.getByText(/^http.*invite/).innerText({ timeout: 10_000 });
+
+    // The graph is the only one that Bo is in, so the bare address goes there.
+    const bo = await guest(browser, link, `Bo ${stamp}`, email);
+    await expect(switcher(bo)).toContainText(name);
+    await expect(bo).toHaveURL(/\/g\//);
+
+    // The menu asks again who is in the graph. Bo can be taken out while it is open there.
+    await form.getByRole('button', { name: 'Close' }).click();
+    await switcher(page).click();
+    await expect(page.getByRole('menuitem', { name: `You and Bo ${stamp}` })).toBeVisible();
+    await row(page, `Settings of ${name}`).click();
+    await form.getByRole('button', { name: `Change Bo ${stamp}` }).click();
+    await page.getByRole('menuitem', { name: 'Remove from this graph' }).click();
+    await expect(form.getByText(`Bo ${stamp}`)).toHaveCount(0);
+    await expect(bo.getByText('You are not in a graph')).toBeVisible({ timeout: 30_000 });
+
+    // With an account, the address is enough. An owner more, and the first one can leave.
+    await form.getByRole('button', { name: 'Add a person' }).click();
+    await form.getByLabel('Email of the person to add').fill(email);
+    await form.getByRole('button', { name: 'Add', exact: true }).click();
+    await form.getByRole('button', { name: `Change Bo ${stamp}` }).click();
+    await page.getByRole('menuitem', { name: 'Make an owner' }).click();
+    await expect(form.getByText('Owner', { exact: true })).toHaveCount(2);
+    await bo.reload();
+    await ready(bo);
+    await expect(switcher(bo)).toContainText(name);
+
+    await form.getByRole('button', { name: 'Leave this graph' }).click();
+    await form.getByRole('button', { name: 'Leave', exact: true }).click();
+    await expect(page).toHaveURL(/localhost:\d+\/(#.*)?$/, { timeout: 30_000 });
+    await ready(page);
+    await expect(switcher(page)).toContainText('Athens');
+    await switcher(page).click();
+    await expect(row(page, 'New graph')).toBeVisible();
+    await expect(row(page, new RegExp(name))).toHaveCount(0);
+
+    // As an admin, whoever left still sees that the graph is there.
+    const all = await (await page.request.get('/api/v1/admin/graphs?limit=1000')).json();
+    expect(all.data).toContainEqual(expect.objectContaining({ name, owners: [expect.objectContaining({ displayName: `Bo ${stamp}` })] }));
+    await bo.context().close();
+});
+
+test('A new graph is closed to agents until its switches are on', async ({ page }) => {
+    const name = `Agents ${Date.now()}`;
+    await bootWithFeatures(page);
+    await newGraph(page, name, 'blue');
+    const form = await openSettings(page, name);
+    const reads = form.getByRole('checkbox', { name: 'Your agents may read' });
+    const writes = form.getByRole('checkbox', { name: 'Your agents may write' });
+    await expect(reads).not.toBeChecked();
+    await form.getByText('Your agents may write').click();
+    await expect(writes).toBeChecked();
+    await expect(reads).toBeChecked();
+    await form.getByText('Your agents may read').click();
+    await expect(reads).not.toBeChecked();
+    await expect(writes).not.toBeChecked();
 });

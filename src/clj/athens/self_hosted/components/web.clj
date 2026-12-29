@@ -194,6 +194,19 @@
       {:status 403 :body {:error "This origin may not connect."}})))
 
 
+(defn- refuse-websocket
+  "Opens a connection that refuses every message. A browser does not tell the client why
+  the server did not open one, so the client would go on trying."
+  [request]
+  (if (same-origin? request)
+    (http/as-channel request
+                     {:on-receive (fn [channel message]
+                                    (if-some [id (:event/id (try (common-events/deserialize message) (catch Exception _ nil)))]
+                                      (clients/send! channel (presence/unauthenticated id))
+                                      (http/close channel)))})
+    {:status 403 :body {:error "This origin may not connect."}}))
+
+
 (defn- make-ws-route
   [datascript op-log config secure-store]
   (compojure/routes
@@ -322,11 +335,13 @@
           (ring.response/redirect uri)
 
           :else
-          (if-some [{:keys [ledger]} (when-some [{:keys [token/access] :user/keys [uid]} (sign-in/caller secure-store read-access-token request)]
-                                       (when-not (and access (= :none (graph-access/agent-access secure-store graph uid)))
-                                         (graph-access/ledger secure-store graph uid)))]
-            ((graphs/open! graphs graph ledger graph-handler) request)
-            (problem/not-found "There is no such graph.")))))))
+          (let [ledger (when-some [{:keys [token/access] :user/keys [uid]} (sign-in/caller secure-store read-access-token request)]
+                         (when-not (and access (= :none (graph-access/agent-access secure-store graph uid)))
+                           (:ledger (graph-access/ledger secure-store graph uid))))]
+            (cond
+              ledger                ((graphs/open! graphs graph ledger graph-handler) request)
+              (:websocket? request) (refuse-websocket request)
+              :else                 (problem/not-found "There is no such graph."))))))))
 
 
 (defn make-metrics-handler

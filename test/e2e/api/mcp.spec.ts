@@ -98,7 +98,7 @@ const proxied = async (
     proxy.close();
 };
 
-const reading = ['find', 'look_around', 'page_history', 'read', 'what_links_here'];
+const reading = ['find', 'graphs', 'look_around', 'page_history', 'read', 'what_links_here'];
 const uidOf = (outline: string, text: string) => new RegExp(`\\[([^\\]]+)\\] ${text}`).exec(outline)![1];
 
 test('an agent reads and writes a graph', async ({ page, agent }) => {
@@ -173,6 +173,36 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
 
     // A day has one title. The check says it instead of making a second page for the day.
     expect(await refused('add', { page: 'March 5, 2031', newPage: true, blocks: [{ text: 'x' }] })).toContain('"March 05, 2031"');
+});
+
+test('an agent works in the graph that it names, as far as the graph is open to it', async ({ page, agent }) => {
+    const { use, refused } = await agent('write');
+    const name = unique('Garden');
+    const headers = { 'X-Requested-With': 'XMLHttpRequest' };
+    const { uid } = await (await page.request.post('/api/v1/graphs', { data: { name, color: 'green' }, headers })).json();
+    const open = async (access: string) =>
+        expect((await page.request.put(`/api/v1/graphs/${uid}/agents`, { data: { access }, headers })).status()).toBe(200);
+    const blocks = [{ text: 'Tomatoes' }];
+    const title = unique('Seeds');
+
+    expect(await use('graphs', {})).not.toContain(name);
+    expect(await refused('read', { graph: uid, page: title })).not.toContain(name);
+
+    await open('write');
+    expect(await use('graphs', {})).toContain(name);
+    // With several and none named, it does nothing and learns the choices.
+    expect(await refused('add', { page: title, newPage: true, blocks })).toContain(name);
+    await use('add', { graph: name, page: title, newPage: true, blocks });
+    expect(await use('read', { graph: uid, page: title })).toContain('Tomatoes');
+    expect(await refused('read', { graph: 'Athens', page: title })).toContain('No page titled');
+
+    await open('read');
+    expect(await use('read', { graph: name, page: title })).toContain('Tomatoes');
+    await refused('add', { graph: name, page: title, blocks });
+
+    // The other tests have one graph to work in.
+    await open('none');
+    await refused('read', { graph: name, page: title });
 });
 
 test.describe('behind a connection that loses answers', () => {

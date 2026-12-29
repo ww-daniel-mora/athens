@@ -646,7 +646,12 @@
             (is (eventually #(deref (:closed? guest))))
             (is (not @(:closed? elsewhere)))
             (is (eventually #(= [2 1] (directories owner))))
-            (is (= 404 (status "GET" (str address "api/v1/pages") alice)))))))))
+            (is (= 404 (status "GET" (str address "api/v1/pages") alice))))
+          (testing "whoever is taken out, or is not signed in, is told so when their client connects again"
+            (doseq [session [alice nil]]
+              (let [{:keys [received] :as client} (connect session nil)]
+                (say! client (common-events/build-presence-hello-event {:username "alice" :color "#fff"} nil))
+                (is (eventually #(= [:not-authenticated] (keep (comp :auth-error :reject/data) @received))))))))))))
 
 
 (deftest agents-in-a-graph
