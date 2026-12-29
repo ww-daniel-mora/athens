@@ -1,8 +1,8 @@
 (ns athens.features.themes.core
   "How Athens looks: its colors, typefaces, corners, and textures.
 
-  A theme is one CSS file that sets named properties, and nothing else. It cannot
-  move or hide a part of the app. Some themes come with Athens, and people add their
+  A theme is one CSS file that sets named properties, and nothing else. Some of them say
+  where the parts of the menus are. It cannot hide a part of the app. Some themes come with Athens, and people add their
   own. The choice and the added themes stay in this browser.
 
   A theme is a map:
@@ -15,7 +15,7 @@
   one."
   (:require
     ["/components/theme/themeColor" :refer [setThemeColor]]
-    ["/components/theme/themeFile" :refer [readTheme showThemes themeStyle]]
+    ["/components/theme/themeFile" :refer [readTheme showThemes themeLayout themeStyle]]
     [athens.features.themes.impl.store :as store]
     [reagent.core :as r]
     [shadow.resource :as resource]))
@@ -88,6 +88,24 @@
   the default theme, and so is everything when there is no such theme."
   [id dark?]
   (themeStyle (files id) dark?))
+
+
+(defn layout
+  "Returns where the chosen theme has each part of the menus on a wide screen, as a map
+  from the part to its place.
+
+  The parts are `:graph`, `:find`, `:days`, `:pages`, `:map`, `:notifications`,
+  `:shortcuts`, `:tasks`, `:account`, `:tools`, and `:dictate`. The places are `:left`,
+  `:top`, `:second` for the line under the top one, `:bottom`, and `:menu` for the menu
+  behind a button. `:tools` and `:dictate` are never at the left or behind the button.
+
+  When a part is at the left, no part is behind the button, because the left menu has
+  those too. The graph alone is no left menu, and is at the top then. A view that calls
+  this updates when the answer changes."
+  []
+  (into {}
+        (map (fn [[part place]] [(keyword part) (keyword place)]))
+        (js->clj (themeLayout (files (chosen))))))
 
 
 (defn- show!

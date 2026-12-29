@@ -49,10 +49,55 @@ const panel = {
   borderRadius: 'var(--athens-panel-corner)',
 };
 
-/** Athens at a quarter of its size: the menu with the open row, and a page. */
-const Picture = ({ style }: { style: ThemeChoice['style'] }) => (
+const here = {
+  background: 'var(--athens-current)',
+  boxShadow: 'var(--athens-current-shadow)',
+};
+
+const words = {
+  color: 'var(--athens-menu-text)',
+  fontFamily: 'var(--athens-font-menu)',
+  fontSize: '1.5rem',
+  fontWeight: '600',
+};
+
+/** The menus of a theme that has them in a line at the top or in a bar at the bottom. */
+const Strip = ({ isBar = false }: { isBar?: boolean }) => (
+  <Flex
+    {...words}
+    flex="none"
+    alignSelf={isBar ? 'center' : undefined}
+    width={isBar ? 'var(--athens-bar-width)' : '100%'}
+    justifyContent={isBar ? 'center' : 'flex-start'}
+    alignItems="center"
+    gap="0.75rem"
+    padding="0.5rem 1.5rem"
+    borderRadius={isBar ? 'var(--athens-bar-corner)' : undefined}
+    css={{ background: 'var(--athens-menu-image), var(--athens-menu)' }}
+  >
+    {isBar ? (
+      <>
+        <Box>Today</Box>
+        <Box boxSize="3rem" borderRadius="full" css={{ background: 'var(--athens-accent)' }} />
+        <Box>Menu</Box>
+      </>
+    ) : (
+      <>
+        <Box>Today</Box>
+        <Box paddingInline="0.75rem" color="var(--athens-current-text)" css={here}>Plan</Box>
+        <Box>Ideas</Box>
+      </>
+    )}
+  </Flex>
+);
+
+/** Athens at a quarter of its size: the menus where the theme has them, and a page. */
+const Picture = ({ style }: { style: ThemeChoice['style'] }) => {
+  const days = style['--athens-place-days'] ?? 'left';
+  return (
   <Box aria-hidden height="7rem" overflow="hidden">
     <Flex
+      direction={days === 'left' || days === 'menu' ? 'row' : 'column'}
       style={style as React.CSSProperties}
       width="400%"
       height="400%"
@@ -64,17 +109,15 @@ const Picture = ({ style }: { style: ThemeChoice['style'] }) => (
       userSelect="none"
       css={{ background: 'var(--athens-backdrop-image), var(--athens-backdrop)' }}
     >
-      <Flex
+      {(days === 'top' || days === 'second') && <Strip />}
+      {days === 'left' && <Flex
         direction="column"
         justifyContent="center"
         gap="0.5rem"
         flex="none"
         width="38%"
         paddingInline="1rem"
-        fontWeight="600"
-        fontSize="1.5rem"
-        fontFamily="var(--athens-font-menu)"
-        color="var(--athens-menu-text)"
+        {...words}
         css={{
           ...panel,
           borderImage: 'var(--athens-menu-frame)',
@@ -89,18 +132,18 @@ const Picture = ({ style }: { style: ThemeChoice['style'] }) => (
           color="var(--athens-current-text)"
           marginInlineEnd="calc(var(--athens-current-end) - 1rem)"
           css={{
-            background: 'var(--athens-current)',
-            boxShadow: 'var(--athens-current-shadow)',
+            ...here,
             borderRadius: 'var(--athens-current-corner)',
           }}
         >
           Plan
         </Box>
         <Box paddingInline="0.75rem">Ideas</Box>
-      </Flex>
+      </Flex>}
       <Box
         flex="1"
         minWidth={0}
+        minHeight={0}
         padding="1.5rem"
         fontFamily="var(--athens-font)"
         fontSize="calc(var(--athens-text-size) * 1.5)"
@@ -146,9 +189,11 @@ const Picture = ({ style }: { style: ThemeChoice['style'] }) => (
           </Box>
         </Bullet>
       </Box>
+      {days === 'bottom' && <Strip isBar />}
     </Flex>
   </Box>
-);
+  );
+};
 
 /** Chooses how Athens looks, and takes themes from files. */
 export const ThemePicker = ({ themes, chosen, onChoose, onAdd, onRemove, cssOf }: ThemePickerProps) => {

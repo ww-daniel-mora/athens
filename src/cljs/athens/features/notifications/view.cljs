@@ -6,6 +6,7 @@
     ["/components/Empty/Empty" :refer [Empty EmptyTitle EmptyIcon EmptyMessage]]
     ["/components/Icons/Icons" :refer [BellIcon ArrowRightIcon]]
     ["/components/Layout/BackCloses" :refer [BackCloses]]
+    ["/components/MenuParts/PartButton" :refer [PartButton]]
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
     ["/components/utils/fullScreenDialog" :refer [fullScreen]]
     ["/timeAgo.js" :refer [timeAgo]]
@@ -151,19 +152,33 @@
                 :zIndex   1} label])])
 
 
+(defn- part-button
+  [shape unread props]
+  [:> PartButton (merge {:shape (name shape)
+                         :word  "Notifications"
+                         :name  (notifications/button-name unread)
+                         :icon  BellIcon
+                         :badge (notifications/unread-label unread)}
+                        props)])
+
+
 (defn button
   "What opens the notifications; nothing while the instance has them off. `place` is
-  `:menu` for a row of the left menu, or `:toolbar` for a bell. The list opens beside it,
+  `:menu` for a row of the left menu, `:toolbar` for a bell, `:line` for a word at the
+  top, or `:bar` for a button of the bar at the bottom. The list opens beside it,
   and on a narrow screen over the whole of it."
   [place]
   (when (notifications/enabled?)
     (let [unread  (notifications/unread-count)
-          trigger (if (= :menu place) menu-row bell)]
+          trigger (case place
+                    :menu        menu-row
+                    :toolbar     bell
+                    (:line :bar) (partial part-button place))]
       (if (screen/narrow?)
         (trigger unread {:onClick #(notifications/set-panel-open! true)})
         (let [{:keys [user-page] :as mine} (my-inbox)]
           [:> PopoverRoot {:closeOnInteractOutside false
-                           :positioning #js {:placement (if (= :menu place) "right-start" "bottom-start")}
+                           :positioning #js {:placement (case place :menu "right-start", :bar "top", "bottom-start")}
                            :size "lg"}
            ;; The button itself is the popover trigger: a wrapper Box as the
            ;; trigger would carry aria-expanded/aria-haspopup on a plain div.

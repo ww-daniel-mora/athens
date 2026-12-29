@@ -13,6 +13,7 @@ export const MainSidebar = (props) => {
   const {
     mainSidebarWidth,
     toolbarHeight,
+    hasLeftMenu,
     isNarrowViewport,
     mobileLeftDrawerOpen,
     setMobileLeftDrawerOpen
@@ -23,7 +24,7 @@ export const MainSidebar = (props) => {
   // visibility there is the ephemeral drawer state, not the persisted
   // cross-device :left-sidebar/open preference, so opening it on a phone
   // never touches what desktop sees.
-  const isOpen = isNarrowViewport ? mobileLeftDrawerOpen : isMainSidebarOpen;
+  const isOpen = isNarrowViewport ? mobileLeftDrawerOpen : hasLeftMenu && isMainSidebarOpen;
   useBackCloses(mobileLeftDrawerOpen, () => setMobileLeftDrawerOpen(false));
 
   return (

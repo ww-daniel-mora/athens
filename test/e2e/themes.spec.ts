@@ -17,13 +17,8 @@ const sea = ':root { --athens-name: "Sea"; --athens-page: #cfe6ea; }';
 const addTheme = (page: Page, css: string) =>
     page.getByLabel('Theme file').setInputFiles({ name: 'sea.css', mimeType: 'text/css', buffer: Buffer.from(css) });
 
-test('a theme from the settings stays, and leaves the buttons where they are', async ({ page }) => {
+test('a theme from the settings stays', async ({ page }) => {
     await bootWithFeatures(page);
-    const places = () => page.locator('.toolbar button').evaluateAll(all =>
-        all.map(button => Math.round(button.getBoundingClientRect().y)));
-    const before = await places();
-    expect(before.length).toBeGreaterThan(0);
-
     await openSettings(page);
     const choices = page.getByRole('radiogroup', { name: 'Theme' });
     await expect(choices.getByRole('radio', { name: 'Nameplate' })).toBeChecked();
@@ -37,7 +32,6 @@ test('a theme from the settings stays, and leaves the buttons where they are', a
     await openAthens(page);
     expect(await property(page, '--athens-corner')).toBe('0');
     await expect(page.locator('body')).toHaveCSS('font-family', /^"?Archivo/);
-    await expect.poll(places).toEqual(before);
 });
 
 test('a theme can be added, saved and removed', async ({ page }) => {

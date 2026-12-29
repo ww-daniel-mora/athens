@@ -6,6 +6,9 @@
 # file | signal | layout or input-mode | reason
 
 # Viewport width
+src/cljs/athens/listeners.cljs | screen/narrow? | layout | the key for the left menu works where there is one
+src/cljs/athens/views/app_toolbar.cljs | screen/narrow? | layout | a theme places the parts of the menus on a wide screen only
+src/cljs/athens/views/left_sidebar/core.cljs | screen/narrow? | layout | the drawer has all parts of the menus
 src/cljs/athens/features/bottom_bar/view.cljs | screen/narrow? | layout | the navigation bar is on narrow screens
 src/cljs/athens/features/help/view.cljs | screen/narrow? | layout | stacks the help dialog's two-column grid
 src/cljs/athens/screen.cljs | matchMedia-width | layout | the media query behind screen/narrow?

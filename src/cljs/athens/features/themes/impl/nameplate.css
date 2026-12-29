@@ -133,6 +133,22 @@
   --athens-tag-size: inherit;
   --athens-check-edge: 1px;
   --athens-check-corner: 0.25rem;
+
+  /* Where the parts of the menus are */
+  --athens-place-graph: left;
+  --athens-place-find: left;
+  --athens-place-days: left;
+  --athens-place-pages: left;
+  --athens-place-map: left;
+  --athens-place-notifications: left;
+  --athens-place-shortcuts: left;
+  --athens-place-tasks: left;
+  --athens-place-account: left;
+  --athens-place-tools: top;
+  --athens-place-dictate: top;
+  --athens-bar-width: 100%;
+  --athens-bar-gap: 0px;
+  --athens-bar-corner: 0px;
 }
 
 .dark {

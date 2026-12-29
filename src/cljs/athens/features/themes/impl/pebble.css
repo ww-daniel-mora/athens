@@ -89,6 +89,24 @@
   --athens-tag-padding: 0 0.6em;
   --athens-tag-size: 0.875em;
   --athens-check-corner: 999px;
+
+  --athens-page-margin: auto;
+
+  /* No menu at the side: a bar at the bottom, with the rest behind its Menu button. */
+  --athens-place-graph: top;
+  --athens-place-find: bottom;
+  --athens-place-days: bottom;
+  --athens-place-pages: menu;
+  --athens-place-map: menu;
+  --athens-place-notifications: bottom;
+  --athens-place-shortcuts: menu;
+  --athens-place-tasks: menu;
+  --athens-place-account: menu;
+  --athens-place-tools: top;
+  --athens-place-dictate: bottom;
+  --athens-bar-width: auto;
+  --athens-bar-gap: 0.75rem;
+  --athens-bar-corner: 999px;
 }
 
 .dark {

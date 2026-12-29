@@ -47,9 +47,14 @@ for, and a theme gives its value.
 - **Nameplate is the voice.** Athens ships with it. The menus take the color of
   the graph, the open row leads into the white page, and titles have flared
   letters.
-- **A theme changes the look, not the place.** It is a CSS file that sets the
-  properties in `src/js/components/theme/themeFile.ts`. A button is in the same
-  place in each theme.
+- **A theme gives the look, and the place of each part.** It is a CSS file that sets
+  the properties in `src/js/components/theme/themeFile.ts`. The menus are made of
+  parts, such as **Find** and the shortcuts, and a theme says which place each has on a
+  wide screen: left, top, second, bottom or menu. A phone has one order for all themes.
+- **Nothing gets lost.** A theme cannot take a part away. What it puts behind the
+  button is one click away, and **Dictate** is always in sight.
+- **A part is written once.** `athens.views.menu-parts` has each part in three shapes: a
+  row, a word in a line, and an icon over a word in the bar. A new part gets all three.
 - **A component uses a token.** A fixed color, corner, shadow or typeface in a
   component stays behind when the theme changes. When no token fits, ask what the
   value is for before you add a property, since themes then have to know it.
@@ -69,7 +74,7 @@ The website has a page on building a theme.
 
 ## Menus
 
-- **A menu for each thing.** The left menu has the ways around the graph. The
+- **A menu for each thing.** In Nameplate the left menu has the ways around the graph. The
   line at the top belongs to the page: its name, its menu, and what shows beside
   it. What is a person's own (settings, theme, help, who else is here) is in the
   menu at their name, at the foot of the left menu.

@@ -5,11 +5,10 @@ sidebar:
   label: Build a theme
 ---
 
-A theme changes how Athens looks: its colors, typefaces, sizes, shapes, and textures. A theme is
-one CSS file. It needs no build step and no access to the server.
+A theme changes how Athens looks: its colors, typefaces, sizes, shapes, and textures, and where the parts of the menus
+are. A theme is one CSS file. It needs no build step and no access to the server.
 
-A theme sets properties that Athens knows, and nothing else. It cannot take a button away, so you find your
-way in any theme.
+A theme sets properties that Athens knows, and nothing else. It can move a button, but cannot take one away.
 
 ## Choose a theme
 
@@ -19,10 +18,10 @@ Athens comes with six themes:
 |---|---|
 | **Nameplate** | The menus take the color of the graph, and the open row leads into the page. This is the default. |
 | **Folio** | A page of a book: one narrow column in the middle of warm paper. |
-| **Pebble** | Soft and round. The menu and the page float on a pale sky. |
-| **Hi-Fi** | A metal case with screws, and the page is its display. |
-| **Console** | One size of one typeface, and the title is a bar. In the dark mode, amber on black. |
-| **Index** | Black on white. Lines divide the page, and the title is heavy. |
+| **Pebble** | Soft and round. The page floats on a pale sky, over a round bar with the menus. |
+| **Hi-Fi** | A metal case with screws, and the page is its display. The buttons are in a bar at the bottom. |
+| **Console** | One size of one typeface, and the title is a bar. The menus are at the top, with your shortcuts as tabs. In the dark mode, amber on black. |
+| **Index** | Black on white. Lines divide the page, and the title is heavy. The menus are at the top, with your shortcuts as tabs. |
 
 To choose one, open the menu at your name, select **Settings**, and go to **Browser preferences**.
 The choice holds for this browser only. Each theme has a light and a dark mode, which you switch
@@ -141,6 +140,49 @@ On a computer, the menu and the page can be panels with space around them:
 ```
 
 For the lengths of the text, use `rem`. Then the text follows the size that people set in their browser.
+
+## Move the menus
+
+The menus are made of parts, such as **Daily Notes**, your shortcuts, and **Dictate**. A theme says where each part is:
+at the left, in one of two lines at the top, in a bar at the bottom, or behind a **Menu** button.
+
+This theme has no menu at the left. The shortcuts are tabs at the top, and a round bar at the bottom has the rest:
+
+```css title="tabs-and-bar.css"
+:root {
+  --athens-name: "Tabs and bar";
+
+  --athens-place-graph: top;
+  --athens-place-tools: top;
+  --athens-place-shortcuts: second;
+
+  --athens-place-days: bottom;
+  --athens-place-find: bottom;
+  --athens-place-dictate: bottom;
+  --athens-place-notifications: bottom;
+
+  --athens-place-pages: menu;
+  --athens-place-map: menu;
+  --athens-place-tasks: menu;
+  --athens-place-account: menu;
+
+  --athens-bar-width: auto;
+  --athens-bar-gap: 1rem;
+  --athens-bar-corner: 2rem;
+}
+```
+
+You can also move one part only. With this line, the default menus stay, and **Dictate** gets a bar at the bottom:
+
+```css
+:root {
+  --athens-place-dictate: bottom;
+}
+```
+
+Athens sets the order of the parts in a place, and shows icons where words have no room. A phone keeps its own
+menus. For all parts and places, see
+[Where the parts of the menus are](/athens/themes/properties/#where-the-parts-of-the-menus-are).
 
 ## Add a texture
 

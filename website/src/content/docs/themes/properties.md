@@ -154,6 +154,44 @@ These work on every screen:
 | `--athens-button-edge` | The line around the buttons at the top of the page | Border |
 | `--athens-icon-ends` | How the lines in icons end | `round` or `square` |
 
+## Where the parts of the menus are
+
+These work on a screen that is at least 768 pixels wide. A phone has its own order. Set them in `:root` only: a part has
+the same place in both modes.
+
+| Property | The part | Places |
+|---|---|---|
+| `--athens-place-graph` | The name of the graph, with the menu to go to another one | All |
+| `--athens-place-find` | **Find or Create a Page** | All |
+| `--athens-place-days` | **Daily Notes** | All |
+| `--athens-place-pages` | **All Pages** | All |
+| `--athens-place-map` | **Map** | All |
+| `--athens-place-notifications` | **Notifications** | All |
+| `--athens-place-shortcuts` | Your shortcuts | All |
+| `--athens-place-tasks` | The queries that you pinned | All |
+| `--athens-place-account` | The menu at your name | All |
+| `--athens-place-tools` | Who is on the page, **Comments**, and **Sidebar** | `top`, `second`, `bottom` |
+| `--athens-place-dictate` | **Dictate** | `top`, `second`, `bottom` |
+
+The places are:
+
+| Place | Where it is | What a part looks like there |
+|---|---|---|
+| `left` | The menu at the left | A row |
+| `top` | The line at the top | A word, or an icon where there is no room for words |
+| `second` | The line under it | The same. Shortcuts are tabs. |
+| `bottom` | A bar at the bottom | An icon over a word. **Dictate** is the largest. |
+| `menu` | The menu behind the **Menu** button | A row |
+
+While any part is at the left, the parts with `menu` are there too, and there is no **Menu** button. The name of the
+graph alone does not make a left menu.
+
+| Property | What it sets | Value |
+|---|---|---|
+| `--athens-bar-width` | The width of the bar at the bottom: `auto` for what its parts need, `100%` for the whole screen | `auto` or length |
+| `--athens-bar-gap` | The space around that bar, at most `3rem` | Length with a unit |
+| `--athens-bar-corner` | Its corners | Length with a unit |
+
 ## Marks in the text
 
 | Property | What it sets | Value |

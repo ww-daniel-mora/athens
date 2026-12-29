@@ -734,6 +734,12 @@ const config = defineConfig({
     ':root:has(.navigation-bar.has-words)': {
       '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
     },
+    // The bar that a theme can put at the bottom of a wide screen. What the theme has behind
+    // its panels goes on behind the bar.
+    ':root:has(.parts-bar)': {
+      '--bottom-bar-height': 'calc(var(--parts-bar-height) + 2 * var(--parts-bar-gap) + var(--safe-area-inset-bottom))',
+      '--layout-height': 'var(--screen-height)',
+    },
     ':root:has(.editing-bar)': {
       '--bottom-bar-height': 'var(--editing-bar-height)',
     },
@@ -796,6 +802,9 @@ const config = defineConfig({
     },
     ':root': {
       '--menu-gutter': '0.625rem',
+      '--parts-bar-height': '4.5rem',
+      '--parts-bar-gap': 'clamp(0px, var(--athens-bar-gap), 3rem)',
+      '--layout-height': 'var(--app-height)',
       // On a phone all of the app scrolls, on a wide screen the page scrolls in its panel.
       '--main-height': 'auto',
       '--panel-gap': '0px',
