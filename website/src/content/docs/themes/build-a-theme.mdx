@@ -5,6 +5,8 @@ sidebar:
   label: Build a theme
 ---
 
+import Screens from '../../../components/Screens.astro'
+
 A theme changes how Athens looks: its colors, typefaces, sizes, shapes, and textures, and where the parts of the menus
 are. A theme is one CSS file. It needs no build step and no access to the server.
 
@@ -12,20 +14,48 @@ A theme sets properties that Athens knows, and nothing else. It can move a butto
 
 ## Choose a theme
 
-Athens comes with six themes:
-
-| Theme | Look |
-|---|---|
-| **Nameplate** | The menus take the color of the graph, and the open row leads into the page. This is the default. |
-| **Folio** | A page of a book: one narrow column in the middle of warm paper. |
-| **Pebble** | Soft and round. The page floats on a pale sky, over a round bar with the menus. |
-| **Hi-Fi** | A metal case with screws, and the page is its display. The buttons are in a bar at the bottom. |
-| **Console** | One size of one typeface, and the title is a bar. The menus are at the top, with your shortcuts as tabs. In the dark mode, amber on black. |
-| **Index** | Black on white. Lines divide the page, and the title is heavy. The menus are at the top, with your shortcuts as tabs. |
+Athens comes with six themes. The pictures show the light or the dark mode, whichever this website uses.
 
 To choose one, open the menu at your name, select **Settings**, and go to **Browser preferences**.
 The choice holds for this browser only. Each theme has a light and a dark mode, which you switch
 with **Dark mode**.
+
+### Nameplate
+
+The menus take the color of the graph, and the open row leads into the page. This is the default.
+
+<Screens name="theme-nameplate" alt="The page Spring planting in the theme Nameplate" />
+
+### Folio
+
+A page of a book: one narrow column in the middle of warm paper.
+
+<Screens name="theme-folio" alt="The page Spring planting in the theme Folio" />
+
+### Pebble
+
+Soft and round. The page floats on a pale sky, over a round bar with the menus.
+
+<Screens name="theme-pebble" alt="The page Spring planting in the theme Pebble" />
+
+### Hi-Fi
+
+A metal case with screws, and the page is its display. The buttons are in a bar at the bottom.
+
+<Screens name="theme-hi-fi" alt="The page Spring planting in the theme Hi-Fi" />
+
+### Console
+
+One size of one typeface, and the title is a bar. The menus are at the top, with your shortcuts as tabs. The dark
+mode is amber on black.
+
+<Screens name="theme-console" alt="The page Spring planting in the theme Console" />
+
+### Index
+
+Black on white. Lines divide the page, and the title is heavy. The menus are at the top, with your shortcuts as tabs.
+
+<Screens name="theme-index" alt="The page Spring planting in the theme Index" />
 
 ## Make your first theme
 

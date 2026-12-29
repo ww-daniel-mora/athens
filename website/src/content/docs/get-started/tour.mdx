@@ -1,0 +1,91 @@
+---
+title: A tour of Athens
+description: See Athens on a computer and on a phone, from the daily notes to boards, comments, and the map.
+sidebar:
+  label: Tour
+---
+
+import Screens from '../../../components/Screens.astro'
+
+This tour follows Maya and Jonas, who look after a community garden. The people and their notes
+are made up, but the pictures show Athens itself. Select a picture to see it in full size.
+
+## Start with today
+
+Athens opens with a page for today. Write your notes as a list of blocks. Press <kbd>Tab</kbd> to put a block under
+the one before it. Scroll down to see earlier days.
+
+<Screens name="daily-notes" alt="The note of May 14, with a list of short notes and a task" />
+
+## Give a subject its own page
+
+To link to a page, type `[[` and its name. If the page does not exist, Athens creates it. Every page is an outline, with
+text, tasks, and links to other pages.
+
+<Screens name="page" alt="The page Spring planting, with an outline, two tasks, and a comment by Jonas" />
+
+## See what links here
+
+A page lists every block that links to it, under **Linked References**. The page *Compost* has two notes of its own.
+The other blocks are in the daily notes and on other pages. Nobody had to copy them.
+
+<Screens name="links" alt="The page Compost, with four linked references below its own notes" />
+
+## Find anything
+
+Press <kbd>Ctrl</kbd>+<kbd>K</kbd>, or <kbd>⌘</kbd>+<kbd>K</kbd> on a Mac. On a phone, tap **Search**. Athens
+searches the titles and the text of all pages. If nothing fits, create a page with the words you typed.
+
+<Screens name="find" alt="The search for the word green, which finds the page Greenhouse and blocks on other pages" />
+
+## Collect tasks in a board
+
+To create a task, type `/` in a block and choose **Task**. Give it a person, a due date, and a priority. Tasks can be
+on any page. To see them together, type `/`, choose **Query**, and pick a board, a table, or a list.
+
+<Screens name="board" alt="A board with all tasks, in columns for To Do and Doing" />
+
+## Make your own types
+
+A task is one type of block. To make another, open the menu of a page, select **Make this page a type**, and
+add properties. In the garden, a *Plant* has a bed and a sowing month, and a query shows all plants in a table.
+
+<Screens name="table" alt="A table of plants, with the bed and the sowing month of each" />
+
+## Work together
+
+Everyone in a graph can write at the same time and see each other's changes at once. To talk about a block
+without changing it, add a comment. In the picture of [Spring planting](#give-a-subject-its-own-page), Jonas comments
+that the hose is too short.
+
+## Speak instead of type
+
+If your installation has a [speech service](/athens/integration/speech/introduction/), select **Dictate** and
+speak. The text goes to the cursor, or into a new block at the end of the page.
+
+<Screens name="dictation" alt="The dictation bar at the bottom of the page South bed, which shows that Athens is listening and for how long" />
+
+## Look from above
+
+The map shows the pages as dots, with a line for each link. Select a dot to open its page. On a phone, tap it
+twice. The first tap highlights the pages that it is linked with.
+
+<Screens name="map" alt="The map, with the pages of the garden as dots and lines between them" />
+
+## Choose a look
+
+Athens comes with six themes. Each has a light and a dark mode. See them all in
+[Themes](/athens/themes/build-a-theme/#choose-a-theme).
+
+<Screens name="theme-pebble" alt="The page Spring planting in the theme Pebble, with round shapes and a bar at the bottom" />
+
+## Switch on what you need
+
+Queries, comments, and notifications are off in a new installation. An administrator can switch them on
+under **Experimental features** in the settings.
+
+## Next steps
+
+- [Install Athens on Kubernetes](/athens/get-started/kubernetes/)
+- [Set up dictation](/athens/integration/speech/introduction/)
+- [Build a theme](/athens/themes/build-a-theme/)
