@@ -39,12 +39,15 @@
 
 (deftest links-near-a-page
   (testing "in both directions, one link away unless more is asked for"
-    (is (= #{["A" "B" 2] ["B" "C" 1]} (shown (links/links db {:near "B"} nil 10)))))
+    (is (= #{["A" "B" 2] ["B" "C" 1]} (shown (links/links db {:near ["B"]} nil 10)))))
   (testing "further away"
-    (is (= #{["C" "D" 1]} (shown (links/links db {:near "D"} nil 10))))
-    (is (= #{["B" "C" 1] ["C" "D" 1]} (shown (links/links db {:near "D" :distance 2} nil 10)))))
+    (is (= #{["C" "D" 1]} (shown (links/links db {:near ["D"]} nil 10))))
+    (is (= #{["B" "C" 1] ["C" "D" 1]} (shown (links/links db {:near ["D"] :distance 2} nil 10)))))
+  (testing "or near one of several"
+    (is (= #{["A" "B" 2] ["C" "D" 1] ["B" "C" 1]} (shown (links/links db {:near ["A" "D"]} nil 10))))
+    (is (= #{["A" "B" 2]} (shown (links/links db {:near ["A" "B"] :distance 0} nil 10)))))
   (testing "a page without links has none"
-    (is (= #{} (shown (links/links db {:near "E" :distance 5} nil 10))))))
+    (is (= #{} (shown (links/links db {:near ["E"] :distance 5} nil 10))))))
 
 
 (deftest links-in-parts

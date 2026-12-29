@@ -13,6 +13,8 @@ const unique = (name: string) => `${name} ${Date.now().toString(36)}${Math.rando
 
 type Agent = {
     names: string[];
+    /** The names of what each tool takes. */
+    takes: Map<string, string[]>;
     use: (tool: string, args: Record<string, unknown>) => Promise<string>;
     refused: (tool: string, args: Record<string, unknown>) => Promise<string>;
 };
@@ -61,8 +63,10 @@ const test = base.extend<Fixtures>({
                 expect(result.isError ?? false, text).toBe(isError);
                 return text;
             };
+            const { tools } = await client.listTools();
             return {
-                names: (await client.listTools()).tools.map(({ name }) => name).sort(),
+                names: tools.map(({ name }) => name).sort(),
+                takes: new Map(tools.map(({ name, inputSchema }) => [name, Object.keys(inputSchema.properties ?? {})])),
                 use: (name, args) => call(false, name, args),
                 refused: (name, args) => call(true, name, args),
             };
@@ -98,7 +102,7 @@ const proxied = async (
     proxy.close();
 };
 
-const reading = ['find', 'graphs', 'look_around', 'page_history', 'read', 'what_links_here'];
+const reading = ['find', 'graphs', 'links', 'page_history', 'pages', 'read', 'what_links_here'];
 const uidOf = (outline: string, text: string) => new RegExp(`\\[([^\\]]+)\\] ${text}`).exec(outline)![1];
 
 test('an agent reads and writes a graph', async ({ page, agent }) => {
@@ -157,12 +161,13 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
     expect(await use('what_links_here', { page: other })).toContain(`in: ${title} > Before`);
     expect(await use('what_links_here', { page: title })).toBe('Nothing links here.');
     expect(await refused('what_links_here', { page: unique('None') })).toContain('No page titled');
-    expect(await use('look_around', { page: title })).toContain(`- ${title} -> ${other}`);
-    const found = await use('find', { text: title.toUpperCase() });
-    expect(found).toContain(`Pages:\n- ${title}`);
-    // This Athens has no search by meaning, which is no reason to say anything.
-    expect(found).not.toMatch(/mean/);
-    expect(await use('find', { text: '  ' })).not.toMatch(/mean|needs/);
+    expect(await use('links', { page: title })).toBe(`- ${title} -> ${other}`);
+    expect(await use('pages', { page: title })).toContain(`- ${other} (0 on it, 1 link to it, 1 away)`);
+    expect(await use('pages', { text: title.toUpperCase() })).toMatch(new RegExp(`^- ${title} \\(\\d on it, 0 link to it\\)$`));
+    expect(await use('pages', { text: unique('None') })).toBe('No page fits.');
+    expect(await refused('find', { text: 'x', like: 'y' })).toBe('Give either `text` or `like`.');
+    expect(await refused('find', { like: 'packing' })).toContain('no search by meaning');
+    expect(await use('find', { text: unique('None') })).toBe('No block fits.');
     expect(await use('find', { text: other })).toContain(`See [[${other}]]\n  in: ${title} > Before`);
 
     const history = await use('page_history', { page: title });
@@ -173,6 +178,68 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
 
     // A day has one title. The check says it instead of making a second page for the day.
     expect(await refused('add', { page: 'March 5, 2031', newPage: true, blocks: [{ text: 'x' }] })).toContain('"March 05, 2031"');
+});
+
+test('an agent reads several pages at once, in the order that it asks for', async ({ agent }) => {
+    const { use, refused } = await agent('write');
+    const [later, sooner, empty] = [unique('B'), unique('A'), unique('Empty')];
+    await use('add', { page: later, newPage: true, blocks: [{ text: `about [[${empty}]]` }, { text: 'under', depth: 1 }] });
+    await use('add', { page: sooner, newPage: true, blocks: [{ text: 'one' }] });
+    expect((await use('read', { pages: [later, empty, sooner] })).replace(/\[[0-9a-f]+\]/g, '[]')).toBe([
+        `# ${empty}`, 'The page is empty.', '',
+        `# ${later}`, `- [] about [[${empty}]]`, '  - [] under', '',
+        `# ${sooner}`, '- [] one',
+    ].join('\n'));
+    expect(await use('read', { pages: [empty] })).toBe(`# ${empty}\nThe page is empty.`);
+
+    const none = unique('None');
+    expect(await refused('read', { pages: [later, none] })).toBe(`No page titled "${none}".`);
+    expect(await refused('read', { page: later, pages: [sooner] })).toContain('Give one of');
+    expect(await refused('read', { pages: [later, sooner], change: 1 })).toBe('`change` goes with `page`.');
+});
+
+test('no tool cuts a list short without a way to go on', async ({ agent }) => {
+    const { names, takes, use } = await agent('read');
+    const { use: write } = await agent('write');
+    const mark = unique('Long');
+    const titles = ['a', 'b', 'c'].map(name => `${mark} ${name}`);
+    for (const title of titles) {
+        await write('add', {
+            page: title,
+            newPage: true,
+            blocks: [...titles.map(other => ({ text: `${title} to [[${other}]]` })), { text: 'last', depth: 1 }],
+        });
+    }
+    // A question for each tool that has a list, with more than two in the answer.
+    const questions: Record<string, Record<string, unknown>> = {
+        find: { text: mark },
+        links: { page: titles[0] },
+        page_history: { page: titles[0] },
+        pages: { text: mark },
+        read: { pages: titles },
+        what_links_here: { page: titles[0] },
+    };
+    await write('add', { page: titles[0], blocks: [{ text: 'more' }] });
+    await write('add', { page: titles[0], blocks: [{ text: 'even more' }] });
+
+    // `graphs` has no limit and answers with all of them.
+    expect(names.filter(name => name !== 'graphs')).toEqual(Object.keys(questions));
+    expect(takes.get('graphs')).toEqual([]);
+    const items = (text: string) => text.match(/^ *- .*$/gm) ?? [];
+    for (const [tool, question] of Object.entries(questions)) {
+        expect(takes.get(tool), tool).toEqual(expect.arrayContaining(['limit', 'cursor']));
+        const whole = items(await use(tool, { ...question, limit: 500 }));
+        expect(whole.length, tool).toBeGreaterThan(2);
+        const found: string[] = [];
+        for (let cursor: string | undefined, turn = 0; turn === 0 || cursor !== undefined; turn++) {
+            expect(turn, tool).toBeLessThan(whole.length);
+            const text = await use(tool, { ...question, limit: 1, cursor });
+            expect(items(text), tool).toHaveLength(1);
+            found.push(...items(text));
+            cursor = text.split('this cursor: ')[1];
+        }
+        expect(found, tool).toEqual(whole);
+    }
 });
 
 test('an agent works in the graph that it names, as far as the graph is open to it', async ({ page, agent }) => {
@@ -226,7 +293,7 @@ test.describe('behind a connection that loses answers', () => {
 
 test.describe('where Athens finds blocks by meaning', () => {
     // Athens has no model here, so the proxy answers what a test says.
-    let close: (url: URL) => Response | URL | undefined;
+    let close: (url: URL) => Response | URL;
 
     test.use({
         athensUrl: async ({ baseURL }, use) => {
@@ -238,31 +305,27 @@ test.describe('where Athens finds blocks by meaning', () => {
         },
     });
 
-    test('an agent finds blocks with other words, and those with its words once', async ({ agent }) => {
-        const { use } = await agent('write');
+    test('an agent finds blocks with other words, and goes on where the answer ended', async ({ agent }) => {
+        const { use, refused } = await agent('write');
         const mark = unique('m');
         await use('add', { page: unique('House'), newPage: true, blocks: [{ text: `Heating ${mark}` }, { text: `The boiler man ${mark}` }] });
         const asked: (string | null)[] = [];
         close = url => {
-            asked.push(url.searchParams.get('like'), url.searchParams.get('limit'));
-            return new URL(`/api/v1/blocks?text=${encodeURIComponent(mark)}`, url);
+            asked.push(url.searchParams.get('like'));
+            const other = new URL(url);
+            other.searchParams.delete('like');
+            other.searchParams.set('text', mark);
+            return other;
         };
-        const found = await use('find', { text: `heating ${mark}`, limit: 7 });
-        expect(asked).toEqual([`heating ${mark}`, '14']);
-        expect(found.match(/Heating/g)).toHaveLength(1);
-        expect(found).toMatch(/close, the closest first:\n- \[.+\] The boiler man .+\n {2}in: House/);
-    });
+        const question = { like: 'Who repairs the radiators?', limit: 1 };
+        const first = await use('find', question);
+        const rest = await use('find', { ...question, cursor: first.split('this cursor: ')[1] });
+        expect(asked).toEqual([question.like, question.like]);
+        expect([first, rest].map(text => /\] (.+) m /.exec(text)![1]).sort()).toEqual(['Heating', 'The boiler man']);
+        expect(rest).not.toContain('There is more');
 
-    test('the rest is found while that does not work', async ({ agent }) => {
-        const { use } = await agent('write');
-        const title = unique('House');
-        await use('add', { page: title, newPage: true, blocks: [{ text: `In ${title}` }] });
         close = () => Response.json({ detail: 'The search by meaning cannot answer now.' }, { status: 503 });
-        expect(await use('find', { text: title })).toMatch(new RegExp(`- ${title}\n[^]*\\] In ${title}\n[^]*cannot answer now`));
-        close = () => undefined;
-        const start = Date.now();
-        expect(await use('find', { text: title })).toMatch(new RegExp(`- ${title}\n[^]*\\] In ${title}\n[^]*did not answer`));
-        expect(Date.now() - start).toBeLessThan(12_000);
+        expect(await refused('find', question)).toBe('The search by meaning cannot answer now.');
     });
 });
 

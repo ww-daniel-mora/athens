@@ -52,7 +52,7 @@
 
 (defn- uids
   [centre question]
-  (map (comp uid :e) (near/blocks db centre question nil 100)))
+  (map (comp uid :e) (near/blocks db [centre] question nil 100)))
 
 
 (deftest a-page-with-all-that-is-under-it
@@ -69,19 +69,19 @@
 
 (deftest a-block-with-all-that-is-under-it
   (is (= [["a1" 0] ["a4" 1] ["a3" 1] ["a5" 2]]
-         (map (juxt (comp uid :e) :depth) (near/blocks db (:db/id (d/entity db [:block/uid "a1"])) {} nil 10))))
+         (map (juxt (comp uid :e) :depth) (near/blocks db [(:db/id (d/entity db [:block/uid "a1"]))] {} nil 10))))
   (is (= ["a1"] (uids (:db/id (d/entity db [:block/uid "a1"])) {:depth 0}))))
 
 
 (deftest a-text-on-a-page-is-no-block
-  (let [uids #(map :e (near/blocks % (page "A") {:distance 0} nil 100))]
+  (let [uids #(map :e (near/blocks % [(page "A")] {:distance 0} nil 100))]
     (is (= (uids db) (uids (after-ops db [(atomic-ops/make-block-save-op (uid (page "A")) "old text")]))))))
 
 
 (deftest what-is-some-links-away
   (testing "comes after what is nearer"
-    (is (= [["a1" 0] ["a4" 0] ["a3" 0] ["a5" 0] ["a2" 0]] (take 5 (map (juxt (comp uid :e) :distance) (near/blocks db (page "A") {:distance 1} nil 100)))))
-    (is (= {"b1" 1 "b2" 1 "c1" 1} (into {} (drop 5 (map (juxt (comp uid :e) :distance) (near/blocks db (page "A") {:distance 2} nil 100)))))))
+    (is (= [["a1" 0] ["a4" 0] ["a3" 0] ["a5" 0] ["a2" 0]] (take 5 (map (juxt (comp uid :e) :distance) (near/blocks db [(page "A")] {:distance 1} nil 100)))))
+    (is (= {"b1" 1 "b2" 1 "c1" 1} (into {} (drop 5 (map (juxt (comp uid :e) :distance) (near/blocks db [(page "A")] {:distance 2} nil 100)))))))
   (testing "is there for a block, without what is on its page but not near it"
     (is (= #{"a1" "a3" "a4" "a5" "c1" "b1" "b2"} (set (uids (:db/id (d/entity db [:block/uid "a1"])) {:distance 1})))))
   (testing "can be the page of the block itself, and has the block once"
@@ -97,7 +97,7 @@
    (in-parts db centre question n identity))
   ([db centre question n change]
    (loop [db db, after nil, found []]
-     (let [part (near/blocks db centre question after n)]
+     (let [part (near/blocks db [centre] question after n)]
        (if (seq part)
          (recur (change db) (near/place db (peek part)) (into found part))
          found)))))
@@ -131,12 +131,32 @@
   150
   (prop/for-all [db any-graph, question any-question, n (gen/choose 1 7)]
                 (every? (fn [{centre :e}]
-                          (let [whole (near/blocks db centre question nil 10000)]
+                          (let [whole (near/blocks db [centre] question nil 10000)]
                             (and (= whole (in-parts db centre question n))
                                  (or (empty? whole) (apply distinct? (map :e whole)))
                                  (every? #(m/validate near/place-schema (near/place db %)) whole)
                                  (= (sort-by :distance whole) whole))))
                         (d/datoms db :aevt :block/uid))))
+
+
+(defspec several-pages-are-read-as-one-list
+  150
+  (prop/for-all [[db pages] (gen/bind any-graph (fn [db]
+                                                  (gen/tuple (gen/return db) (gen/shuffle (mapv :e (d/datoms db :aevt :node/title))))))
+                 question   any-question
+                 n          (gen/choose 1 7)]
+                (let [read  #(near/blocks db %1 %2 nil 10000)
+                      whole (read pages question)
+                      parts (loop [after nil, found []]
+                              (let [part (near/blocks db pages question after n)]
+                                (if (seq part)
+                                  (recur (near/place db (peek part)) (into found part))
+                                  found)))]
+                  (and (= whole parts)
+                       (or (empty? whole) (apply distinct? (map :e whole)))
+                       ;; One page after the other, in the order in which they are asked for.
+                       (= (read pages {:order :reading})
+                          (mapcat #(read [%] {:order :reading}) pages))))))
 
 
 (defspec the-tree-can-be-put-together-again
@@ -188,7 +208,7 @@
             n     [1 5 12 19]]
       (let [found (atom [])]
         (loop [db db, after nil, change (once paste)]
-          (let [part (near/blocks db centre {:order order} after n)]
+          (let [part (near/blocks db [centre] {:order order} after n)]
             (when (seq part)
               (swap! found into (map #(:block/uid (d/entity db (:e %))) part))
               (recur (change db) (near/place db (peek part)) change))))
@@ -199,7 +219,7 @@
 (deftest what-is-read-changes-meanwhile
   (let [read (fn [db centre n change]
                (loop [db db, after nil, found []]
-                 (let [part (near/blocks db centre {:distance 1} after n)]
+                 (let [part (near/blocks db [centre] {:distance 1} after n)]
                    (if (seq part)
                      (recur (change db) (near/place db (peek part)) (into found (map #(:block/uid (d/entity db (:e %)))) part))
                      found))))]
@@ -236,7 +256,7 @@
   (let [centre (:db/id (d/entity db [:node/title title]))
         change (once ops)]
     (loop [db db, after nil, found [], parts 0]
-      (let [part (when (< parts 200) (near/blocks db centre question after n))]
+      (let [part (when (< parts 200) (near/blocks db [centre] question after n))]
         (if (seq part)
           (recur (change db) (near/place db (peek part)) (into found (map #(:block/uid (d/entity db (:e %)))) part) (inc parts))
           found)))))
@@ -295,7 +315,7 @@
         e   (:db/id (d/entity db [:node/title "Long"]))]
     (doseq [order orders]
       (is (= (map uid (range 5)) (read-while db "Long" {:order order} 1 [])))
-      (is (every? #(> 9000 (count (pr-str (near/place db %)))) (near/blocks db e {:order order} nil 10))))))
+      (is (every? #(> 9000 (count (pr-str (near/place db %)))) (near/blocks db [e] {:order order} nil 10))))))
 
 
 ;; What is not touched comes, whatever happens to the others. Moved are those of the first
@@ -329,10 +349,10 @@
                                       db
                                       (map-indexed vector changes))
                       e       (:db/id (d/entity db [:node/title "Tree"]))
-                      part    (near/blocks db e {:order order} nil n)
+                      part    (near/blocks db [e] {:order order} nil n)
                       uids    (fn [db found] (map #(:block/uid (d/entity db (:e %))) found))
                       rest    (loop [after (near/place db (peek part)) found [] turns 0]
-                                (let [part (when (< turns 100) (near/blocks changed e {:order order} after n))]
+                                (let [part (when (< turns 100) (near/blocks changed [e] {:order order} after n))]
                                   (if (seq part)
                                     (recur (near/place changed (peek part)) (into found (uids changed part)) (inc turns))
                                     found)))

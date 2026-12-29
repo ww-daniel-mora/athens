@@ -23,7 +23,3 @@ export const places = (blocks: Block[]) =>
         const above = [page.title, ...path.map(({ string }) => string)].map(text => text.replaceAll('\n', ' '));
         return `- [${uid}] ${property(name)}${inside(string, '')}\n  in: ${above.join(' > ')}`;
     }).join('\n');
-
-/** What to say when a list goes on. */
-export const more = (cursor: string | null) =>
-    (cursor === null ? '' : `\n\nThere is more. Ask again with everything the same and this cursor: ${cursor}`);

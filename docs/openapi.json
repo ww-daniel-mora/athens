@@ -2987,7 +2987,7 @@
     },
     "/api/v1/blocks" : {
       "get" : {
-        "description" : "Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.",
+        "description" : "Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.\n\nWith a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. Several pages can be the centre: they come first, in the order in which you name them. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.",
         "operationId" : "listBlocks",
         "parameters" : [ {
           "description" : "How many items to answer with, at most.",
@@ -3088,12 +3088,21 @@
             "type" : "string"
           }
         }, {
-          "description" : "The title of a page: only what is around it.",
+          "description" : "The title of a page: only what is around it. Send it again for each of several pages, at most 50.",
           "in" : "query",
           "name" : "near",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "items" : {
+                "type" : "string"
+              },
+              "maxItems" : 50,
+              "minItems" : 1,
+              "type" : "array"
+            } ]
           }
         }, {
           "description" : "The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title.",
@@ -3104,7 +3113,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out.",
+          "description" : "With a centre: how many links away from the nearest one, in any direction. 0, the centre with all that is under it, when you leave it out.",
           "in" : "query",
           "name" : "distance",
           "required" : false,
@@ -3132,7 +3141,7 @@
             "type" : "string"
           }
         }, {
-          "description" : "With a page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times.",
+          "description" : "With one page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times.",
           "in" : "query",
           "name" : "at",
           "required" : false,
@@ -4128,15 +4137,24 @@
             "type" : "string"
           }
         }, {
-          "description" : "The title of a page: only what is around it.",
+          "description" : "The title of a page: only what is around it. Send it again for each of several pages, at most 50.",
           "in" : "query",
           "name" : "near",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "items" : {
+                "type" : "string"
+              },
+              "maxItems" : 50,
+              "minItems" : 1,
+              "type" : "array"
+            } ]
           }
         }, {
-          "description" : "With `near`: only links between pages that are so many links away from it, in any direction. 1 when you leave it out.",
+          "description" : "With `near`: only links between pages that are so many links away from one of these, in any direction. 1 when you leave it out.",
           "in" : "query",
           "name" : "distance",
           "required" : false,
@@ -4472,15 +4490,24 @@
             "type" : "string"
           }
         }, {
-          "description" : "The title of a page: only what is around it.",
+          "description" : "The title of a page: only what is around it. Send it again for each of several pages, at most 50.",
           "in" : "query",
           "name" : "near",
           "required" : false,
           "schema" : {
-            "type" : "string"
+            "anyOf" : [ {
+              "type" : "string"
+            }, {
+              "items" : {
+                "type" : "string"
+              },
+              "maxItems" : 50,
+              "minItems" : 1,
+              "type" : "array"
+            } ]
           }
         }, {
-          "description" : "With `near`: how many links away, in any direction. 1 when you leave it out.",
+          "description" : "With `near`: how many links away from the nearest of these pages, in any direction. 1 when you leave it out.",
           "in" : "query",
           "name" : "distance",
           "required" : false,

@@ -359,6 +359,16 @@
         (is (= [["Trip" "t1"]] (map (juxt (comp :title :page) :parent) (get-in (get! {"nearBlock" "t2"}) [:body :data])))
             "a block that is under another one is on the page of that")
         (is (= ["t1" "t3" "t2" "t4" block-uid] (map :uid (parts {"near" "Trip" "distance" "1"}))))
+        (testing "or around several pages, in the order in which they are asked for"
+          (is (= [block-uid "t1" "t3" "t2" "t4"]
+                 (uids {"near" ["Read Me" "Trip"]})
+                 (uids {"near" ["Read Me" "Trip" "Read Me"]})
+                 (map :uid (parts {"near" ["Read Me" "Trip"]}))))
+          (is (= ["t1" "t3" "t2" "t4" block-uid] (uids {"near" ["Trip" "Read Me"]})))
+          (is (= [404 "No page titled \"None\", \"Nowhere\"."]
+                 ((juxt :status (comp :detail :body)) (get! {"near" ["None" "Trip" "Nowhere"]}))))
+          (is (= [400 400] (map (comp :status get!) [{"near" ["Trip" "Read Me"] "at" "3"}
+                                                     {"near" (map str (range 51))}]))))
         (testing "and refuses what makes no sense, also a place in another list"
           (is (= [400 400 400 400 404 404]
                  (map (comp :status get!) [{"depth" "1"} {"order" "nearest"} {"near" "Trip" "order" "random"}
@@ -376,6 +386,8 @@
         (is (= ["B1" "B2" "B3" "Book"] (map :title (get-in (get! {"near" "B1" "distance" "2"}) [:body :data]))))
         (is (every? :editedAt (get-in (get! {"near" "Trip" "distance" "0"}) [:body :data])))
         (is (= [["Trip" 0]] (map (juxt :title :distance) (get-in (get! {"near" "Trip" "distance" "0"}) [:body :data]))))
+        (is (= [["B1" 0] ["Book" 1] ["Read Me" 1] ["Trip" 0]]
+               (map (juxt :title :distance) (get-in (get! {"near" ["Trip" "B1"]}) [:body :data]))))
         (is (= [400 404] (map (comp :status get!) [{"distance" "1"} {"near" "None"}])))))
 
     (testing "GET /api/v1/links says which page links to which"

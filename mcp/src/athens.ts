@@ -24,12 +24,44 @@ export const connect = (url: string, token: string): Athens =>
         fetch: request => fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(patience)]) }),
     });
 
-/** The body of an answer. Throws `Refused` when it is a problem. */
-export const body = async <T>(answer: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> => {
+type Answer<T> = Promise<{ data?: T; error?: unknown; response: Response }>;
+
+const read = async <T>(answer: Answer<T>): Promise<T> => {
     const { data, error, response } = await answer;
     if (response.ok) return data as T;
     const { detail } = (typeof error === 'object' && error !== null ? error : {}) as { detail?: string };
     throw new Refused(response.status, detail ?? `Athens answered ${response.status}.`);
+};
+
+type List<T> = { data: T[]; meta: { nextCursor: string | null } };
+
+/** The body of an answer. Throws `Refused` when it is a problem. A list needs `part` or `all`, which know its cursor. */
+export const body = <T>(answer: Answer<T>) =>
+    read(answer) as Promise<T extends List<unknown> ? 'This is a list. Read it with `part` or `all`.' : T>;
+
+/** What `show` makes of one part of a list, and how to go on when there is more. An empty list is `none`. */
+export const part = async <T>(
+    cursor: string | undefined,
+    answer: Answer<List<T>>,
+    none: string,
+    show: (items: T[]) => string | Promise<string>,
+): Promise<string> => {
+    const { data, meta: { nextCursor } } = await read(answer);
+    const text = data.length > 0 ? await show(data) : cursor === undefined ? none : 'Nothing more.';
+    return nextCursor === null ? text
+        : `${text}\n\nThere is more. Ask again with everything the same and this cursor: ${nextCursor}`;
+};
+
+/** All of a list, however long. `ask` asks for what follows a cursor. */
+export const all = async <T>(ask: (cursor: string | undefined) => Answer<List<T>>): Promise<T[]> => {
+    const found: T[] = [];
+    let cursor: string | undefined;
+    do {
+        const { data, meta } = await read(ask(cursor));
+        found.push(...data);
+        cursor = meta.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    return found;
 };
 
 export type Graph = Schemas['Graph'];
@@ -45,18 +77,17 @@ const named = ({ name, uid }: Graph) => `"${name}" (${uid})`;
 
 /** What is asked each time, as a person can shut their agents out of a graph at any moment. */
 export const graphsOf = (url: string, token: string): Graphs => {
-    const list = async () =>
-        (await body(connect(url, token).GET('/api/v1/graphs', { params: { query: { limit: 1000 } } }))).data;
+    const list = () => all(cursor => connect(url, token).GET('/api/v1/graphs', { params: { query: { limit: 1000, cursor } } }));
     const open = async (wanted: string | undefined) => {
-        const all = await list();
-        if (all.length === 0) {
+        const mine = await list();
+        if (mine.length === 0) {
             throw new Refused(403, 'No graph is open to agents. Whoever you work for can change that in Athens, in the settings of a graph.');
         }
-        const choices = `These are open to you: ${all.map(named).join(', ')}.`;
+        const choices = `These are open to you: ${mine.map(named).join(', ')}.`;
         const same = (a: string, b: string) => a.toLowerCase() === b.trim().toLowerCase();
-        const found = wanted === undefined ? all
-            : all.some(({ uid }) => uid === wanted) ? all.filter(({ uid }) => uid === wanted)
-                : all.filter(({ name }) => same(name, wanted));
+        const found = wanted === undefined ? mine
+            : mine.some(({ uid }) => uid === wanted) ? mine.filter(({ uid }) => uid === wanted)
+                : mine.filter(({ name }) => same(name, wanted));
         if (found.length === 0) throw new Refused(404, `There is no graph "${wanted}" for you. ${choices}`);
         if (found.length > 1) {
             throw new Refused(400, wanted === undefined

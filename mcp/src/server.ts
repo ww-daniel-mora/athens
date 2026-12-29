@@ -1,7 +1,7 @@
 import { McpServer, type CallToolResult } from '@modelcontextprotocol/server';
 import * as z from 'zod';
-import { body, change, Refused, type Athens, type Graphs, type Schemas } from './athens.ts';
-import { more, outline, places } from './text.ts';
+import { all, body, change, part, Refused, type Athens, type Graphs, type Schemas } from './athens.ts';
+import { outline, places } from './text.ts';
 
 const instructions = `Athens is a graph of notes. It has pages, each with a title. A page is an outline \
 of blocks, which are short texts under each other. Every block has a uid, shown as [uid]. A text \
@@ -20,6 +20,7 @@ const graph = z.string().min(1).optional()
 const page = z.string().min(1).describe('The exact title of a page.');
 const block = z.string().min(1).describe('The uid of a block.');
 const cursor = z.string().optional().describe('From the answer before this one, for what follows.');
+const distance = z.number().int().min(1).max(5).optional();
 const limit = (usual: number) => z.number().int().min(1).max(500).default(usual).describe('How many to answer with, at most.');
 
 const place = {
@@ -70,24 +71,6 @@ const checkDay = (title: string) => {
     if (daily !== title) throw wrong(`The page of a day has a title like "${daily}".`);
 };
 
-/**
- * The blocks that mean something close to a text, or why there are none. Undefined when this Athens has no such
- * search. It is not waited for long, as the rest of what is found does not need the service behind it.
- */
-const byMeaning = async (athens: Athens, text: string, limit: number) => {
-    if (text.trim() === '') return undefined;
-    try {
-        return (await body(athens.GET('/api/v1/blocks', {
-            params: { query: { like: text, limit } },
-            signal: AbortSignal.timeout(5000),
-        }))).data;
-    } catch (error) {
-        if (error instanceof Refused) return error.status === 409 ? undefined : error.message;
-        console.error(error);
-        return 'The search by meaning did not answer.';
-    }
-};
-
 const reads = { readOnlyHint: true, openWorldHint: false };
 
 const addReadingTools = (server: McpServer, graphs: Graphs) => {
@@ -97,72 +80,84 @@ const addReadingTools = (server: McpServer, graphs: Graphs) => {
         inputSchema: z.object({}),
         annotations: reads,
     }, () => answer((async () => {
-        const all = await graphs.list();
-        return all.map(({ uid, name, agentAccess, people }) =>
+        const found = await graphs.list();
+        return found.map(({ uid, name, agentAccess, people }) =>
             `- ${name} (${uid}), ${agentAccess === 'write' ? 'read and write' : 'read only'}, with ${people.map(({ displayName }) => displayName).join(', ')}`,
         ).join('\n') || 'None. Whoever you work for can open one to agents in Athens, in the settings of the graph.';
     })()));
 
-    server.registerTool('find', {
-        title: 'Find pages and blocks',
-        description: 'Finds pages by a part of their title and blocks by a part of their text, in upper or lower case. Looks for the text as it is, so try one word before several. Some installations also find blocks that mean something close in other words. When an answer has a part for those, a whole question works too.',
+    server.registerTool('pages', {
+        title: 'List pages',
+        description: 'Lists pages in the order of their titles: all of them, those with a text in the title, or those a few links away from a page. Each has the number of blocks right on it and of blocks that link to it. `what_links_here` finds what is written about a page that is empty.',
         inputSchema: z.object({
             graph,
-            text: z.string().min(1).max(1000),
-            limit: limit(20).describe('How many to answer with of each kind, at most.'),
-        }),
-        annotations: reads,
-    }, ({ graph, text, limit }) => answer((async () => {
-        const athens = await graphs.open(graph);
-        const query = { params: { query: { text, limit } } };
-        const [pages, blocks, close] = await Promise.all([
-            body(athens.GET('/api/v1/pages', query)),
-            body(athens.GET('/api/v1/blocks', query)),
-            // Some of them are found by their words as well.
-            byMeaning(athens, text, Math.min(2 * limit, 500)),
-        ]);
-        const part = (name: string, items: string, cursor: string | null) =>
-            `${name}:\n${items || 'none'}${cursor === null ? '' : '\nThere are more. Look for a longer text.'}`;
-        const found = new Set(blocks.data.map(({ uid }) => uid));
-        const others = typeof close === 'string' ? [close] : close === undefined ? [] : [part(
-            'Other blocks that mean something close, the closest first',
-            places(close.filter(({ uid }) => !found.has(uid)).slice(0, limit)),
-            null,
-        )];
-        return [
-            part('Pages', pages.data.map(({ title }) => `- ${title}`).join('\n'), pages.meta.nextCursor),
-            part('Blocks, the newest first', places(blocks.data), blocks.meta.nextCursor),
-            ...others,
-        ].join('\n\n');
-    })()));
-
-    server.registerTool('read', {
-        title: 'Read a page or a block',
-        description: 'Reads a page, or a block with all that is under it, as an outline. A block is `- [uid] text`, or `- [uid] name:: text` for the value of a property. When its text has several lines, the others begin with `| `, which is not part of the text.',
-        inputSchema: z.object({
-            graph,
-            page: page.optional().describe('The exact title of the page. Give this or `block`.'),
-            block: block.optional().describe('The uid of the block. Give this or `page`.'),
-            depth: z.number().int().min(1).optional().describe('How many levels to go down. All of them when you leave it out.'),
-            change: z.number().int().positive().optional().describe('With `page`: reads it as it was after this change, a number from `page_history`.'),
+            text: z.string().min(1).max(1000).optional().describe('Only pages that have this in the title, in upper or lower case.'),
+            page: page.optional().describe('Only the page with this exact title and those around it, each with how many links away it is.'),
+            distance: distance.describe('With `page`: how many links away, at most and in any direction. 1 when you leave it out.'),
             limit: limit(200),
             cursor,
         }),
         annotations: reads,
-    }, ({ graph, page, block, depth, change, limit, cursor }) => answer((async () => {
+    }, ({ graph, text, page, distance, limit, cursor }) => answer((async () => {
         const athens = await graphs.open(graph);
-        either(page, block);
-        if (block !== undefined && change !== undefined) throw wrong('`change` goes with `page`.');
-        const { data, meta } = await body(athens.GET('/api/v1/blocks', {
-            params: { query: { near: page, nearBlock: block, depth, at: change, limit, cursor } },
-        }));
-        const lines = data.map(({ depth: level = 0, childCount, ...found }) => ({
+        const query = { text, near: page, distance, limit, cursor };
+        return part(cursor, athens.GET('/api/v1/pages', { params: { query } }), 'No page fits.', found =>
+            found.map(({ title, childCount, linkCount, distance }) =>
+                `- ${title} (${childCount} on it, ${linkCount} link to it${distance === undefined ? '' : `, ${distance} away`})`).join('\n'));
+    })()));
+
+    server.registerTool('find', {
+        title: 'Find blocks',
+        description: 'Finds blocks by a part of their text, the newest first, or by what they mean, the closest first. `pages` finds pages by their title.',
+        inputSchema: z.object({
+            graph,
+            text: z.string().min(1).max(1000).optional().describe('A text that is in the block as it is, in upper or lower case. Try one word before several. Give this or `like`.'),
+            like: z.string().min(1).max(1000).optional().describe('Finds blocks that mean something close to this, also in other words. A whole question works. Not every Athens can do this. Give this or `text`.'),
+            limit: limit(20),
+            cursor,
+        }),
+        annotations: reads,
+    }, ({ graph, text, like, limit, cursor }) => answer((async () => {
+        if ((text === undefined) === (like === undefined)) throw wrong('Give either `text` or `like`.');
+        const athens = await graphs.open(graph);
+        return part(cursor, athens.GET('/api/v1/blocks', { params: { query: { text, like, limit, cursor } } }), 'No block fits.', places);
+    })()));
+
+    server.registerTool('read', {
+        title: 'Read pages or a block',
+        description: 'Reads a page, several pages one after the other, or a block with all that is under it, as an outline. A block is `- [uid] text`, or `- [uid] name:: text` for the value of a property. When its text has several lines, the others begin with `| `, which is not part of the text.',
+        inputSchema: z.object({
+            graph,
+            page: page.optional().describe('The exact title of the page. Give this, `pages` or `block`.'),
+            pages: z.array(page).min(1).max(50).optional().describe('The exact titles of several pages, to read in this order. The blocks of each come after a line with `# ` and its title.'),
+            block: block.optional().describe('The uid of the block.'),
+            depth: z.number().int().min(1).optional().describe('How many levels to go down. All of them when you leave it out.'),
+            change: z.number().int().positive().optional().describe('With `page`: reads it as it was after this change, a number from `page_history`.'),
+            limit: limit(200).describe('How many blocks to answer with, at most, from all pages together.'),
+            cursor,
+        }),
+        annotations: reads,
+    }, ({ graph, page, pages, block, depth, change, limit, cursor }) => answer((async () => {
+        const athens = await graphs.open(graph);
+        if ([page, pages, block].filter(given => given !== undefined).length !== 1) throw wrong('Give one of `page`, `pages` and `block`.');
+        if (page === undefined && change !== undefined) throw wrong('`change` goes with `page`.');
+        const lines = (found: Schemas['FoundBlock'][]) => outline(found.map(({ depth: level = 0, childCount, ...found }) => ({
             ...found,
             // What is right on a page has level 1, and a block that is asked for has 0.
-            depth: page === undefined ? level : level - 1,
+            depth: block === undefined ? level - 1 : level,
             hidden: level === depth ? childCount : 0,
-        }));
-        return (outline(lines) || 'The page is empty.') + more(meta.nextCursor);
+        })));
+        const query = { near: page ?? pages, nearBlock: block, depth, at: change, limit, cursor };
+        const blocks = athens.GET('/api/v1/blocks', { params: { query } });
+        if (pages === undefined) return part(cursor, blocks, 'The page is empty.', lines);
+
+        const text = await part(cursor, blocks, '', found =>
+            [...Map.groupBy(found, ({ page }) => page.title)].map(([title, blocks]) => `# ${title}\n${lines(blocks)}`).join('\n\n'));
+        // The list of blocks has nothing of an empty page, so the first part names those.
+        const empty = cursor !== undefined ? [] : (await all(cursor =>
+            athens.GET('/api/v1/pages', { params: { query: { near: pages, distance: 0, limit: 1000, cursor } } })))
+            .filter(({ childCount }) => childCount === 0);
+        return [...empty.map(({ title }) => `# ${title}\nThe page is empty.`), text].filter(text => text !== '').join('\n\n');
     })()));
 
     server.registerTool('what_links_here', {
@@ -183,35 +178,26 @@ const addReadingTools = (server: McpServer, graphs: Graphs) => {
         await (page === undefined
             ? body(athens.GET('/api/v1/blocks/{uid}', { params: { path: { uid: block! } } }))
             : checkPage(athens, page));
-        const { data, meta } = await body(athens.GET('/api/v1/blocks', {
-            params: { query: { linksTo: page, linksToBlock: block, limit, cursor } },
-        }));
-        return (places(data) || 'Nothing links here.') + more(meta.nextCursor);
+        const query = { linksTo: page, linksToBlock: block, limit, cursor };
+        return part(cursor, athens.GET('/api/v1/blocks', { params: { query } }), 'Nothing links here.', places);
     })()));
 
-    server.registerTool('look_around', {
-        title: 'Look around a page',
-        description: 'Lists the pages that are a few links away from a page, in any direction, and which of them link to which. Use it to learn what belongs to a subject.',
+    server.registerTool('links', {
+        title: 'List the links between pages',
+        description: 'Lists which pages link to which: in the whole graph, or between the pages a few links away from a page. Use it with `pages` to learn what belongs to a subject.',
         inputSchema: z.object({
             graph,
-            page,
-            distance: z.number().int().min(1).max(5).default(1).describe('How many links away, at most.'),
-            limit: limit(100).describe('How many pages and how many links to answer with, at most.'),
+            page: page.optional().describe('Only links between the page with this exact title and those around it.'),
+            distance: distance.describe('With `page`: how many links away from it the pages are, at most and in any direction. 1 when you leave it out.'),
+            limit: limit(200),
+            cursor,
         }),
         annotations: reads,
-    }, ({ graph, page, distance, limit }) => answer((async () => {
+    }, ({ graph, page, distance, limit, cursor }) => answer((async () => {
         const athens = await graphs.open(graph);
-        const query = { params: { query: { near: page, distance, limit } } };
-        const [pages, links] = await Promise.all([
-            body(athens.GET('/api/v1/pages', query)),
-            body(athens.GET('/api/v1/links', query)),
-        ]);
-        const notAll = pages.meta.nextCursor ?? links.meta.nextCursor;
-        return [
-            `Pages, with how many links away they are:\n${pages.data.map(({ title, distance }) => `- ${title} (${distance})`).join('\n')}`,
-            `Links:\n${links.data.map(({ from, to }) => `- ${from.title} -> ${to.title}`).join('\n') || 'none'}`,
-            ...(notAll === null ? [] : ['This is not all of it.']),
-        ].join('\n\n');
+        const query = { near: page, distance, limit, cursor };
+        return part(cursor, athens.GET('/api/v1/links', { params: { query } }), 'No links.', found =>
+            found.map(({ from, to }) => `- ${from.title} -> ${to.title}`).join('\n'));
     })()));
 
     server.registerTool('page_history', {
@@ -221,14 +207,13 @@ const addReadingTools = (server: McpServer, graphs: Graphs) => {
         annotations: reads,
     }, ({ graph, page, limit, cursor }) => answer((async () => {
         const athens = await graphs.open(graph);
-        const [{ data, meta }, users] = await Promise.all([
-            body(athens.GET('/api/v1/pages/{title}/history', { params: { path: { title: page }, query: { limit, cursor } } })),
-            body(athens.GET('/api/v1/users', { params: { query: { limit: 1000 } } })),
-        ]);
-        const names = new Map(users.data.map(({ uid, displayName }) => [uid, displayName]));
-        const changes = data.map(({ seq, time, user }) =>
-            `- ${seq}: ${time ?? 'at an unknown time'} by ${user === null ? 'someone unknown' : names.get(user) ?? user}`);
-        return (changes.join('\n') || 'No changes.') + more(meta.nextCursor);
+        const history = athens.GET('/api/v1/pages/{title}/history', { params: { path: { title: page }, query: { limit, cursor } } });
+        return part(cursor, history, 'No changes.', async changes => {
+            const users = await all(cursor => athens.GET('/api/v1/users', { params: { query: { limit: 1000, cursor } } }));
+            const names = new Map(users.map(({ uid, displayName }) => [uid, displayName]));
+            return changes.map(({ seq, time, user }) =>
+                `- ${seq}: ${time ?? 'at an unknown time'} by ${user === null ? 'someone unknown' : names.get(user) ?? user}`).join('\n');
+        });
     })()));
 };
 
@@ -255,7 +240,7 @@ const addWritingTools = (server: McpServer, graphs: Graphs) => {
                 await checkPage(athens, place.page);
             } catch (error) {
                 if (!(error instanceof Refused && error.status === 404)) throw error;
-                if (!newPage) throw wrong(`${error.message} Look for the title with \`find\`, or set \`newPage\` to make it.`);
+                if (!newPage) throw wrong(`${error.message} Look for the title with \`pages\`, or set \`newPage\` to make it.`);
                 checkDay(place.page);
                 ops.push({ type: 'page/new', title: place.page });
             }
