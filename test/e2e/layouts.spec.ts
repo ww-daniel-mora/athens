@@ -118,6 +118,9 @@ test.describe('on a wide screen', () => {
         await page.setViewportSize({ width: 1440, height: 800 });
         await openWith(page, 'folio');
         await expect.poll(places).toBe('beside');
+        // Beside the right sidebar a page of this window is too narrow for two columns.
+        await page.setViewportSize({ width: 1240, height: 800 });
+        await expect.poll(places).toBe('beside');
         await button(page, 'Show right sidebar').click();
         await expect.poll(places).toBe('below');
         await button(page, 'Close right sidebar').click();
