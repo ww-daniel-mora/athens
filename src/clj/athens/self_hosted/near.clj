@@ -298,7 +298,7 @@
                 (drop-while (fn [[distance _]] (and after (< distance after-distance))))
                 (mapcat read)
                 (remove (fn [{:keys [e distance]}] (and (pos? distance) (= e centre))))
-                (filter (fn [{:keys [e]}] (and (common-db/v-by-ea db e :block/string) (fits? e))))
+                (filter (fn [{:keys [e]}] (and (common-db/block? db e) (fits? e))))
                 (take n)
                 (map #(select-keys % [:e :top :depth :distance])))
           (links/near db centre distance))))

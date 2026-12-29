@@ -65,7 +65,7 @@
         ;; The last one does not apply. It is history all the same.
         pairs  (conj welcome (op->pair (atomic-graph-ops/make-block-save-op "missing" "text")))
         _      (op-log/create! source #(replay/load! % pairs))]
-    (is (= (count pairs) (save-load/save! source file) (save-load/load! target file)))
+    (is (= (count pairs) (save-load/save! source file) (save-load/load! target file :accept-misfits? true)))
     (is (= pairs (into [] (map (juxt :id :event)) (op-log/entries (op-log/open target) 0))))
     (is (thrown? Exception (save-load/load! target file)) "a log with events is not touched")
     (testing "saving a graph that is not there leaves the file alone"
@@ -77,7 +77,35 @@
         (is (thrown-with-msg? Exception #"is a folder" (save-load/save! source (str folder))))))
     (testing "files from older versions have string ids"
       (spit file (pr-str (mapv #(update % 0 str) pairs)))
-      (is (= (count pairs) (save-load/load! (op-log-helpers/new-ledger) file))))))
+      (is (= (count pairs) (save-load/load! (op-log-helpers/new-ledger) file :accept-misfits? true))))))
+
+
+(deftest a-file-becomes-the-graph-that-it-tells-of-or-nothing-is-written
+  (let [file   (doto (File/createTempFile "athens-test" ".edn") .deleteOnExit)
+        config (op-log-helpers/new-ledger)
+        block  (fn [uid title] (op->pair (atomic-graph-ops/make-block-new-op uid {:page/title title :relation :first})))
+        text   (fn [uid string] (op->pair (atomic-graph-ops/make-block-save-op uid string)))
+        pairs  [(op->pair (atomic-graph-ops/make-page-new-op "January 02, 2022"))
+                (block "b" "January 02, 2022")
+                (text "b" "private words")]
+        refuse (fn [pairs]
+                 (spit file (pr-str (vec pairs)))
+                 (let [ex (is (thrown? Exception (save-load/load! config file)))]
+                   (is (nil? (op-log/open config)) "nothing is written")
+                   (is (not (string/includes? (ex-message ex) "private words")))
+                   (ex-message ex)))]
+    (testing "the newest event first"
+      (is (string/includes? (refuse (rseq pairs)) "2 of the 3 events do not fit")))
+    (testing "a text on a page, which nobody would see"
+      (is (string/includes? (refuse (conj pairs (text "01-02-2022" "private words"))) "number 4, ")))
+    (testing "an event of several changes that does not say what they are for"
+      (is (string/includes? (refuse [(op->pair {:op/type         :composite/consequence
+                                                :op/atomic?      false
+                                                :op/consequences [(atomic-graph-ops/make-block-save-op "b" "private words")]})])
+                            "1 several-changes")))
+    (testing "the file as it should be"
+      (spit file (pr-str pairs))
+      (is (= 3 (save-load/load! config file))))))
 
 
 (deftest events-about-accounts-never-reach-fluree

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.46 (2026-12-29)
+
+### Fix
+
+- **graphs**: each graph keeps its later snapshots in its own folder
+- **graphs**: each graph is opened in its own database
+
 ## v3.0.0-beta.45 (2026-12-29)
 
 ### Feat
