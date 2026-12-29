@@ -4,7 +4,7 @@ import { expect, fn, screen, waitFor } from 'storybook/test';
 import { Text } from '@chakra-ui/react';
 import { BellIcon, PaletteIcon, PeopleIcon, PersonIcon } from '@/Icons/Icons';
 import { GraphTile } from '@/Graphs/GraphTile';
-import { SettingsGroup, SettingsShell } from './SettingsShell';
+import { SettingsGroup, SettingsShell, SettingsShellProps } from './SettingsShell';
 
 const meta = preview.meta({ component: SettingsShell });
 
@@ -18,13 +18,13 @@ const GROUPS: SettingsGroup[] = [
   ] },
   { id: 'graph', title: 'The very long name of a graph about gardens and houses', affects: 'For everyone in the graph.',
     mark: <GraphTile name="The" color="green" size={20} />, sections: [
-      { id: 'people', title: 'People', icon: PeopleIcon, settings: ['Add a person'] },
+      { id: 'people', title: 'People', icon: PeopleIcon, settings: ['Add a person'], savesItself: true },
     ] },
 ];
 
 const onClose = fn();
 
-const Settings = ({ section: first = 'profile', isListed: listed = true }: { section?: string; isListed?: boolean }) => {
+const Settings = ({ section: first = 'profile', isListed: listed = true, outcome }: { section?: string; isListed?: boolean } & Pick<SettingsShellProps, 'outcome'>) => {
   const [section, setSection] = React.useState(first);
   const [isListed, setListed] = React.useState(listed);
   return (
@@ -33,6 +33,7 @@ const Settings = ({ section: first = 'profile', isListed: listed = true }: { sec
       groups={GROUPS}
       section={section}
       isListed={isListed}
+      outcome={outcome}
       onSection={id => { setSection(id); setListed(false); }}
       onList={() => setListed(true)}
       onClose={onClose}
@@ -72,7 +73,22 @@ export const ASection = meta.story({
   render: () => <Settings section="people" isListed={false} />,
   play: async () => {
     await waitFor(() => expect(screen.getByText('What is in people')).toBeVisible());
-    await expect(screen.getByText('For everyone in the graph.')).toBeVisible();
+    await expect(screen.getByText(/^For everyone in the graph\./)).toBeVisible();
+  },
+});
+
+export const AChangeIsSaved = meta.story({
+  render: () => <Settings section="people" isListed={false} outcome="saved" />,
+  play: async () => {
+    await waitFor(() => expect(screen.getByText('Saved')).toBeVisible());
+    await expect(screen.getByText(/Changes are saved at once/)).toBeVisible();
+  },
+});
+
+export const AChangeIsRefused = meta.story({
+  render: () => <Settings section="people" isListed={false} outcome="failed" />,
+  play: async () => {
+    await waitFor(() => expect(screen.getByText('Not saved')).toBeVisible());
   },
 });
 
@@ -85,7 +101,7 @@ export const Searching = meta.story({
     await expect(entry(/^Look ?Dark mode/)).toBeVisible();
     await expect(screen.queryByRole('button', { name: /^Profile/ })).toBeNull();
     await userEvent.type(search, 'xyz');
-    await expect(screen.getByRole('status')).toHaveTextContent('No setting has “darkxyz” in its name.');
+    await expect(screen.getByText('No setting has “darkxyz” in its name.')).toBeVisible();
     // The first Escape empties the field.
     await userEvent.type(search, '{Escape}');
     await expect(search).toHaveValue('');

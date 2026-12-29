@@ -1,10 +1,11 @@
 (ns ^:no-doc athens.features.graphs.impl.sharing
   "Who is in a graph, what your agents may do there, and what an admin sees of all graphs.
-  Each change is made at once, without the form being saved."
+  Each change is made at once."
   (:require
     [athens.features.graphs.impl.known :as known]
     [athens.features.session.core      :as session]
     [athens.lib.problem.core           :as problem]
+    [athens.lib.saving.core            :as saving]
     [athens.lib.wire.core              :as wire]
     [re-frame.core                     :as rf]))
 
@@ -18,6 +19,13 @@
   [db request]
   {:db  (dissoc db ::error ::invite)
    :api (merge {:on-failure [::refused]} request)})
+
+
+(defn- save
+  "Like `ask`, for a change that has no button: the page says what became of it."
+  [db request]
+  (let [{:keys [db api]} (ask db request)]
+    (saving/save db api)))
 
 
 (defn- path
@@ -85,19 +93,19 @@
 (rf/reg-event-fx
   ::change-role
   (fn [{:keys [db]} [_ graph person role]]
-    (ask db {:method     :patch
-             :path       (path graph "/people/" person)
-             :body       {:role role}
-             :read       (known/reader db)
-             :on-success [::known/changed]})))
+    (save db {:method     :patch
+              :path       (path graph "/people/" person)
+              :body       {:role role}
+              :read       (known/reader db)
+              :on-success [::known/changed]})))
 
 
 (rf/reg-event-fx
   ::remove-person
   (fn [{:keys [db]} [_ graph person]]
-    (ask db {:method     :delete
-             :path       (path graph "/people/" person)
-             :on-success [::known/load]})))
+    (save db {:method     :delete
+              :path       (path graph "/people/" person)
+              :on-success [::known/load]})))
 
 
 (rf/reg-event-fx
@@ -122,11 +130,11 @@
 (rf/reg-event-fx
   ::let-agents
   (fn [{:keys [db]} [_ graph access]]
-    (ask db {:method     :put
-             :path       (path graph "/agents")
-             :body       {:access access}
-             :read       (known/reader db)
-             :on-success [::known/changed]})))
+    (save db {:method     :put
+              :path       (path graph "/agents")
+              :body       {:access access}
+              :read       (known/reader db)
+              :on-success [::known/changed]})))
 
 
 ;; For an admin
@@ -182,9 +190,9 @@
 (rf/reg-event-fx
   ::name-owner
   (fn [{:keys [db]} [_ graph person]]
-    {:db  (dissoc db ::every-error)
-     :api {:method     :put
-           :path       (str "/admin/graphs/" graph "/owner")
-           :body       {:user person}
-           :on-success [::load-every]
-           :on-failure [::every-refused]}}))
+    (saving/save (dissoc db ::every-error)
+                 {:method     :put
+                  :path       (str "/admin/graphs/" graph "/owner")
+                  :body       {:user person}
+                  :on-success [::load-every]
+                  :on-failure [::every-refused]})))

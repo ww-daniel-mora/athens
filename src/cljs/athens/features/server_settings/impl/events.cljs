@@ -3,6 +3,7 @@
   (:require
     [athens.features.session.core :as session]
     [athens.lib.problem.core      :as problem]
+    [athens.lib.saving.core       :as saving]
     [re-frame.core                :as rf]))
 
 
@@ -14,12 +15,12 @@
 (rf/reg-event-fx
   ::switch-part
   (fn [{:keys [db]} [_ part on?]]
-    {:db  (dissoc db ::parts-error)
-     :api {:method     :patch
-           :path       "/admin/features"
-           :body       {part on?}
-           :on-success [::parts-switched]
-           :on-failure [::switch-refused]}}))
+    (saving/save (dissoc db ::parts-error)
+                 {:method     :patch
+                  :path       "/admin/features"
+                  :body       {part on?}
+                  :on-success [::parts-switched]
+                  :on-failure [::switch-refused]})))
 
 
 (rf/reg-event-db

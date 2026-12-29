@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Box, Button, Dialog, Flex, Heading, IconButton, Input, Text, VisuallyHidden, useBreakpointValue } from '@chakra-ui/react';
-import { ArrowLeftIcon, SearchIcon, XmarkIcon } from '@/Icons/Icons';
+import { ArrowLeftIcon, CheckmarkIcon, SearchIcon, XmarkIcon } from '@/Icons/Icons';
 import { useBackCloses } from '@/hooks/useBackCloses';
 import { usePointerCoarse } from '@/hooks/usePointerCoarse';
 import { fullScreenBelowMd } from '@/utils/fullScreenDialog';
@@ -11,6 +11,8 @@ export interface SettingsSection {
   icon: React.ElementType;
   /** The names of what can be set in it, for the search. */
   settings: string[];
+  /** Whether what someone changes in it counts at once, without a button. */
+  savesItself?: boolean;
 }
 
 export interface SettingsGroup {
@@ -30,6 +32,8 @@ export interface SettingsShellProps {
   section: string;
   /** Whether a narrow screen shows the list and not the section. A wide one has both. */
   isListed: boolean;
+  /** What became of the last change. */
+  outcome?: Outcome;
   onSection: (id: string) => void;
   onList: () => void;
   onClose: () => void;
@@ -51,6 +55,17 @@ const found = (groups: SettingsGroup[], text: string) => {
     }))
     .filter(group => group.sections.length > 0);
 };
+
+type Outcome = 'saving' | 'saved' | 'failed';
+
+/** Always there, so that a screen reader hears when it changes. */
+const OutcomeNote = ({ outcome }: { outcome?: Outcome }) => (
+  <Flex role="status" align="center" gap={1} flexShrink={0} marginInlineEnd={{ base: 3, md: 0 }} fontSize="sm" color={outcome === 'failed' ? 'error' : 'foreground.secondary'}>
+    {outcome === 'saving' && 'Saving…'}
+    {outcome === 'saved' && <><CheckmarkIcon />Saved</>}
+    {outcome === 'failed' && <Text as="span" fontWeight="semibold">Not saved</Text>}
+  </Flex>
+);
 
 interface SectionListProps extends Pick<SettingsShellProps, 'groups' | 'onSection'> {
   /** The id of the section that shows beside the list. */
@@ -133,14 +148,14 @@ const SectionList = ({ groups, current, onSection }: SectionListProps) => {
 };
 
 /** One page for all settings: a list of sections beside the one that shows. On a narrow screen it is one or the other. */
-export const SettingsShell = ({ open, groups, section, isListed, onSection, onList, onClose, children }: SettingsShellProps) => {
+export const SettingsShell = ({ open, groups, section, isListed, outcome, onSection, onList, onClose, children }: SettingsShellProps) => {
   const isNarrow = useBreakpointValue({ base: true, md: false }, { ssr: false });
   const isTouch = usePointerCoarse();
   const content = React.useRef<HTMLDivElement>(null);
   const showsList = !isNarrow || isListed;
   const showsSection = !isNarrow || !isListed;
   const group = groups.find(({ sections }) => sections.some(({ id }) => id === section))!;
-  const { title } = group.sections.find(({ id }) => id === section)!;
+  const { title, savesItself } = group.sections.find(({ id }) => id === section)!;
 
   useBackCloses(open, onClose);
   // On top of the one before: back goes to the list first.
@@ -212,6 +227,7 @@ export const SettingsShell = ({ open, groups, section, isListed, onSection, onLi
                   </>
                 )}
                 <Heading as="h3" size="lg" flex={1} minWidth={0}>{title}</Heading>
+                <OutcomeNote outcome={outcome} />
                 {!isNarrow && (
                   <Dialog.CloseTrigger asChild position="static">
                     <IconButton variant="ghost" size="sm" aria-label="Close"><XmarkIcon /></IconButton>
@@ -230,7 +246,9 @@ export const SettingsShell = ({ open, groups, section, isListed, onSection, onLi
                 paddingInline={{ base: 5, md: 7 }}
                 paddingBottom={10}
               >
-                <Text color="foreground.secondary" fontSize="sm">{group.affects}</Text>
+                <Text color="foreground.secondary" fontSize="sm">
+                  {group.affects}{savesItself && ' Changes are saved at once.'}
+                </Text>
                 {children}
               </Box>
             </Flex>

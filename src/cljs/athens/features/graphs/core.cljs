@@ -21,6 +21,7 @@
     [athens.features.dictation.core :as dictation]
     [athens.features.graphs.impl.device :as device]
     [athens.features.graphs.impl.known  :as known]
+    [athens.lib.saving.core         :as saving]
     [athens.router                  :as router]
     [clojure.string                 :as str]
     [re-frame.core                  :as rf]))
@@ -182,12 +183,12 @@
 (rf/reg-event-fx
   ::change
   (fn [{:keys [db]} [_ uid values]]
-    {:api {:method     :patch
-           :path       (str "/graphs/" uid)
-           :body       values
-           :read       (known/reader db)
-           :on-success [::known/changed]
-           :on-failure [::refused]}}))
+    (saving/save db {:method     :patch
+                     :path       (str "/graphs/" uid)
+                     :body       values
+                     :read       (known/reader db)
+                     :on-success [::known/changed]
+                     :on-failure [::refused]})))
 
 
 (defn change!

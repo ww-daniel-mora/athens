@@ -22,7 +22,8 @@ graph or the whole server. What an agent may do needed two settings in two place
   sees the name and the people of the graph, and cannot change them.
 - A search finds a section by its title, its group, or the name of a setting in it. Whoever adds a
   setting adds its name to the section in `views/pages/settings.cljs`.
-- A change counts at once. A text is saved when you leave its field.
+- A change counts at once, and a text is saved when you leave its field. There is no button for it, so
+  beside the title of the section it says "Saved", or "Not saved" when the server refused.
 - What someone changes while they work stays where its result shows: comments, the sidebars, the
   options of the map, and what is about one page. Dark mode is in Settings and in the menu at your name.
 - A menu can open Settings at a section. The menu of the graph does so.

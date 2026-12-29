@@ -99,7 +99,8 @@ The website has a page on building a theme.
   Settings at a section, and has no window of its own for settings.
 - **It says whom it affects.** The line below the title of a section does.
 - **It counts at once.** There is no Save. A text saves itself when someone
-  leaves its field: `SavedInput`.
+  leaves its field: `SavedInput`. What the server has to keep goes out with
+  `athens.lib.saving.core/save`, and the page says "Saved" or "Not saved".
 - **The search knows it.** A new setting adds its name to its section in
   `src/cljs/athens/views/pages/settings.cljs`.
 
