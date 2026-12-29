@@ -95,7 +95,9 @@
         [:> Page (merge opts {:class "block-page"})
 
          ;; Header
-         [:> PageHeader
+         ;; The way up stays below the toolbar. A sidebar, which has none, takes the
+         ;; padding of the page.
+         [:> PageHeader {:pt "max(var(--page-padding, 2rem), calc(var(--app-header-height, -0.5rem) + 0.5rem))"}
 
           ;; Parent Context
           [parents-el uid]

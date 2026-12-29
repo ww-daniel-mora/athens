@@ -760,14 +760,21 @@
          (with-server done
            (fn []
              (reconnect-at-once!)
-             (-> (connect!)
-                 (.then #(do (sync/drop-connection!)
-                             (sockets 2)))
-                 (.then #(do ((:open! (socket)))
-                             (say! (common-events/build-event-rejected (:event/id (last (sent :presence/hello))) "No" {}))
-                             (soon)))
-                 (.then #(testing "leaves no connection"
-                           (is (= :disconnected (sync/state @rf-db/app-db))))))))))
+             (let [outage (atom nil)]
+               (-> (connect!)
+                   (.then #(do (sync/drop-connection!)
+                               (sockets 2)))
+                   (.then #(do (reset! outage (:remote/outage @rf-db/app-db))
+                               (is (some? @outage))
+                               ((:open! (socket)))
+                               (say! (common-events/build-event-rejected (:event/id (last (sent :presence/hello))) "No" {}))
+                               (soon)))
+                   (.then #(do (testing "leaves no connection"
+                                 (is (= :disconnected (sync/state @rf-db/app-db))))
+                               ;; As 5 seconds after the connection was lost.
+                               (rf/dispatch-sync [:athens.features.sync.impl.events/still-offline @outage])
+                               (testing "and the login page does not say that changes wait for a connection"
+                                 (is (= [] (:toasts @net))))))))))))
 
 
 (defn- slow-health-check!
@@ -817,6 +824,28 @@
                                (soon)))
                    (.then #(testing "and a new connect takes the place of one that still checks"
                              (is (= 1 (count (:sockets @net))))))))))))
+
+
+(deftest ending-the-connection-while-the-device-is-read
+  (async done
+         (with-server done
+           (fn []
+             (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+             (rf/dispatch-sync (sync/connect server))
+             (rf/dispatch-sync (sync/disconnect))
+             (-> (soon)
+                 (.then #(do (testing "opens none after it"
+                               (is (= :disconnected (sync/state @rf-db/app-db)))
+                               (is (= [] (:sockets @net))))
+                             (set! js/fetch (fn [_]
+                                              (swap! net update :checks (fnil inc 0))
+                                              (js/Promise.resolve #js {:ok true})))
+                             (rf/dispatch-sync (sync/connect server))
+                             (rf/dispatch-sync (sync/connect server))
+                             (sockets 1)))
+                 (.then soon)
+                 (.then #(testing "and a new connect takes the place of one that still reads"
+                           (is (= 1 (:checks @net) (count (:sockets @net)))))))))))
 
 
 (deftest logged-out

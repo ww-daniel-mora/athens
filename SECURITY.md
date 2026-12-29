@@ -7,16 +7,22 @@ button on the repository's Security tab, not in a public issue.
 
 ## What is protected
 
-One Athens server holds one graph, shared by everyone with an account on it.
-Any active member can read and edit all of it. The boundary is therefore the
-account: someone without one gets nothing, and someone whose account is revoked
-loses access at once, including connections that are already open.
+One Athens server holds one or more graphs. The boundary is the graph: whoever
+is in it can read and edit all of it, and nobody else can tell that it is there,
+an administrator included. Someone who leaves a graph, or whose account is
+revoked, loses access at once, including connections that are already open.
+
+Every account is in the first graph. Any other starts with only its maker in it.
+Access tokens, and so AI agents, reach only the first graph.
+
+The boundary is in Athens. Whoever runs the server can read its files and its
+database, and so every graph.
 
 Two things belong to a person inside the graph: only its author may change a
 comment, and nobody may add or remove a reaction in someone else's name. The
 server decides both.
 
-There are no private pages yet. Do not build anything that suggests there are.
+There are no private pages: a graph of one's own is the private place. Do not build anything that suggests there are.
 
 ## Rules
 
@@ -36,21 +42,24 @@ check with the rule.
 3. **Every way in has the same checks.** The WebSocket and the HTTP API both
    go through `web.datascript/exec!`, and an operation inside a composite is
    checked like one sent alone. *Checked by* `web/datascript_test.clj`.
-4. **A check and what it allows happen under one lock or in one transaction**,
+4. **Every request and every event looks up whether the person is in the graph.**
+   A graph is loaded, and its changes are sent out, only to those who are.
+   *Checked by* `web/live_connection_test.clj`, `graphs.spec.ts`.
+5. **A check and what it allows happen under one lock or in one transaction**,
    on the same data. *Checked by* `web/live_connection_test.clj`.
-5. **Store a hash where a hash will do.** Passwords are Argon2id. Session,
+6. **Store a hash where a hash will do.** Passwords are Argon2id. Session,
    invitation and access tokens are random and stored as SHA-256. *Checked by*
    `lib/secrets/core_test.clj`, `secure_store_test.clj`,
    `web/live_connection_test.clj`.
-6. **Logs, metrics and traces hold no graph text and no secrets.** Log ids,
+7. **Logs, metrics and traces hold no graph text and no secrets.** Log ids,
    types and counts. People who read logs are not necessarily people with an
    account. *Checked by* `config_test.clj`, `core_test.clj`, `tracing_test.clj`.
-7. **The browser is told what to refuse.** Scripts run only from Athens itself,
+8. **The browser is told what to refuse.** Scripts run only from Athens itself,
    other sites cannot open a socket or send a change as the user, embedded
    pages are sandboxed, and uploads are never served as something that runs.
    *Checked by* `web/live_connection_test.clj`, `assets_test.clj`,
    `release-build.spec.ts`.
-8. **Secrets reach a deployment as Kubernetes Secrets**, never as chart values,
+9. **Secrets reach a deployment as Kubernetes Secrets**, never as chart values,
    and never through the image. *Checked by* the chart's unit tests.
 
 ## Known limits

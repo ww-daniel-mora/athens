@@ -1,8 +1,8 @@
 # SecureStore operations
 
 SecureStore is the single SQLite owner for accounts, profile names, roles,
-status, credentials, invitations, personal access tokens, and email-delivery
-state. The default file is
+status, credentials, invitations, personal access tokens, email-delivery
+state, and the graphs with the people in each. The default file is
 `/srv/athens/secure-store/athens.sqlite`.
 
 ## Startup and migrations

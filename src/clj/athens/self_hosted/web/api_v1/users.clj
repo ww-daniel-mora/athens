@@ -1,5 +1,5 @@
 (ns athens.self-hosted.web.api-v1.users
-  "People: who is here, for everyone with an account, and changing an account. The
+  "People: who is in a graph, for everyone in it, and changing an account. The
   SecureStore decides who may change what. An account holds an email address and a
   role, so it is shown only to its owner and to an admin."
   (:require
@@ -15,14 +15,14 @@
 
 
 (defn- list-directory-handler
-  [store]
+  [store graph]
   (fn [{:keys [actor parameters]}]
     (let [position (juxt :user/display-name :user/uid)]
       (collection/answer (:query parameters)
                          {:list-name       "users"
                           :position        position
                           :position-schema [:tuple :string :string]
-                          :fetch           (collection/sorted position (secure-store/list-directory store (:user/uid actor)))}))))
+                          :fetch           (collection/sorted position (secure-store/list-directory store graph (:user/uid actor)))}))))
 
 
 (defn- update-account-handler
@@ -49,18 +49,19 @@
 
 
 (defn routes
-  [store]
+  "`graph` is the uid of the graph whose people are listed."
+  [store graph]
   ["/users"
    {:tags ["People"]}
    [""
     {:get {:access :read
            :openapi    {:operationId "listUsers"}
-           :summary    "Everyone with an account, by name"
+           :summary    "Everyone in the graph, by name"
            :parameters {:query collection/query}
            :responses  {200 {:body (collection/of v1-schema/directory-entry)}}
-           :handler    (list-directory-handler store)}}]
+           :handler    (list-directory-handler store graph)}}]
    ["/:uid"
-    (merge actor/session-only
+    (merge actor/session-only actor/of-account
            {:patch  {:openapi     {:operationId "updateUser"}
                      :summary     "Change an account"
                      :description "Everyone can change their own name. The rest is for an admin."

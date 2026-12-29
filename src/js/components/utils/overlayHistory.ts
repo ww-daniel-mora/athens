@@ -55,9 +55,11 @@ export const leavePage = (go: (onOverlay: boolean) => void) => {
     waiting.push(go);
     return;
   }
+  // Off the list first: their entry goes, and closing must not take one out. `go` can close
+  // them too, as leaving Athens does.
+  const open = layers.splice(0);
   go(marked() > 0);
-  // Off the list first: their entry has gone, and closing must not take one out.
-  layers.splice(0).forEach(layer => layer.close());
+  open.forEach(layer => layer.close());
 };
 
 /** Closes what covers the page, for a link to the page that is there already. */

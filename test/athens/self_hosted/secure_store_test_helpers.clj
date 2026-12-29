@@ -52,7 +52,7 @@
 
 
 (defn insert-account!
-  "Test-only deterministic account seed for graph-authorship fixtures."
+  "Test-only deterministic account, in the first graph like any other."
   [store {:keys [uid email display-name role status]
           :or {role :member status :active}}]
   (let [timestamp (str (Instant/now))
@@ -67,4 +67,8 @@
        uid email (secure-store/normalize-email email) display-name
        (name role) (name status) (secrets/hash-password "test-only-password")
        timestamp timestamp revoked-at])
+    (jdbc/execute-one!
+      (:datasource store)
+      ["INSERT INTO graph_members (graph_uid, user_uid, role, added_at) VALUES (?, ?, ?, ?)"
+       secure-store/first-graph uid (if (= :admin role) "owner" "member") timestamp])
     (secure-store/account-by-uid store uid)))

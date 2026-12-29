@@ -190,7 +190,7 @@
         ;; Comments on the block that is edited.
         :comment               (when (and editing-uid (comments/enabled?))
                                  (.. e preventDefault)
-                                 (comments/compose! editing-uid))
+                                 (comments/compose! (embeds/own-uid editing-uid)))
         :search                (do
                                  (dispatch [:athena/toggle])
                                  (.. e preventDefault))
@@ -302,9 +302,9 @@
               ;; What is on this device is sent when the page is loaded again.
               #(when-not (and (not= :refused typed-is) (sync/safe-to-leave? @rf-db/app-db true))
                  (dispatch [:confirm/js
-                            (str "Athens hasn't finished saving yet. Athens is finished saving when the sync dot is green. "
-                                 "Try refreshing or quitting again once the sync is complete. "
-                                 "Press Cancel to wait, or OK to leave without saving (will cause data loss!).")
+                            (str "Athens doesn't know yet that your last changes are saved. "
+                                 "Press Cancel to stay, and try again in a moment. "
+                                 "Press OK to leave anyway. You can lose them.")
                             (fn []
                               (reset! force-leave true)
                               (js/window.close))

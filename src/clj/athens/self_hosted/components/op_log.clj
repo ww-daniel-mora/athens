@@ -8,7 +8,7 @@
 
 
 (defrecord OpLog
-  [config connection]
+  [graph config connection]
 
   component/Lifecycle
 
@@ -26,7 +26,7 @@
         (log/info "An empty graph, adding the welcome page")
         (replay/load! connection [[(:event/id welcome-event) welcome-event]]))
       (log/info "Op log open at" (op-log/last-seq connection))
-      (assoc component :connection connection)))
+      (assoc component :connection (assoc connection :graph graph))))
 
 
   (stop
@@ -35,5 +35,6 @@
 
 
 (defn new-op-log
-  []
-  (map->OpLog {}))
+  "`graph` is the uid of the graph that the log is of."
+  [graph]
+  (map->OpLog {:graph graph}))

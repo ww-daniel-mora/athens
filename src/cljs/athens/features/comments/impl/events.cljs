@@ -43,8 +43,11 @@
 
 (rf/reg-event-fx
   ::hide-editor
-  (fn [{:keys [db]} _]
-    {:db (assoc db :comment/show-editor nil)}))
+  ;; Does nothing when the open box is for another thread: it opened before the box of
+  ;; this one lost the focus.
+  (fn [{:keys [db]} [_ thread-uid]]
+    (when (= thread-uid (get-in db [:comment/show-editor :thread-uid]))
+      {:db (assoc db :comment/show-editor nil)})))
 
 
 ;; Whether conversations are shown is a setting of this browser. It is on when
@@ -141,15 +144,16 @@
                                                                                                                   :relation  :last})]))
           {comment-uid :comment-uid
            comment-op  :comment-op}                  (threads/new-comment @db/dsdb thread-uid comment-string)
-          add-mentions-in-str-as-mem-subs-op         (threads/add-mentioned-users-as-member-and-subscriber @db/dsdb app-db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author)
-          add-author-as-mem-or-subs                  (when thread-exists?
-                                                       (threads/add-user-as-member-or-subscriber? @db/dsdb thread-uid (people/link author)))
-          add-block-author-as-sub-and-mem            (when (and
-                                                             (not= author block-author)
-                                                             (not thread-exists?))
-                                                       (concat []
-                                                               (threads/add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-members-uid (people/link block-author))
-                                                               (threads/add-new-member-or-subscriber-to-prop-uid @db/dsdb thread-subs-uid (people/link block-author))))
+          named                                      (threads/mention-links app-db comment-string author)
+          add-people                                 (if thread-exists?
+                                                       (threads/add-people @db/dsdb thread-uid (cons (people/link author) named))
+                                                       (for [userpage (cond-> (set named)
+                                                                        ;; A block from another program can have no author.
+                                                                        (and block-author (not= author block-author))
+                                                                        (conj (people/link block-author)))
+                                                             prop-uid [thread-members-uid thread-subs-uid]
+                                                             op       (threads/add-new-member-or-subscriber-to-prop-uid @db/dsdb prop-uid userpage)]
+                                                         op))
           ;; The comment does not wait for the pages of those who hear about it. Who is
           ;; not here is told apart from it.
           {recipients true later false}              (group-by notifications/all-here?
@@ -163,11 +167,9 @@
                                                         :trigger-uid comment-uid
                                                         :parent-uid  uid
                                                         :body        comment-string})
-          ops                                        (concat add-author-as-mem-or-subs
-                                                             new-thread-op
+          ops                                        (concat new-thread-op
                                                              [comment-op]
-                                                             add-mentions-in-str-as-mem-subs-op
-                                                             add-block-author-as-sub-and-mem
+                                                             add-people
                                                              notification-op)
 
           comment-notif-op                           (composite/make-consequence-op {:op/type :comment-notif-op}

@@ -2,6 +2,31 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.37 (2026-12-29)
+
+### Feat
+
+- **graphs**: make, name and switch graphs in the app
+- **graphs**: let one server hold several graphs, each with its own people
+
+### Fix
+
+- **graphs**: the first graph is the oldest, also in the second of its making
+- **pages**: the way up from a block stays below the toolbar
+- **graphs**: the client's files are found next to the page, also below a path
+- **graphs**: a new graph opens on a phone, and docs of graphs
+- **graphs**: a new graph answers the health check, and a closed one says so
+
+### Refactor
+
+- **graphs**: a clearer name for the root of the open graph
+
+## v3.0.0-beta.36 (2026-12-29)
+
+### Fix
+
+- replies in threads of other programs, connections after logging out, and AltGr letters
+
 ## v3.0.0-beta.35 (2026-12-29)
 
 ### Feat

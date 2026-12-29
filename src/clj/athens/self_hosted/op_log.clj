@@ -78,7 +78,7 @@
     (when-some [{:keys [id written]} (when (fluree/ledger? connection)
                                        (first (query connection "SELECT ?id ?written { <urn:athens-log:log> <urn:athens-log:id> ?id
                                                                                        OPTIONAL { <urn:athens-log:log> <urn:athens-log:format> ?written } }")))]
-      (assoc connection :id id :format (or written 1) :position (atom 0)))))
+      (assoc connection :id id :format (or written 1) :position (atom 0) :writer (Object.)))))
 
 
 (defn check-format
@@ -105,7 +105,7 @@
   first entries. Until that has returned there is nothing to `open`. Refuses a
   ledger that has a log, or entries that someone else is adding or left there."
   [config fill!]
-  (let [log (assoc (fluree/connect config) :id (str (random-uuid)) :format ledger-format :position (atom 0))]
+  (let [log (assoc (fluree/connect config) :id (str (random-uuid)) :format ledger-format :position (atom 0) :writer (Object.))]
     (when (open config)
       (throw (ex-info (str "The ledger " (:ledger config) " has a graph already") {:type :op-log/exists})))
     (when (pos? (or (unfinished log) 0))
@@ -140,6 +140,15 @@
   their callers change the graph with them."
   [log]
   @(:position log))
+
+
+(defn alone
+  "Calls `f` while nobody else is in here for this log. That is for logging, applying and
+  broadcasting an event, and for a client that joins, so that everyone sees one order of
+  events."
+  [{:keys [writer]} f]
+  (locking writer
+    (f)))
 
 
 (defn- written

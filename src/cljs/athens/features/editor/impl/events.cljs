@@ -11,6 +11,7 @@
     [athens.features.editor.impl.keydown :as textarea-keydown]
     [athens.lib.editor-elements.core     :as editor-elements]
     [athens.lib.embeds.core              :as embeds]
+    [athens.lib.graph-address.core :as graph-address]
     [athens.lib.logging.core             :as log]
     [athens.lib.text-field.core          :as text-field]
     [athens.subs                         :as subs]
@@ -170,10 +171,15 @@
                         :description "No image found in clipboard data."})})))
 
 
+(defn- asset-address
+  [hash]
+  (str (graph-address/current-root) "/api/v1/assets/" hash))
+
+
 (reg-event-fx
   :paste-image/success
   (fn [_ [_ head tail callback {:keys [hash]}]]
-    (callback (str head "![](/api/v1/assets/" hash ")" tail))
+    (callback (str head "![](" (asset-address hash) ")" tail))
     {}))
 
 
@@ -208,8 +214,8 @@
     (textarea-keydown/set-selection target idx idx)
     (textarea-keydown/replace-selection-with
       (if (string/starts-with? content-type "image/")
-        (str "![](/api/v1/assets/" hash ")")
-        (str "[" filename "](/api/v1/assets/" hash ")")))
+        (str "![](" (asset-address hash) ")")
+        (str "[" filename "](" (asset-address hash) ")")))
     {}))
 
 

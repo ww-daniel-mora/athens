@@ -47,7 +47,7 @@ test('the help lists every keyboard shortcut', async ({ page }) => {
         w.re_frame.core.dispatch(c.vector(c.keyword('help', 'toggle')));
     });
     const help = page.getByRole('dialog').filter({ hasText: 'Keyboard Shortcuts' });
-    for (const name of ['Comment on block', 'Open Settings', 'Open Daily Notes', 'Open Graph', 'Open All Pages', 'Toggle Theme']) {
+    for (const name of ['Comment on block', 'Open Settings', 'Open Daily Notes', 'Open Map', 'Open All Pages', 'Toggle Theme']) {
         await expect(help.getByText(name, { exact: true })).toBeVisible();
     }
 });

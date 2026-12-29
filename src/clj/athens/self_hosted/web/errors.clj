@@ -70,7 +70,8 @@
    :last-admin             409
    :self-target            409
    :wrong-invite-kind      400
-   :admin-required         403})
+   :admin-required         403
+   :owner-required         403})
 
 
 (defn from-secure-store-exception

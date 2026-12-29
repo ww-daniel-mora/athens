@@ -23,10 +23,14 @@
       (persistence/clear! folder))))
 
 
+(defonce ^:private sizes (atom {}))
+
+
 (defn- report-size!
-  "Keeps the size metric at the size of the graph, from now on."
-  [conn]
-  (let [report! #(metrics/gauge-set! :athens/datascript-conn-datoms (count (:eavt %)))]
+  "Keeps the size metric at the size of all graphs together, from now on."
+  [graph conn]
+  (let [report! #(metrics/gauge-set! :athens/datascript-conn-datoms
+                                     (reduce + (vals (swap! sizes assoc graph (count (:eavt %))))))]
     (add-watch conn ::size (fn [_ _ _ db] (report! db)))
     (report! @conn)))
 
@@ -55,7 +59,7 @@
           (persistence/save! path (op-log/id log) @conn @last-id))
         (log/info "✅ Replayed" total "events."))
       ;; After the replay, which would report every step.
-      (report-size! conn)
+      (report-size! (:graph log) conn)
       (assoc component :conn conn)))
 
 

@@ -7,13 +7,16 @@
     [athens.lib.secrets.core               :as secrets]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
+    [athens.self-hosted.components.graphs  :as graphs]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.health             :as health]
+    [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.errors         :as web.errors]
+    [athens.self-hosted.web.graph-address  :as graph-address]
     [athens.self-hosted.web.graph-read     :as graph-read]
     [athens.self-hosted.web.oidc           :as web.oidc]
     [athens.self-hosted.web.presence       :as presence]
@@ -296,6 +299,40 @@
                          wrap-no-cache))
 
 
+(defn- make-graphs-handler
+  "Everything in `/g/`: the graphs besides the first. A graph is loaded only for someone
+  who is in it. For anyone else, and for a token, it is not there.
+
+  `first-api` answers what is not about a graph, so that signing in works at each address,
+  with one limit for all. The files of the client are those of the first graph, so that a
+  browser keeps one copy of them. `graph-handler` makes the handler of a graph from its
+  components."
+  [first-api secure-store graphs graph-handler]
+  (fn [{address :uri :keys [session] :as request}]
+    (when-some [{:keys [graph uri]} (graph-address/parse address)]
+      (let [request (assoc request :uri uri)]
+        (cond
+          (api-v1/of-account? first-api uri)
+          (first-api request)
+
+          ;; The client asks for its files next to the page.
+          (= "/" uri)
+          (if (str/ends-with? address "/")
+            (web-client request)
+            (ring.response/redirect (str address "/")))
+
+          (web-client request)
+          (ring.response/redirect uri)
+
+          :else
+          (if-some [{:keys [ledger]} (when-not (bearer-request? request)
+                                       (some->> (auth/active-session-user secure-store session)
+                                                :user/uid
+                                                (secure-store/ledger-of secure-store graph)))]
+            ((graphs/open! graphs graph ledger graph-handler) request)
+            (problem/not-found "There is no such graph.")))))))
+
+
 (defn make-metrics-handler
   "The handler for the SEPARATE metrics listener (see WebServer's start) -
   never mounted on the main :http port. Just iapetos'
@@ -377,20 +414,31 @@
   web.assets/make-store) is constructed once here and threaded into
   api-v1's assets routes AND its GraphApi, so :asset/create's existence
   guard (graph_api.clj) and actual upload/serving share the exact same
-  store instance. wrap-anti-forgery-except-bearer sits inside
+  store instance. The other graphs get the same routes, each with its own
+  datascript, op-log and meaning. wrap-anti-forgery-except-bearer sits inside
   wrap-session's scope (needs :session already populated - see its own
   docstring for why the Bearer exemption is structural, not configured)
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
-  [datascript op-log config metrics oidc secure-store invitation-mailer meaning]
-  (let [asset-store (web.assets/make-store (-> config :config :assets))]
+  [{:keys [datascript op-log config metrics oidc secure-store invitation-mailer meaning graphs]}]
+  (let [asset-store   (web.assets/make-store (-> config :config :assets))
+        graph-handler (fn [{:keys [datascript op-log meaning]}]
+                        {:ws  (make-ws-route datascript op-log config secure-store)
+                         :api (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer
+                                                   {:read-access-token (:read-access-token oidc)
+                                                    :meaning           (:meaning meaning)})})
+        {:keys [ws api]} (graph-handler {:datascript datascript :op-log op-log :meaning meaning})]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
                           (web.oidc/make-routes secure-store config oidc)
-                          (make-ws-route datascript op-log config secure-store)
-                          (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer
-                                               {:read-access-token (:read-access-token oidc)
-                                                :meaning           meaning}))
+                          (web.errors/wrap-unavailable
+                            (make-graphs-handler api secure-store graphs
+                                                 #(let [{:keys [ws api]} (graph-handler %)]
+                                                    (compojure/routes (make-health-check-route (:datascript %) (:op-log %) secure-store)
+                                                                      ws
+                                                                      api))))
+                          ws
+                          api)
         (web.oidc/wrap-oidc oidc)
         wrap-anti-forgery-except-bearer
         (iapetos.ring/wrap-instrumentation (:registry metrics))
@@ -403,7 +451,7 @@
 
 
 (defrecord WebServer
-  [config httpkit metrics-httpkit datascript op-log meaning metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit datascript op-log meaning graphs metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 
@@ -423,7 +471,7 @@
                    (not (-> config :config :bootstrap-token)))
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" auth/bootstrap-token))
         (cond-> (assoc component :httpkit
-                       (http/run-server (make-handler datascript op-log config metrics oidc secure-store invitation-mailer (:meaning meaning))
+                       (http/run-server (make-handler component)
                                         ;; An address holds the title of a page, or a place in a list.
                                         (merge {:max-line 65536} (-> config :config :http))))
           ;; A separate listener, only started at all when explicitly

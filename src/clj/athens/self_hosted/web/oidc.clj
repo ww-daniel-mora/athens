@@ -5,10 +5,9 @@
   The address they are sent to says what happened in `oidc`; athens.events.auth in the
   client reads it."
   (:require
-    [athens.common-events             :as common-events]
     [athens.lib.logging.core          :as log]
     [athens.self-hosted.auth          :as auth]
-    [athens.self-hosted.clients       :as clients]
+    [athens.self-hosted.directory     :as directory]
     [athens.self-hosted.secure-store  :as secure-store]
     [athens.self-hosted.web.errors    :as errors]
     [athens.self-hosted.web.session   :as session]
@@ -35,11 +34,8 @@
                                          :subject subject})]
           ;; A genuinely new account, unlike the active-account-by-oidc
           ;; branch above (an existing account just logging in again) -
-          ;; see auth.clj's broadcast-directory-update! for why this
-          ;; needs to fire here.
-          (clients/broadcast!
-            (common-events/build-users-directory-updated-event
-              (secure-store/list-directory store (:user/uid user))))
+          ;; see `directory/welcome!`.
+          (directory/welcome! store (:user/uid user))
           user))))
 
 

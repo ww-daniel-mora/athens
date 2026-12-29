@@ -504,7 +504,7 @@
                     (type-of #(exec! event))))
         there?  #(some? (common-db/e-by-av @conn :node/title %))
         sent    (atom [])]
-    (with-redefs [clients/broadcast! #(swap! sent conj (:seq (:event/args %)))]
+    (with-redefs [clients/broadcast! (fn [_ event] (swap! sent conj (:seq (:event/args event))))]
       (testing "sent again it is found"
         (let [a (page "A")]
           (is (= :fluree/unanswered (lost a)))
@@ -717,6 +717,6 @@
           (is (not (re-find #"secret detail" (pr-str result))))))
       (is (nil? (d/entity @conn [:node/title "Lost"]))))
     (testing "after it is applied: as accepted, because it was"
-      (with-redefs [clients/broadcast! (fn [_] (throw (ex-info "broken" {})))]
+      (with-redefs [clients/broadcast! (fn [_ _] (throw (ex-info "broken" {})))]
         (is (= :accepted (:event/status (new-page! "Kept")))))
       (is (some? (d/entity @conn [:node/title "Kept"]))))))

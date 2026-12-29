@@ -53,7 +53,7 @@
 (defn routes
   [store]
   ["/tokens"
-   (merge actor/session-only {:tags ["Signing in"]})
+   (merge actor/session-only actor/of-account {:tags ["Signing in"]})
    [""
     {:get  {:openapi    {:operationId "listTokens"}
             :summary    "Your tokens, newest first"

@@ -54,15 +54,16 @@ exists. For the others, the last column says where that code is.
 | `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |
 | `features/link_offers/` | links to the pages that a new text mentions, and to new ones: the card that offers them, and putting them in | in place |
 | `features/rewriting/` | Clean up and Summarize: a language model writes the text of a block again | in place |
-| `features/pages/` | the page of a title and of a block, the daily notes and the day that they start at, all pages, the graph view, and making, renaming, merging and deleting pages | in place |
+| `features/pages/` | the page of a title and of a block, the daily notes and the day that they start at, all pages, the map, and making, renaming, merging and deleting pages | in place |
 | `features/comments/` | conversations about a block: their threads, the boxes to write in, the mark on a block, the margin beside the page | in place |
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/` | the types that people make: their properties, typed blocks, what their pages and menus show | in place |
 | `features/queries/` | queries: blocks that list what meets their conditions, as a table, a board or a list, and their pins in the left sidebar | in place, the pinned section in `views/left_sidebar` |
 | `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
+| `features/graphs/` | the graphs that someone is in: making one, naming it, and going from one to another | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |
-| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `text_field` (a textarea that grows with its text, and what is typed and selected in it), `mentions`, `logging` (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
+| `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `text_field` (a textarea that grows with its text, and what is typed and selected in it), `mentions`, `logging`, `graph_address` (which graph an address is of) (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
 
 ## Shared and server
 
@@ -70,7 +71,7 @@ exists. For the others, the last column says where that code is.
 |---|---|---|
 | `src/cljc/athens/graph/` | reading and changing the graph | `common_db.cljc` and `common_events/` |
 | `src/cljc/athens/features/properties/` | working out a change to the properties of a block or page; it needs the graph operations, so it is not in `lib`, and nothing of the browser | in place |
-| `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store` and `web` say what they own | in place |
+| `src/clj/athens/self_hosted/` | the server; `op_log`, `secure_store`, `components/graphs` (the graphs besides the first) and `web` say what they own | in place |
 | `mcp/` | the MCP server for AI agents, a program of its own that uses the API | in place |
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |

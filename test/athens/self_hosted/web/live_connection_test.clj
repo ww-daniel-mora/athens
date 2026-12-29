@@ -10,14 +10,15 @@
     [athens.self-hosted.auth                      :as auth]
     [athens.self-hosted.changes                   :as changes]
     [athens.self-hosted.clients                   :as clients]
+    [athens.self-hosted.components.graphs         :as graphs]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
     [athens.self-hosted.fluree                    :as fluree]
+    [athens.self-hosted.op-log                    :as op-log]
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
     [athens.self-hosted.parts                     :as parts]
     [athens.self-hosted.secure-store              :as secure-store]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
-    [athens.self-hosted.web.datascript            :as web.datascript]
     [clojure.data.json                            :as json]
     [clojure.test                                 :refer [deftest is testing use-fixtures]]
     [com.stuartsierra.component                   :as component]
@@ -34,7 +35,11 @@
       HttpRequest$BodyPublishers
       HttpResponse$BodyHandlers
       WebSocket
-      WebSocket$Listener)))
+      WebSocket$Listener)
+    (java.nio.file
+      Files)
+    (java.nio.file.attribute
+      FileAttribute)))
 
 
 (def ^:private port 18395)
@@ -43,6 +48,11 @@
 (def ^:dynamic *conn* nil)
 (def ^:dynamic *store* nil)
 (def ^:dynamic *op-log* nil)
+
+
+(def ^:dynamic *graph*
+  "The address of the graph that a client connects to."
+  "/")
 
 
 (use-fixtures :each
@@ -55,9 +65,15 @@
                                           :display-name uid :role role}))
         (let [conn   (common-db/create-conn)
               op-log (op-log-helpers/new-op-log)
+              config {:config {:in-memory? true
+                               :http       {:port port}
+                               :fluree     (op-log-helpers/new-ledger)
+                               :assets     {:disk {:base-path (str (Files/createTempDirectory "athens-assets" (make-array FileAttribute 0)) "/")}}}}
+              opened (component/start (assoc (graphs/new-graphs) :config config :metrics {}))
               server (component/start
                        (web/map->WebServer
-                         {:config       {:config {:in-memory? true :http {:port port}}}
+                         {:config       config
+                          :graphs       opened
                           :datascript   {:conn conn}
                           :op-log       op-log
                           :metrics      {:registry (iapetos.ring/initialize (prometheus/collector-registry))}
@@ -72,6 +88,7 @@
           (try
             (binding [*conn* conn *store* store *op-log* op-log] (test-fn))
             (finally (component/stop server)
+                     (component/stop opened)
                      (reset! clients/clients {}))))))))
 
 
@@ -125,7 +142,7 @@
         builder  (.newWebSocketBuilder ^HttpClient http-client)]
     (when cookie (.header builder "Cookie" cookie))
     (when origin (.header builder "Origin" origin))
-    {:socket   (.join (.buildAsync builder (URI. (str "ws://localhost:" port "/ws")) listener))
+    {:socket   (.join (.buildAsync builder (URI. (str "ws://localhost:" port *graph* "ws")) listener))
      :received received
      :closed?  closed?}))
 
@@ -324,13 +341,13 @@
 (deftest who-leaves-before-the-graph-is-sent-is-not-there
   (let [alice (join! "alice")
         ;; Something slow has the lock that joining needs.
-        left  (locking web.datascript/single-writer-guard
-                (let [bob (connect (login "bob") nil)]
-                  (say! bob (common-events/build-presence-hello-event {:username "bob" :color "#000000"} nil))
-                  (Thread/sleep 300)
-                  (.abort ^WebSocket (:socket bob))
-                  (Thread/sleep 300)
-                  bob))]
+        left  (op-log/alone (:connection *op-log*) (fn []
+                                                     (let [bob (connect (login "bob") nil)]
+                                                       (say! bob (common-events/build-presence-hello-event {:username "bob" :color "#000000"} nil))
+                                                       (Thread/sleep 300)
+                                                       (.abort ^WebSocket (:socket bob))
+                                                       (Thread/sleep 300)
+                                                       bob)))]
     (is (some? left))
     (say! alice (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "After")))
     (is (eventually #(= 1 (count @clients/clients))))
@@ -491,3 +508,109 @@
     (is (= ["nosniff"] (get headers "x-content-type-options")))
     (is (= ["SAMEORIGIN"] (get headers "x-frame-options")))
     (is (re-find #"script-src 'self';" (first (get headers "content-security-policy"))))))
+
+
+;; Several graphs
+
+(defn- body
+  [response]
+  (json/read-str (.body response) :key-fn keyword))
+
+
+(defn- new-graph!
+  "Makes a graph and returns it as the API shows it."
+  [cookie graph-name]
+  (let [response (request "POST" "/api/v1/graphs" cookie {:name graph-name :color "green"})]
+    (assert (= 201 (.statusCode response)) (.body response))
+    (body response)))
+
+
+(defn- status
+  [method path cookie & [body headers]]
+  (.statusCode (request method path cookie body headers)))
+
+
+(def ^:private graph-paths
+  "One of each kind of what is in a graph."
+  [["GET" "api/v1/pages"] ["GET" "api/v1/blocks"] ["GET" "api/v1/links"] ["GET" "api/v1/comments"]
+   ["GET" "api/v1/users"] ["GET" "api/v1/assets/abc"] ["GET" "api/v1/pages/Secret/history"]
+   ["POST" "api/v1/ops" {:ops [{:type "page/new" :title "Mine now"}]}]
+   ["POST" "api/v1/mentions" {:text "Secret"}] ["GET" "ws"] ["GET" "health-check"]])
+
+
+(deftest a-new-graph-is-there-for-its-maker-only
+  (let [alice                 (login "alice")
+        bob                   (login "bob")
+        {:keys [address uid] :as made} (new-graph! bob "Diary")
+        page                  (binding [*graph* address]
+                                (let [client (join! "bob")]
+                                  (new-page! client "Secret")
+                                  (testing "it starts with nothing of the first graph"
+                                    (is (not-any? #{"Elsewhere"} (keep :page/title (:records (first (graphs client)))))))
+                                  client))]
+    (is (= {:name "Diary" :color "green" :role "owner" :people [{:uid "bob" :displayName "bob"}]}
+           (select-keys made [:name :color :role :people])))
+    (is (re-matches #"/g/[a-z0-9]{12}/" address))
+    (testing "its maker reads it at its address, and not at that of the first graph"
+      (is (= 200 (status "GET" (str address "api/v1/pages/Secret") bob)))
+      (is (= 200 (status "GET" (str address "health-check") bob)) "the app asks this before it connects")
+      (is (= 404 (status "GET" "/api/v1/pages/Secret" bob))))
+    (testing "for an admin, for nobody, and with a token of its maker, it is as if there were none"
+      (let [token {"Authorization" (str "Bearer " (:token/value (secure-store/create-api-token! *store* "bob" {:access :write})))}
+            never "/g/aaaaaaaaaaaa/"]
+        (is (= 200 (status "GET" "/api/v1/pages" nil nil token)) "the token is good")
+        (doseq [[who cookie headers] [["admin" alice nil] ["nobody" nil nil] ["token" nil token] ["token beside a session" bob token]]
+                [method path sent]   graph-paths]
+          (let [answer (request method (str address path) cookie sent headers)]
+            (is (= 404 (.statusCode answer)) (str who " " method " " path))
+            (is (= (.body answer) (.body (request method (str never path) cookie sent headers)))
+                (str who " cannot tell it from a graph that is not there"))))
+        (is (= [] (filterv #{"Mine now"} (map :title (:data (body (request "GET" (str address "api/v1/pages") bob nil)))))))))
+    (testing "an admin does not see it in the list, and cannot change it"
+      (is (= ["Athens"] (map :name (:data (body (request "GET" "/api/v1/graphs" alice nil))))))
+      (is (= ["Athens" "Diary"] (map :name (:data (body (request "GET" "/api/v1/graphs" bob nil))))))
+      (is (= 404 (status "PATCH" (str "/api/v1/graphs/" uid) alice {:name "Found"}))))
+    (testing "nobody hears in one graph what happens in another"
+      (let [heard  (count (received-changes page))
+            first' (join! "bob")]
+        (new-page! first' "Elsewhere")
+        (is (= heard (count (received-changes page))))
+        (is (= [1] (map (comp count :event/args) (filter (comp #{:presence/all-online} :event/type) @(:received first'))))
+            "nor who is in it")))))
+
+
+(deftest leaving-a-graph-ends-what-an-open-connection-can-do
+  (let [bob               (login "bob")
+        {:keys [address uid]} (new-graph! bob "Shared")]
+    (binding [*graph* address]
+      (let [client (join! "bob")
+            read   #(:event/status (read! client {} 1))]
+        (is (nil? (read)))
+        (jdbc/execute-one! (:datasource *store*) ["DELETE FROM graph_members WHERE graph_uid = ?" uid])
+        (is (= :rejected (read)))
+        (let [{:event/keys [id]} (new-page! client "Too late")]
+          (is (some #(and (= id (:event/id %)) (= :rejected (:event/status %))) @(:received client))))
+        (is (= 404 (status "GET" (str address "api/v1/pages") bob)))))))
+
+
+(deftest signing-in-works-at-the-address-of-any-graph
+  (doseq [address ["/g/aaaaaaaaaaaa/" (:address (new-graph! (login "bob") "Work"))]]
+    (is (= 200 (status "GET" address nil)))
+    (let [location #(-> (request "GET" % nil nil) .headers (.firstValue "location") (.orElse nil))]
+      (is (= "/css/codemirror.css" (location (str address "css/codemirror.css"))) "the client is there once")
+      (is (= address (location (subs address 0 (dec (count address))))) "its files are next to the page"))
+    (is (= 401 (status "GET" (str address "api/v1/auth/session") nil)))
+    (is (= 200 (status "GET" (str address "api/v1/auth/session") (login "alice"))))
+    (is (= 200 (status "GET" (str address "api/v1/graphs") (login "alice"))) "the app can tell that this graph is closed")))
+
+
+(deftest a-name-and-a-color-are-for-an-owner-to-change
+  (let [alice (login "alice")
+        bob   (login "bob")
+        path  "/api/v1/graphs/first"]
+    (is (= {:name "Home" :color "blue" :address "/"}
+           (select-keys (body (request "PATCH" path alice {:name " Home "})) [:name :color :address])))
+    (is (= 403 (status "PATCH" path bob {:name "Bob's"})))
+    (is (= 400 (status "PATCH" path alice {:name "  "})))
+    (is (= 400 (status "PATCH" path alice {:color "pink"})))
+    (is (= 404 (status "GET" "/g/first/api/v1/pages" alice)) "the first graph has one address")))

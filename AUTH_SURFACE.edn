@@ -24,6 +24,11 @@
 ;;                  malformed request must 401, not leak a schema error via
 ;;                  400 first).
 ;;
+;; Everything under /api/v1 that is about a graph, and /ws, is also at /g/{uid} for the
+;; graph with that uid, through the same routes. Who may use them there is decided twice:
+;; before the graph is loaded (components/web.clj's make-graphs-handler) and in the
+;; route (actor/wrap-graph).
+;;
 ;; What a token may do of these is the :access of the route (docs/adr/0017). A token
 ;; is refused where there is none. api_v1_test.clj has the list of what it may do.
 ;;
@@ -137,6 +142,12 @@
 
  {:method :get  :path "/api/v1/users"                        :auth :dual-auth
   :justification "The non-sensitive account directory (uid/display-name only, no email/status/auth-method) - every active user can read it, not admin-only, for @mention/assignee pickers. Matches web/users.clj's existing route."}
+ {:method :get  :path "/api/v1/graphs"                       :auth :dual-auth
+  :justification "The graphs that the caller is in, with the names of the people in them, by a join on the live membership rows. With the session cookie only: a token is refused by actor/wrap-access. A graph that the caller is not in is not mentioned, also to an admin."}
+ {:method :post :path "/api/v1/graphs"                       :auth :dual-auth
+  :justification "Makes a graph with the caller as its only member. Any active account may, with the session cookie only."}
+ {:method :patch :path "/api/v1/graphs/:uid"                 :auth :dual-auth
+  :justification "Name and color, for an owner of the graph only: secure-store/update-graph! reads the membership in its own transaction. Someone who is not in the graph gets the 404 of a graph that is not there, a member who is no owner a 403."}
  {:method :patch :path "/api/v1/users/:uid"                  :auth :dual-auth
   :justification "The one canonical account-mutation route (docs/adr/0005), replacing the old /users/profile self-service route and /admin/users/:uid/role. update-profile!/update-role! each still call require-admin!/require-active! themselves; the one check that's new here (not inherited from those functions) is in the handler itself: a non-admin naming a :uid other than their own for a display-name change is rejected before any domain call, since PATCH takes an arbitrary target uid where the old self-only POST never did."}
  {:method :delete :path "/api/v1/users/:uid"                 :auth :dual-auth

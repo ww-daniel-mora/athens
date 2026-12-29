@@ -2,7 +2,9 @@
 // page below when the server cannot be reached. It keeps no notes and no answers of
 // the server on the device, and leaves every other request alone.
 
+// The first graph, and each of the others.
 const start = new URL('./', self.location).pathname;
+const opensAthens = path => path.startsWith(start) && /^(g\/[a-z0-9]+\/?)?$/.test(path.slice(start.length));
 
 // What a proxy in front of the server answers while the server is away.
 const away = [502, 503, 504];
@@ -77,7 +79,7 @@ self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('fetch', event => {
   const { request } = event;
-  if (request.mode === 'navigate' && request.method === 'GET' && new URL(request.url).pathname === start) {
+  if (request.mode === 'navigate' && request.method === 'GET' && opensAthens(new URL(request.url).pathname)) {
     event.respondWith(open(request));
   }
 });
