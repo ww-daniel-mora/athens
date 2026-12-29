@@ -392,7 +392,7 @@ test('a query filters by a condition, lists results, and can be pinned to the si
   const entityType = page.locator('[id^="query-config-entity-type-"]').locator('input');
   await entityType.click();
   await entityType.fill(typeName);
-  await page.getByRole('option', { name: `[[${typeName}]]`, exact: true }).click();
+  await page.getByRole('option', { name: typeName, exact: true }).click();
   const results = page.locator('main .board-el');
   await expect(results.getByText('Errand A', { exact: true })).toBeVisible();
   await expect(results.getByText('Errand B', { exact: true })).toBeVisible();
