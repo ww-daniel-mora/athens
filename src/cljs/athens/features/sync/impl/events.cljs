@@ -65,7 +65,10 @@
 (rf/reg-event-fx
   ::connect-with-kept-edits
   (fn [{:keys [db]} [_ remote-db]]
-    {::read-kept-edits! {:owner (owner db) :then [::kept-edits-read remote-db]}}))
+    ;; A `disconnect`, or another `connect`, while the device is read ends this one.
+    (let [attempt (random-uuid)]
+      {:db                (assoc db :remote/reading-kept-edits attempt)
+       ::read-kept-edits! {:owner (owner db) :then [::kept-edits-read attempt remote-db]}})))
 
 
 (rf/reg-fx
@@ -85,13 +88,15 @@
 
 (rf/reg-event-fx
   ::kept-edits-read
-  (fn [{:keys [db]} [_ remote-db events]]
-    (when (seq events)
-      (log/info "Edits from before this page was loaded:" (count events)))
-    ;; The server refuses an edit with another name than the account has now.
-    {:db (cond-> (assoc db :remote/own-edits (own-edits/unmade (map #(dissoc % :event/presence-id) events)))
-           (seq events) (assoc :remote/unsaved? true))
-     :fx [[:dispatch [::connect remote-db]]]}))
+  (fn [{:keys [db]} [_ attempt remote-db events]]
+    (when (= attempt (:remote/reading-kept-edits db))
+      (when (seq events)
+        (log/info "Edits from before this page was loaded:" (count events)))
+      ;; The server refuses an edit with another name than the account has now.
+      {:db (cond-> (-> (dissoc db :remote/reading-kept-edits)
+                       (assoc :remote/own-edits (own-edits/unmade (map #(dissoc % :event/presence-id) events))))
+             (seq events) (assoc :remote/unsaved? true))
+       :fx [[:dispatch [::connect remote-db]]]})))
 
 
 ;; For who logged out: their edits go off this device, and then the connection ends.
@@ -188,6 +193,16 @@
       (util/dismiss-toast "offline"))))
 
 
+;; The server is there, but does not know who this is.
+(rf/reg-event-fx
+  ::login-refused
+  (fn [{:keys [db]} _]
+    ;; No longer an outage, which would end by itself.
+    {:db              (dissoc db :remote/outage)
+     ::offline-notice false
+     :dispatch-n      (into [[::status :disconnected]] (hooks/changed :login-invalid nil))}))
+
+
 ;; The server has a newer version than this page and refused it.
 (rf/reg-event-fx
   ::other-version
@@ -240,7 +255,7 @@
 (rf/reg-event-fx
   ::disconnect
   (fn [{:keys [db]} _]
-    {:db                   (-> (dissoc db :remote/outage)
+    {:db                   (-> (dissoc db :remote/outage :remote/reading-kept-edits)
                                (assoc :remote/status :disconnected))
      ::effects/disconnect! nil
      ::offline-notice false

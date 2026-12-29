@@ -7,7 +7,6 @@
     [athens.common-events.graph.composite :as composite]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.common.utils :as common.utils]
-    [athens.db :as db]
     [athens.features.people.core :as people]
     [clojure.string :as str]))
 
@@ -186,16 +185,6 @@
     (:block/children (get-thread-property db thread-uid member-or-subscriber))))
 
 
-(defn add-new-member-or-subscriber-to-thread
-  [db thread-uid property-name userpage]
-  (let [thread-prop-uid   (:block/uid (get-thread-property db thread-uid property-name))]
-    (bfs/internal-representation->atomic-ops db
-                                             [#:block{:uid    (common.utils/gen-block-uid)
-                                                      :string  userpage}]
-                                             {:block/uid thread-prop-uid
-                                              :relation  :last})))
-
-
 (defn add-new-member-or-subscriber-to-prop-uid
   [db thread-prop-uid userpage]
   (bfs/internal-representation->atomic-ops db
@@ -214,13 +203,26 @@
        vec))
 
 
-(defn add-user-as-member-or-subscriber?
-  [db thread-uid userpage]
-  (let [user-member?       (user-in-thread-as? db PROP-MEMBERS thread-uid userpage)
-        user-subscriber?   (user-in-thread-as? db PROP-SUBSCRIBERS thread-uid userpage)]
-    (cond-> []
-      (empty? user-member?)     (concat (add-new-member-or-subscriber-to-thread db thread-uid PROP-MEMBERS userpage))
-      (empty? user-subscriber?) (concat (add-new-member-or-subscriber-to-thread db thread-uid PROP-SUBSCRIBERS userpage)))))
+(defn add-people
+  "Returns the operations that make members and subscribers of a thread of those that
+  `userpages` links to. Who is one already is not added again. A thread that another
+  program made can be without the property for them, which is made then."
+  [db thread-uid userpages]
+  (mapcat (fn [property-name]
+            (let [{:block/keys [uid children]} (get-thread-property db thread-uid property-name)
+                  added (->> (distinct userpages)
+                             (remove (set (map :block/string children)))
+                             (mapv #(hash-map :block/uid (common.utils/gen-block-uid) :block/string %)))]
+              (cond
+                (empty? added) nil
+                uid            (bfs/internal-representation->atomic-ops db added {:block/uid uid :relation :last})
+                :else          (bfs/internal-representation->atomic-ops db
+                                                                        [#:block{:uid      (common.utils/gen-block-uid)
+                                                                                 :string   ""
+                                                                                 :children added}]
+                                                                        {:block/uid thread-uid
+                                                                         :relation  {:page/title property-name}}))))
+          [PROP-MEMBERS PROP-SUBSCRIBERS]))
 
 
 (defn thread->record
@@ -261,35 +263,22 @@
   (map :block/string (:block/children (get-thread-property db thread-uid PROP-SUBSCRIBERS))))
 
 
-(defn- mention-links
+(defn mention-links
   "The links to the people that `text` names, without `author`."
   [app-db text author]
   (map people/link (people/mentioned app-db text author)))
 
 
-(defn add-mentioned-users-as-member-and-subscriber
-  "`db` is the graph, and `app-db` the state of the app, which has the accounts."
-  [db app-db thread-members-uid thread-subs-uid comment-string thread-uid thread-exists? author]
-  (if thread-exists?
-    (mapcat
-      #(add-user-as-member-or-subscriber? @db/dsdb thread-uid %)
-      (mention-links app-db comment-string author))
-    (mapcat
-      #(concat []
-               (add-new-member-or-subscriber-to-prop-uid db thread-members-uid %)
-               (add-new-member-or-subscriber-to-prop-uid db thread-subs-uid %))
-      (mention-links app-db comment-string author))))
-
-
 (defn comment-notification-recipients
   "Returns the links to the people who hear about a new comment: the subscribers
   of the thread, those that the comment names, and for the first comment of a
-  thread the author of the block. Each is there once, so each gets one
-  notification."
+  thread the author of the block, if the block has one. Each is there once, so each
+  gets one notification."
   [db app-db thread-uid author comment-string block-author thread-exists?]
   (cond-> (set (concat (get-subscribers-for-notifying db thread-uid)
                        (mention-links app-db comment-string author)))
     (and (not thread-exists?)
+         block-author
          (not= author block-author))
     (conj (people/link block-author))))
 

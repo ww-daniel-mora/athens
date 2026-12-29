@@ -69,4 +69,15 @@
                (text-field/key-down #js {:key "k" :keyCode 75 :target field :shiftKey true :metaKey false :ctrlKey true :altKey false})))
         (is (= {:shift false :meta true :ctrl false :alt true}
                (select-keys (text-field/key-down #js {:key "k" :keyCode 75 :target field :shiftKey false :metaKey true :ctrlKey false :altKey true})
-                            [:shift :meta :ctrl :alt])))))))
+                            [:shift :meta :ctrl :alt])))
+        (testing "and none for a character that AltGr writes, which Windows calls Ctrl and Alt"
+          (doseq [[alt-gr? held] [[true {:ctrl false :alt false}] [false {:ctrl true :alt true}]]]
+            (is (= held
+                   (select-keys (text-field/key-down #js {:key "ż" :keyCode 90 :target field :shiftKey false :metaKey false :ctrlKey true :altKey true
+                                                          :getModifierState #(and alt-gr? (= "AltGraph" %))})
+                                [:ctrl :alt])))))))))
+
+
+(deftest writes-with-alt-gr?
+  (doseq [[ctrl alt alt-gr? writes?] [[true true true true] [true true false false] [false true true false] [true false true false]]]
+    (is (= writes? (text-field/writes-with-alt-gr? #js {:ctrlKey ctrl :altKey alt :getModifierState #(and alt-gr? (= "AltGraph" %))})))))

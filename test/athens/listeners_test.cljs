@@ -51,9 +51,10 @@
                           :daily-notes/items ["01-05-2026" "01-04-2026"]})
     (try
       (with-redefs [rf/dispatch #(swap! sent conj %)]
-        (listeners/key-down! #js {:keyCode KeyCodes.DOWN
-                                  :target  js/document.body
-                                  :preventDefault (fn [])}))
+        (listeners/key-down! #js {:keyCode         KeyCodes.DOWN
+                                  :target          js/document.body
+                                  :getBrowserEvent (constantly #js {})
+                                  :preventDefault  (fn [])}))
       (testing "go into the day at the top"
         (is (= [[:editing/first-child "01-05-2026"]] @sent)))
       (finally

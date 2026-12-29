@@ -24,6 +24,7 @@
     [athens.features.graph.core           :as graph]
     [athens.lib.editor-elements.core      :as editor-elements]
     [athens.lib.embeds.core               :as embeds]
+    [athens.lib.text-field.core           :as text-field]
     [athens.lib.undo.core                 :as undo]
     [athens.router                        :as router]
     [athens.screen                        :as screen]
@@ -80,7 +81,8 @@
 (defn- uses-caret?
   [e]
   (if (= "keydown" (.-type e))
-    (not (or (.-altKey e) (.-ctrlKey e) (.-metaKey e)
+    (not (or (and (or (.-altKey e) (.-ctrlKey e)) (not (text-field/writes-with-alt-gr? e)))
+             (.-metaKey e)
              (#{"Alt" "Control" "Meta" "Shift"} (.-key e))))
     (some? (.closest (.-target e) ".block-content"))))
 

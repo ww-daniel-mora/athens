@@ -72,15 +72,18 @@
 
 (defn event
   [key-code {:keys [shift alt ctrl] meta? :meta} target]
-  #js {:key             "x"
-       :keyCode         key-code
-       :shiftKey        shift
-       :altKey          alt
-       :ctrlKey         ctrl
-       :metaKey         meta?
-       :target          target
-       :preventDefault  #(note! :prevent)
-       :stopPropagation (fn [])})
+  (let [event #js {:key              "x"
+                   :keyCode          key-code
+                   :shiftKey         shift
+                   :altKey           alt
+                   :ctrlKey          ctrl
+                   :metaKey          meta?
+                   :target           target
+                   :getModifierState (constantly false)
+                   :preventDefault   #(note! :prevent)
+                   :stopPropagation  (fn [])}]
+    (set! (.-getBrowserEvent event) (constantly event))
+    event))
 
 
 (defn- done
