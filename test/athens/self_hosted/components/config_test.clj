@@ -7,7 +7,10 @@
     [clojure.test                         :as t :refer [deftest is testing]]
     [clojure.tools.logging.test           :as log.test]
     [com.stuartsierra.component           :as component]
-    [config.core                          :as cfg]))
+    [config.core                          :as cfg])
+  (:import
+    (java.io
+      File)))
 
 
 (defn- with-system-properties
@@ -114,6 +117,23 @@
                                                          :config-edn {:bootstrap-token "from-edn"}})))))
   (testing "empty means not set, not an empty token that anyone could send"
     (is (nil? (:bootstrap-token (started-config {:athens-bootstrap-token ""}))))))
+
+
+(deftest encryption-key
+  (testing "is not there by itself, and not taken from the configuration"
+    (is (nil? (get-in (started-config {}) [:encryption :key])))
+    (is (nil? (get-in (started-config {:athens-encryption-key-file ""}) [:encryption :key])))
+    (is (nil? (get-in (started-config {:config-edn {:encryption {:key "here"}}}) [:encryption :key]))))
+  (testing "comes from a file, where an empty one is not the same as none"
+    (let [file (File/createTempFile "encryption" "key")
+          key  #(get-in (started-config {:athens-encryption-key-file (str file)}) [:encryption :key])]
+      (try
+        (spit file "from-file\n")
+        (is (= "from-file" (key)))
+        (spit file "\n")
+        (is (= "" (key)))
+        (finally
+          (.delete file))))))
 
 
 (deftest the-environment-is-not-part-of-the-configuration

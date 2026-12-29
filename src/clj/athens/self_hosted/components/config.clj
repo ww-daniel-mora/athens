@@ -4,6 +4,7 @@
     [athens.lib.logging.core    :as log]
     [clojure.edn                :as edn]
     [clojure.java.io            :as io]
+    [clojure.string             :as str]
     [com.stuartsierra.component :as component]
     [config.core                :as cfg]))
 
@@ -11,7 +12,7 @@
 (def ^:private settings
   "The keys of the configuration. What it is read from also has every environment
   variable of this process."
-  [:http :fluree :embeddings :transcription :language-model :datascript :secure-store :assets :metrics :oidc :nrepl
+  [:http :encryption :fluree :embeddings :transcription :language-model :datascript :secure-store :assets :metrics :oidc :nrepl
    :in-memory? :bootstrap-token :athens-debug])
 
 
@@ -46,6 +47,11 @@
                                     #(or %
                                          (not-empty (:fluree-token config))
                                          (some-> (not-empty (:fluree-token-file config)) slurp not-empty)))
+          ;; Only from a file, which a key service puts there: the key must not be in the
+          ;; configuration, on the disk that it protects. An empty file is a wrong key, not a
+          ;; wish for no encryption.
+          merged-config  (assoc-in merged-config [:encryption :key]
+                                   (some-> (not-empty (:athens-encryption-key-file config)) slurp str/trim))
           merged-config  (update-in merged-config [:transcription :key]
                                     #(or % (not-empty (:transcription-api-key config))))
           merged-config  (update-in merged-config [:embeddings :key]

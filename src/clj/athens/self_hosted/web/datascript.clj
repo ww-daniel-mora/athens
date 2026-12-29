@@ -253,8 +253,8 @@
   [conn config log pre-tx-db tx-data seq {:event/keys [id op] :as event}]
   (try
     (changes/publish! log {:id id :seq seq :before pre-tx-db :after @conn :tx-data tx-data})
-    (when-some [persist-base-path (-> config :config :datascript :persist-base-path)]
-      (when (persistence/throttled-save! persist-base-path (op-log/id log) conn event)
+    (when-some [store (persistence/store (:config config))]
+      (when (persistence/throttled-save! store (op-log/id log) conn event)
         (log/info "Persisted DataScript db as of event id" id)))
     (let [new-pages  (count (graph-ops/ops->new-page-titles op))
           new-blocks (count (graph-ops/ops->new-block-uids op))

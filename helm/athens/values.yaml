@@ -120,6 +120,16 @@ persistence:
   # -- annotations for the claim
   annotations: {}
 
+# encryption: encrypts what Athens and the Fluree server of this chart keep on their volumes.
+# The key has to be in a key service outside the cluster. What is there already is encrypted at the
+# next start. Without the key nobody can read the notes again.
+# See https://ww-daniel-mora.github.io/athens/configuration/encryption/
+encryption:
+  # -- `SecretProviderClass` that gets the key from a key service outside the cluster, such as OpenBao, Vault or a cloud; nothing is encrypted when empty. Needs the Secrets Store CSI Driver. The key is 32 bytes in Base64, as `openssl rand -base64 32` makes it
+  secretProviderClass: ""
+  # -- name of the file with the key that the `SecretProviderClass` makes
+  keyFile: key
+
 # fluree: the Fluree server that keeps the graph
 fluree:
   # -- address of a Fluree 5 server of your own, for example `http://fluree:8090`; the chart runs one when this is empty. Not used with `configEdn`
