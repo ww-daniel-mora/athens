@@ -35,7 +35,7 @@ test('a theme from the settings stays, and leaves the buttons where they are', a
 
     await openAthens(page);
     expect(await property(page, '--athens-corner')).toBe('0');
-    await expect(page.locator('body')).toHaveCSS('font-family', /^Archivo/);
+    await expect(page.locator('body')).toHaveCSS('font-family', /^"?Archivo/);
     await expect.poll(places).toEqual(before);
 });
 
