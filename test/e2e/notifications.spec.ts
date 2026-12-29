@@ -3,7 +3,7 @@ import { test } from './web-test';
 import {
   waitForBoot, waitForRemoteIdle, createPage, deleteCurrentPage, saveLastBlock, csrfHeaders, bootWithFeatures, setFeatures,
 } from './utils';
-import { openSettings } from './state-utils';
+import { closeLeftDrawer, openSettings } from './state-utils';
 import { createType, runTypeCommand, setPropertyKind, stamp } from './types-utils';
 
 // Who is told of mentions, comments and assignments, and how: toast, title
@@ -107,6 +107,13 @@ const toastText = (page: Page, pattern: RegExp) => page.locator('[data-scope="to
 const openNotificationSettings = async (page: Page) => {
   await openSettings(page);
   await page.getByRole('heading', { name: 'Notifications', exact: true }).waitFor();
+};
+
+const leaveSettings = async (page: Page) => {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // On a phone the way to the settings goes through the drawer, which is still open.
+  await closeLeftDrawer(page);
 };
 
 // settings-card renders each card as its own <section> (Chakra's
@@ -224,7 +231,7 @@ test('a muted type makes no toast and no number, and is still in the list', asyn
     await openNotificationSettings(secondPage);
     await notificationTypeLabel(secondPage, 'Mentions').click();
     await expect(notificationTypeSwitch(secondPage, 'Mentions')).not.toBeChecked();
-    await secondPage.keyboard.press('Escape');
+    await leaveSettings(secondPage);
 
     await createPage(page, 'notifications-mute-e2e-' + Date.now());
     await saveLastBlock(page, `hey [[@${displayName}]] this should be muted`);
@@ -258,4 +265,5 @@ test('the settings notifications card renders every stored type and both channel
   await expect(toastSwitch).toBeChecked();
   const osSwitch = notificationTypeSwitch(page, 'Browser notifications when the tab is hidden');
   await expect(osSwitch).not.toBeChecked();
+  await leaveSettings(page);
 });

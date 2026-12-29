@@ -60,14 +60,19 @@ test('a page can be linked to from outside', async ({ page, context, browserName
 });
 
 test('the line under the name says when the connection is lost', async ({ page }) => {
+    let isServerThere = true;
+    await page.routeWebSocket(/.*/, ws => {
+        if (isServerThere) ws.connectToServer();
+        else ws.close();
+    });
     await bootWithFeatures(page);
     await openLeftSidebar(page);
     const account = page.getByTestId('account-menu');
     await expect(account).not.toContainText('No connection');
-    await page.context().setOffline(true);
+    isServerThere = false;
     await page.evaluate(() => (window as any).__ATHENS_BEHAVIOR__.dropConnection());
     await expect(account).toContainText('No connection');
-    await page.context().setOffline(false);
+    isServerThere = true;
     await expect(account).not.toContainText('No connection', { timeout: 30_000 });
 });
 
