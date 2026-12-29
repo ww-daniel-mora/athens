@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.35 (2026-12-29)
+
+### Feat
+
+- the Fluree server of the chart asks for a token
+- the Helm chart installs Fluree, and has ready-made setups
+
 ## v3.0.0-beta.34 (2026-12-29)
 
 ### Fix

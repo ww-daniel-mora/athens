@@ -1,5 +1,5 @@
 (ns athens.self-hosted.secure-store
-  "Transactional account, invitation, and API-token domain boundary.
+  "Transactional account, graph-membership, invitation, and API-token domain boundary.
 
   This namespace owns every authorization-sensitive SQL transaction. Route
   handlers may call these domain operations, but never the datasource or the
@@ -264,6 +264,20 @@
                                               :oidc_subject subject})))
 
 
+(def first-graph
+  "The uid of the graph that every installation has. Its ledger is the one in the
+  configuration, and everyone with an account is in it."
+  "first")
+
+
+(defn- join-first-graph!
+  [tx user-uid account-role timestamp]
+  (queries/insert-graph-member! tx {:graph_uid first-graph
+                                    :user_uid  user-uid
+                                    :role      (if (= "admin" account-role) "owner" "member")
+                                    :now       timestamp}))
+
+
 (defn bootstrap-admin!
   [store {:keys [email display-name password]}]
   (with-constraint-translation
@@ -283,6 +297,7 @@
                                    :oidc_issuer      nil
                                    :oidc_subject     nil
                                    :now              timestamp})
+                             (join-first-graph! tx user-uid "admin" timestamp)
                              (->account (account-row-by-uid tx user-uid))))))
 
 
@@ -324,14 +339,122 @@
                          (mapv ->invite (queries/list-invites tx {}))))
 
 
+(defn- people-of
+  [db graph-uid]
+  (mapv (fn [row]
+          {:user/uid          (:user-uid row)
+           :user/display-name (:display-name row)})
+        (queries/people-of-graph db {:graph_uid graph-uid})))
+
+
+(defn- ->graph
+  [db {:keys [graph-uid] :as row}]
+  {:graph/uid        graph-uid
+   :graph/name       (:name row)
+   :graph/color      (keyword (:color row))
+   :graph/role       (keyword (:role row))
+   :graph/created-at (:created-at row)
+   :graph/people     (people-of db graph-uid)})
+
+
+(defn ledger-of
+  "Where a graph is kept, as `{:ledger ledger}` with nil for the first graph. Nil for
+  anyone who is not in it, and when there is no such graph: nobody can tell which."
+  [store graph-uid user-uid]
+  (some-> (queries/graph-of-member (:datasource store) {:graph_uid graph-uid :user_uid user-uid})
+          (select-keys [:ledger])))
+
+
+(defn member?
+  "Whether this account is active and in the graph. Asked for every request and for
+  every message of an open connection, and never remembered."
+  [store graph-uid user-uid]
+  (some? (ledger-of store graph-uid user-uid)))
+
+
+(defn- require-graph!
+  [db graph-uid user-uid]
+  (or (queries/graph-of-member db {:graph_uid graph-uid :user_uid user-uid})
+      (fail! :not-found "There is no such graph.")))
+
+
 (defn list-directory
-  [store requesting-user-uid]
+  "The people of a graph, for someone who is in it."
+  [store graph-uid requesting-user-uid]
   (jdbc/with-transaction [tx (:datasource store)]
-                         (require-active! tx requesting-user-uid)
-                         (mapv (fn [row]
-                                 {:user/uid (:user-uid row)
-                                  :user/display-name (:display-name row)})
-                               (queries/list-directory-accounts tx {}))))
+                         (require-graph! tx graph-uid requesting-user-uid)
+                         (people-of tx graph-uid)))
+
+
+(defn graphs-of
+  "The graphs that this account is in, the oldest first."
+  [store user-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-active! tx user-uid)
+                         (mapv #(->graph tx %) (queries/graphs-of-member tx {:user_uid user-uid}))))
+
+
+(def graph-colors
+  [:blue :purple :green :red :teal :brown])
+
+
+(defn- require-graph-name
+  [graph-name]
+  (let [graph-name (some-> graph-name str/trim)]
+    (when-not (<= 1 (count graph-name) 60)
+      (fail! :invalid-graph-name "A graph needs a name of 1 to 60 characters."))
+    graph-name))
+
+
+(defn- require-graph-color
+  [color]
+  (or (some #{(keyword color)} graph-colors)
+      (fail! :invalid-graph-color "A graph cannot have this color.")))
+
+
+(def ^:private graph-uid-letters "abcdefghijkmnpqrstuvwxyz23456789")
+
+
+(defn- new-graph-uid
+  "Part of the address of a graph, so it says nothing about it and cannot be guessed."
+  []
+  (let [random (SecureRandom.)]
+    (apply str (repeatedly 12 #(nth graph-uid-letters (.nextInt random (count graph-uid-letters)))))))
+
+
+(defn create-graph!
+  "Makes a graph that only this account is in, as its owner. Its ledger, named after the
+  one of the first graph, is made when someone opens it. The name of the ledger is kept,
+  as the one in the configuration can change."
+  [store user-uid first-ledger {:keys [color] graph-name :name}]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-active! tx user-uid)
+                         (let [graph-uid (new-graph-uid)
+                               timestamp (now)]
+                           (queries/insert-graph! tx {:graph_uid graph-uid
+                                                      :name      (require-graph-name graph-name)
+                                                      :color     (name (require-graph-color color))
+                                                      :ledger    (str first-ledger "-graph-" graph-uid)
+                                                      :now       timestamp})
+                           (queries/insert-graph-member! tx {:graph_uid graph-uid
+                                                             :user_uid  user-uid
+                                                             :role      "owner"
+                                                             :now       timestamp})
+                           (->graph tx (require-graph! tx graph-uid user-uid)))))
+
+
+(defn update-graph!
+  "Changes the name, the color, or both. Only an owner of the graph can."
+  [store user-uid graph-uid {:keys [color] graph-name :name}]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (let [graph (require-graph! tx graph-uid user-uid)]
+                           (when-not (= "owner" (:role graph))
+                             (fail! :owner-required "Only an owner of a graph can change it."))
+                           (queries/update-graph!
+                             tx {:graph_uid graph-uid
+                                 :name      (if (some? graph-name) (require-graph-name graph-name) (:name graph))
+                                 :color     (if (some? color) (name (require-graph-color color)) (:color graph))})
+                           (->graph tx (require-graph! tx graph-uid user-uid)))))
 
 
 (defn- last-active-admin?
@@ -499,6 +622,7 @@
           :oidc_issuer      oidc-issuer
           :oidc_subject     oidc-subject
           :now              timestamp})
+    (join-first-graph! tx (:reserved-user-uid invite) (:role invite) timestamp)
     (->account (account-row-by-uid tx (:reserved-user-uid invite)))))
 
 

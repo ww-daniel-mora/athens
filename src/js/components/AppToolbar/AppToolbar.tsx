@@ -30,6 +30,8 @@ export interface AppToolbarProps {
   onPressSearch(): void;
   /** The bell, for while the left menu is hidden. */
   notifications?: React.ReactNode;
+  /** Which graph is open. */
+  graphSwitcher?: React.ReactNode;
   /** The others who look at this page. */
   people?: React.ReactNode;
   /** Whether comments are shown. */
@@ -140,6 +142,7 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
         >
           <MenuIcon />
         </IconButton>
+        {props.graphSwitcher}
         {!isLeftSidebarDocked && (
           <>
             <SimpleTooltip label="Find or create a page">
@@ -181,6 +184,9 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
     >
       <AnimatePresence initial={false}>
         {!isNarrowViewport && menuEnd}
+        {isNarrowViewport && props.graphSwitcher && (
+          <Flex key="graph" pl={1} flex="0 1 auto" minWidth={0}>{props.graphSwitcher}</Flex>
+        )}
         <Flex
           key="page line"
           flex="1 1 0%"

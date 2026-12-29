@@ -17,12 +17,13 @@
   "The name of a place that is not one page."
   {:home  "Daily Notes"
    :pages "All Pages"
-   :graph "Graph"})
+   :graph "Map"})
 
 
 (defn app-toolbar
-  "`notifications` is the bell, for while the left menu is hidden."
-  [notifications]
+  "`notifications` is the bell, for while the left menu is hidden. `graph-switcher` shows
+  which graph is open. The page frame hands both in."
+  [{:keys [notifications graph-switcher]}]
   (let [;; An address names a page by its title, or by its uid.
         title (or @(rf/subscribe [:current-route/page-title])
                   (graph/page-title @(rf/subscribe [:current-route/uid])))]
@@ -36,6 +37,7 @@
         :onPressRightSidebarToggle right-sidebar/toggle!
         :onPressSearch             #(rf/dispatch [:athena/toggle])
         :notifications             (r/as-element notifications)
+        :graphSwitcher             (r/as-element graph-switcher)
         :people                    (r/as-element [presence/people-on-page])
         :dictation                 (some-> (dictation/button) name)
         :dictationKeys             (if (util/is-mac?) "⌥M" "Alt+M")

@@ -12,6 +12,8 @@
     [athens.features.comments.core      :as comments]
     [athens.features.comments.view      :as comments.view]
     [athens.features.dictation.view     :as dictation.view]
+    [athens.features.graphs.core        :as graphs]
+    [athens.features.graphs.view        :as graphs.view]
     [athens.features.help.view          :as help.view]
     [athens.features.link-offers.view   :as link-offers.view]
     [athens.features.notifications.view :as notifications.view]
@@ -86,12 +88,16 @@
             [help.view/popup]
             [athena-component]
             [types.view/make-type-dialog]
+            [graphs.view/form]
             (cond
               ;; Checked before @loading: a logged-out visitor should see
               ;; the login/invite page, not an indefinite boot spinner - see
               ;; athens.events.auth's :auth/status docstring.
               (= @auth-status :unauthenticated)
               [auth-pages/standalone-page]
+
+              (graphs/closed?)
+              [graphs.view/closed]
 
               @loading
               [:> Center {:height "var(--app-height)"}
@@ -124,7 +130,8 @@
                                  :transitionTimingFunction "ease-in-out"
                                  :align "stretch"
                                  :position "relative"}
-                      [app-toolbar/app-toolbar [notifications.view/button :toolbar]]
+                      [app-toolbar/app-toolbar {:notifications  [notifications.view/button :toolbar]
+                                                :graph-switcher [graphs.view/switcher]}]
                       [:> HStack {:overscrollBehavior "contain"
                                   :align "stretch"
                                   :gap 0

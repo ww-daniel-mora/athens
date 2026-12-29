@@ -82,7 +82,7 @@
          (types/page-menu-items title)
          [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
           [:> GraphIcon]
-          "Show Local Graph"]
+          "Show Local Map"]
          [:> MenuItem {:value "page-history" :onClick #(page-history/open! title)}
           [:> TimeNowIcon]
           "Page history"]]

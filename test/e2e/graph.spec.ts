@@ -285,7 +285,7 @@ test('a page shows its local graph in the right sidebar', async ({ page }) => {
     await saveLastBlock(page, `see [[${title}]]`);
     await visitPage(page, title);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Show Local Graph' }).click();
+    await page.getByRole('menuitem', { name: 'Show Local Map' }).click();
 
     const sidebar = page.locator('#right-sidebar');
     const canvas = sidebar.locator('canvas');
@@ -313,7 +313,7 @@ test('the local graph of a daily note shows it, also when the graph leaves daily
     for (const name of ['Daily notes', 'Orphan nodes']) await controls.getByText(name, { exact: true }).click();
     await visitPage(page, todaysDate());
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Show Local Graph' }).click();
+    await page.getByRole('menuitem', { name: 'Show Local Map' }).click();
     await expect(page.locator('#right-sidebar canvas')).toBeVisible();
     await expect.poll(async () => (await nodes(page)).length).toBeGreaterThan(0);
 });

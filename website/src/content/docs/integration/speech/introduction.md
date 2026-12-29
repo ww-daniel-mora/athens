@@ -44,7 +44,7 @@ The dictation bar shows where the text goes:
 
 - If you are editing a block, the text goes to the cursor.
 - Otherwise, the text goes into a new block at the end of the open page.
-- If no page is open, such as in the graph view, the text goes into a new block in today's note.
+- If no page is open, such as in the map, the text goes into a new block in today's note.
 
 If the service fails, the browser keeps the recording, and you can select **Try again**.
 

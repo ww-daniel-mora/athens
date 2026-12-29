@@ -8,6 +8,8 @@
              :on-success [::changed]
              :on-failure [::failed]}}
 
+  It goes to the address of the graph that is open.
+
   Names are those of the code, on both sides. `:read` makes what the code wants from
   one thing as the API sends it. With `:all? true` the path is that of a list: it is
   asked for until its end, and `:on-success` gets a vector of what `:read` made of
@@ -16,6 +18,7 @@
   `:on-failure` gets `{:status :body}`. The body is the problem that the server
   tells, with a `:detail` to show, and nil when there was no answer."
   (:require
+    [athens.lib.graph-address.core :as graph-address]
     [athens.lib.wire.core :as wire]
     [cljs-http.client :as http]
     [cljs.core.async :refer [go <!]]
@@ -28,7 +31,7 @@
 (defn- request
   [{:keys [method path query body file] :or {method :get}}]
   (http/request (cond-> {:method            method
-                         :url               (str "/api/v1" path)
+                         :url               (str (graph-address/current-root) "/api/v1" path)
                          :with-credentials? true
                          ;; A form on another site cannot set this. The server
                          ;; refuses changes without it.

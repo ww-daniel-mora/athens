@@ -10,6 +10,7 @@
                                 PopoverContent PopoverBody]]
     [athens.db :refer [default-athens-persist]]
     [athens.events.auth]
+    [athens.features.graphs.core :as graphs]
     [athens.features.install.core :as install]
     [athens.features.notifications.core :as notifications]
     [athens.self-hosted.presence.events]
@@ -102,6 +103,17 @@
                     :help "Athens gets an icon and a window of its own. Your notes stay on the server, so it needs a connection."}
      [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick install/install!}
       "Install"]]))
+
+
+(defn- graphs-comp
+  []
+  [settings-card {:title "Graphs"
+                  :help  "A graph is a set of notes of its own, with its own people. A new one is yours alone."}
+   [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start"
+               :onClick (fn []
+                          (dispatch [:settings/toggle-open])
+                          (graphs/show-form! :new))}
+    "New graph"]])
 
 
 (defn notifications-comp
@@ -496,6 +508,7 @@
                         [:<>
                          [account-comp]
                          [tokens-comp]
+                         [graphs-comp]
                          [browser-preferences-comp]
                          [install-comp]
                          [notifications-comp]

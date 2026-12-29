@@ -53,7 +53,7 @@ const openWelcomePage = async (page: Page) => {
 test.describe('Graph', () => {
   test('control panel renders within viewport, correctly sized icons (light)', async ({ page }) => {
     await waitForBoot(page);
-    await page.getByRole('button', { name: 'Graph', exact: true }).click();
+    await page.getByRole('button', { name: 'Map', exact: true }).click();
     await page.waitForFunction(() => window.location.hash === '#/graph');
     const panel = page.getByTestId('graph-controls');
     await panel.getByText('Nodes', { exact: true }).click();

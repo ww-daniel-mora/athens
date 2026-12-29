@@ -36,11 +36,6 @@
     :composite/consequence})
 
 
-;; Held while an event is logged, applied and broadcast, and while a new client
-;; joins, so that all of them see one order of events.
-(def single-writer-guard (Object.))
-
-
 (defn- comment-block?
   [db block-eid]
   (= "[[athens/comment]]" (common-db/get-entity-type db block-eid)))
@@ -355,42 +350,42 @@
   `texts-read` has pairs of a block's uid and the text that the sender read there. When
   a block has another text by now, the event is rejected. The log does not keep them."
   [{:keys [conn]} {log :connection} config {:event/keys [id op] :as event} & [texts-read]]
-  (locking single-writer-guard
-    (let [start-ns (System/nanoTime)
-          reject   (fn [ex message data]
-                     (log-failure "Rejected" id op ex)
-                     (metrics/inc! :athens/event-processed-total {:status "rejected"})
-                     (common-events/build-event-rejected id message data))]
-      (try
-        (try
-          (answer conn config log event texts-read)
-          (catch ExceptionInfo ex
-            ;; Another server was first. The second time follows it.
-            (when-not (= :op-log/conflict (:type (ex-data ex)))
-              (throw ex))
-            (answer conn config log event texts-read)))
-        (catch ExceptionInfo ex
-          (case (:type (ex-data ex))
-            (:fluree/unanswered :op-log/conflict)
-            (do
-              ;; The message is one of ours, without text of the graph.
-              (log/error "Not known whether event-id:" id "is saved." (ex-message ex))
-              (metrics/inc! :athens/event-processed-total {:status "unanswered"})
-              (throw (ex-info (ex-message ex) {:type :fluree/unanswered} ex)))
-            (reject ex (ex-message ex) (ex-data ex))))
-        (catch Exception ex
-          ;; Unexpected, so its message was not written for anyone to read. The
-          ;; sender still needs an answer: without one it waits forever.
-          (reject ex "The server could not apply this change" {:type :internal-error}))
-        (finally
-          (metrics/observe! :athens/event-processing-duration-seconds
-                            (/ (- (System/nanoTime) start-ns) 1e9)))))))
+  (op-log/alone log (fn []
+                      (let [start-ns (System/nanoTime)
+                            reject   (fn [ex message data]
+                                       (log-failure "Rejected" id op ex)
+                                       (metrics/inc! :athens/event-processed-total {:status "rejected"})
+                                       (common-events/build-event-rejected id message data))]
+                        (try
+                          (try
+                            (answer conn config log event texts-read)
+                            (catch ExceptionInfo ex
+                              ;; Another server was first. The second time follows it.
+                              (when-not (= :op-log/conflict (:type (ex-data ex)))
+                                (throw ex))
+                              (answer conn config log event texts-read)))
+                          (catch ExceptionInfo ex
+                            (case (:type (ex-data ex))
+                              (:fluree/unanswered :op-log/conflict)
+                              (do
+                                ;; The message is one of ours, without text of the graph.
+                                (log/error "Not known whether event-id:" id "is saved." (ex-message ex))
+                                (metrics/inc! :athens/event-processed-total {:status "unanswered"})
+                                (throw (ex-info (ex-message ex) {:type :fluree/unanswered} ex)))
+                              (reject ex (ex-message ex) (ex-data ex))))
+                          (catch Exception ex
+                            ;; Unexpected, so its message was not written for anyone to read. The
+                            ;; sender still needs an answer: without one it waits forever.
+                            (reject ex "The server could not apply this change" {:type :internal-error}))
+                          (finally
+                            (metrics/observe! :athens/event-processing-duration-seconds
+                                              (/ (- (System/nanoTime) start-ns) 1e9))))))))
 
 
 (defn atomic-op-handler
   "Stamps the connection's own server-resolved :user/uid onto the event
   before exec! - never the client's, and never anything client-supplied.
-  Resolves identity fresh, via auth/active-session-user against the live
+  Resolves identity fresh, via auth/active-member against the live
   db, on every single op - not from clients/get-client-session's cached
   :user/uid, which is a mutable, freely client-rewritable (see
   presence.clj's update-handler) in-memory session used for display/
@@ -406,7 +401,7 @@
   [datascript op-log config secure-store channel http-session {:event/keys [id op] :as event}]
   (let [username           (:username (clients/get-client-session channel))
         {:op/keys [type]}  op
-        session-user       (auth/active-session-user secure-store http-session)
+        session-user       (auth/active-member secure-store (:graph (:connection op-log)) http-session)
         uid                (:user/uid session-user)
         event              (common-events/add-user-uid event uid)]
     (log/debug "username:" username
