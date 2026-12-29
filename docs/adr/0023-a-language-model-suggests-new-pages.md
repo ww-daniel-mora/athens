@@ -35,6 +35,8 @@ in the note at all, but in the example that the model had been given. Each note 
   differ in which forms of that they take.
 - New pages are in the same card, below the others, and are not picked beforehand. When the
   same words can lead to a page that is there, only that is offered.
+- When the language model does not answer, a message says so. At first nothing showed, as when
+  there is no name. The first installation could not reach its model, and nobody could tell.
 
 ## Consequences
 

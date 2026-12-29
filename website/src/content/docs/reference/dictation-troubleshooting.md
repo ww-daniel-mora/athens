@@ -139,3 +139,18 @@ This happens when the image for driver 535 to 575 runs with driver 580. The imag
 libraries, which do not work with the new driver. Use the
 [configuration for driver 580 or later](/athens/integration/speech/whisper-cpp-nvidia/#configuration), and
 remove `LD_PRELOAD`.
+
+## Couldn't look for new pages
+
+After a dictation, Athens asks the language model which names could become new pages. This message appears
+when the language model does not answer. The dictated text is still in its block.
+
+Check that its pod runs, and that the pod of Athens can reach it:
+
+```sh
+kubectl --namespace athens get pods --selector app.kubernetes.io/name=athens-language-model
+kubectl --namespace athens exec deploy/athens -- curl --silent http://athens-language-model:8080/health
+```
+
+If only the second command fails, look for a network policy that limits the pod of Athens. It has to allow
+port 8080 of the pod `athens-language-model`.
