@@ -95,14 +95,17 @@ test.describe('on a wide screen', () => {
         await page.setViewportSize({ width: 780, height: 700 });
         for (const [theme, place] of [['index', '.toolbar'], ['hi-fi', '.parts-bar']]) {
             await openWith(page, theme);
+            // At the top, the pinned query comes after the rest.
+            if (theme === 'index') await expect(page.locator(place).getByRole('button', { name: 'Tasks' })).toBeVisible();
             const boxes = await page.locator(`${place} button`).evaluateAll(all => all
                 .map(button => button.getBoundingClientRect())
                 .filter(({ width }) => width > 0)
-                .map(({ left, right, top }) => ({ left, right, top })));
+                .map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
             expect(boxes.length).toBeGreaterThan(6);
             for (const { left, right } of boxes) expect(left >= 0 && right <= 780, `${theme}: ${left} to ${right}`).toBe(true);
-            const row = boxes.filter(({ top }) => theme === 'hi-fi' || top < 48).sort((a, b) => a.left - b.left);
-            row.slice(1).forEach(({ left }, i) => expect(left, theme).toBeGreaterThanOrEqual(row[i].right - 1));
+            const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b =>
+                a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1).map(b => [a, b]));
+            expect(overlap, theme).toEqual([]);
         }
     });
 
