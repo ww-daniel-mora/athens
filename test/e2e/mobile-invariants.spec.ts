@@ -267,12 +267,20 @@ const states: State[] = [
         name: 'settings',
         open: async page => {
             await visit(page, '/pages');
-            await openSettings(page);
-            const dialog = page.getByRole('dialog').filter({ hasText: 'Settings' });
-            await expect(dialog.getByRole('tab').first()).toBeVisible();
+            await chooseInAccountMenu(page, /^Settings/);
+            const dialog = page.getByRole('dialog', { name: 'Settings' });
+            await expect(dialog.getByRole('searchbox')).toBeVisible();
             return [dialog];
         },
     },
+    ...['Profile', 'AI agents', 'Look', 'People', 'Accounts'].map(section => ({
+        name: `settings, ${section}`,
+        open: async (page: Page) => {
+            await visit(page, '/pages');
+            await openSettings(page, section);
+            return [page.getByRole('dialog', { name: 'Settings' })];
+        },
+    })),
     {
         name: 'left drawer open',
         open: async page => {

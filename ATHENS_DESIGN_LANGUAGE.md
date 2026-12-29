@@ -92,6 +92,19 @@ The website has a page on building a theme.
 
 `designs/menus/` has the drawings.
 
+## Settings
+
+- **One page.** What is set and then stays is in Settings, in a section of its
+  group: you, this device, the graph, the server. A menu or a page can open
+  Settings at a section, and has no window of its own for settings.
+- **It says whom it affects.** The line below the title of a section does.
+- **It counts at once.** There is no Save. A text saves itself when someone
+  leaves its field: `SavedInput`.
+- **The search knows it.** A new setting adds its name to its section in
+  `src/cljs/athens/views/pages/settings.cljs`.
+
+[ADR 27](docs/adr/0027-one-settings-page-sorted-by-whom-it-affects.md) has the reasons.
+
 ## Task grammar
 
 A task has three presentation layers:

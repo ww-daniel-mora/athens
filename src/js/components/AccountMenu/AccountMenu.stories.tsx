@@ -8,7 +8,7 @@ import { PeopleOnPage } from './PeopleOnPage';
 const meta = preview.meta({ component: AccountMenu });
 
 const actions = {
-  onPressPerson: fn(), onSettings: fn(), onToggleTheme: fn(), onHelp: fn(), onCopyLink: fn(),
+  onPressPerson: fn(), onSettings: fn(), onToggleTheme: fn(), onHelp: fn(),
 };
 
 const priya = { personId: 'a', username: 'Priya', color: '#0071DA', pageTitle: 'Launch plan', isOnThisPage: true };

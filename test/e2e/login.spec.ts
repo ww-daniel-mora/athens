@@ -41,7 +41,7 @@ test('Connecting single sign-on asks for the password and leaves only when it is
     await page.route('**/oidc/login', route => route.fulfill({ contentType: 'text/html', body: 'the provider' }));
     await bootWithFeatures(page);
 
-    await openSettings(page);
+    await openSettings(page, 'Profile');
     await page.getByRole('button', { name: 'Connect single sign-on' }).click();
     await page.getByLabel('Your password').fill('a wrong one');
     await page.getByRole('button', { name: 'Continue' }).click();

@@ -5,7 +5,7 @@ import { bootWithFeatures } from './utils';
 
 test('A token made in the settings may do what was chosen there', async ({ page, playwright, baseURL }) => {
     await bootWithFeatures(page);
-    await openSettings(page);
+    await openSettings(page, 'AI agents');
 
     // Creates a token and answers with the status of a write that uses it.
     const writeWithNewToken = async (name: string) => {

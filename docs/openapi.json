@@ -1360,14 +1360,14 @@
         "type" : "apiKey"
       },
       "token" : {
-        "description" : "A token from Settings, API access, or an access token of the OIDC provider.",
+        "description" : "A token from Settings, AI agents, or an access token of the OIDC provider.",
         "scheme" : "bearer",
         "type" : "http"
       }
     }
   },
   "info" : {
-    "description" : "Everything that Athens can do with a graph, for any program.\n\n**Signing in.** Make a token in Athens, under Settings, API access, and send it with each request: `Authorization: Bearer athens_pat_...`. A page in the browser can use the session cookie instead. Requests with the cookie that change something need the header `X-Requested-With: XMLHttpRequest`.\n\n**Lists.** Every list answers `{\"data\": [...], \"meta\": {\"nextCursor\": \"...\"}}`. Ask again with `cursor` set to `nextCursor` for what follows, until it is null. A cursor is only good for the list that it came from. Do not take it apart.\n\n**Things.** Everything else answers the thing itself. What is made answers 201, and what is removed 204 without a body.\n\n**Changes.** All changes to pages and blocks are operations, sent to `/ops`.\n\n**Errors.** Every error is a `Problem`. Decide by its `status` and `type`, and show its `detail`.\n\n**Names and times.** Names are in camelCase. Times are text like `2026-01-31T12:00:00Z`.",
+    "description" : "Everything that Athens can do with a graph, for any program.\n\n**Signing in.** Make a token in Athens, under Settings, AI agents, and send it with each request: `Authorization: Bearer athens_pat_...`. A page in the browser can use the session cookie instead. Requests with the cookie that change something need the header `X-Requested-With: XMLHttpRequest`.\n\n**Lists.** Every list answers `{\"data\": [...], \"meta\": {\"nextCursor\": \"...\"}}`. Ask again with `cursor` set to `nextCursor` for what follows, until it is null. A cursor is only good for the list that it came from. Do not take it apart.\n\n**Things.** Everything else answers the thing itself. What is made answers 201, and what is removed 204 without a body.\n\n**Changes.** All changes to pages and blocks are operations, sent to `/ops`.\n\n**Errors.** Every error is a `Problem`. Decide by its `status` and `type`, and show its `detail`.\n\n**Names and times.** Names are in camelCase. Times are text like `2026-01-31T12:00:00Z`.",
     "license" : {
       "identifier" : "EPL-1.0",
       "name" : "EPL-1.0"

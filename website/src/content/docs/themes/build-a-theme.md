@@ -23,7 +23,7 @@ Athens comes with six themes:
 | **Console** | One size of one typeface, and the title is a bar. The menus are at the top, with your shortcuts as tabs. In the dark mode, amber on black. |
 | **Index** | Black on white. Lines divide the page, and the title is heavy. The menus are at the top, with your shortcuts as tabs. |
 
-To choose one, open the menu at your name, select **Settings**, and go to **Browser preferences**.
+To choose one, open the menu at your name, select **Settings**, and go to **Look**.
 The choice holds for this browser only. Each theme has a light and a dark mode, which you switch
 with **Dark mode**.
 
@@ -46,7 +46,7 @@ with **Dark mode**.
    }
    ```
 
-2. In Athens, go to **Settings** > **Browser preferences** and select **Add a theme…**.
+2. In Athens, go to **Settings** > **Look** and select **Add a theme…**.
 3. Select the file. Athens shows the theme immediately.
 4. Change the file, and add it again. A theme that you add under the same name replaces the one
    before it.
@@ -60,7 +60,7 @@ For the list of properties, see [Theme properties](/athens/themes/properties/).
 
 The themes of Athens are files like yours. To start from one:
 
-1. Choose the theme in **Settings** > **Browser preferences**.
+1. Choose the theme in **Settings** > **Look**.
 2. Select **Save a copy**.
 3. Change `--athens-name` in the file, and then the other properties.
 

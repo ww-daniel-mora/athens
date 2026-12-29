@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures } from './utils';
-import { openAccountMenu, openSettings } from './state-utils';
+import { goToSection, openAccountMenu, openSettings } from './state-utils';
 import { blockingViolations } from './accessibility';
 
 const property = (page: Page, name: string) => page.evaluate(name =>
@@ -19,7 +19,7 @@ const addTheme = (page: Page, css: string) =>
 
 test('a theme from the settings stays', async ({ page }) => {
     await bootWithFeatures(page);
-    await openSettings(page);
+    await openSettings(page, 'Look');
     const choices = page.getByRole('radiogroup', { name: 'Theme' });
     await expect(choices.getByRole('radio', { name: 'Nameplate' })).toBeChecked();
     await choices.getByText('Hi-Fi').click();
@@ -36,7 +36,7 @@ test('a theme from the settings stays', async ({ page }) => {
 
 test('a theme can be added, saved and removed', async ({ page }) => {
     await bootWithFeatures(page);
-    await openSettings(page);
+    await openSettings(page, 'Look');
     const own = page.getByRole('radio', { name: 'Sea' });
 
     await addTheme(page, ':root { --athens-pge: red; }');
@@ -80,6 +80,7 @@ for (const theme of ['folio', 'pebble', 'hi-fi', 'console', 'index']) {
             await openAccountMenu(page);
             expect.soft(await blockingViolations(page), `${mode}, the menus`).toEqual([]);
             await page.getByRole('menuitem', { name: /^Settings/ }).click();
+            await goToSection(page, 'Look');
             await expect(page.getByRole('dialog').getByRole('radio', { name: 'Nameplate' })).toBeVisible();
             expect.soft(await blockingViolations(page), `${mode}, the settings`).toEqual([]);
             await page.keyboard.press('Escape');
@@ -90,7 +91,7 @@ for (const theme of ['folio', 'pebble', 'hi-fi', 'console', 'index']) {
 
 test('a theme can put space around the menu and the page, and make the title large', async ({ page }) => {
     await bootWithFeatures(page);
-    await openSettings(page);
+    await openSettings(page, 'Look');
     await addTheme(page, `:root { --athens-name: "Sheets"; --athens-gap: 20px; --athens-backdrop: rgb(1, 2, 3);
         --athens-panel-edge: 3px; --athens-panel-corner: 12px; --athens-title-size: 4rem; --athens-page-width: 30rem; }`);
     await expect(page.getByRole('radio', { name: 'Sheets' })).toBeChecked();

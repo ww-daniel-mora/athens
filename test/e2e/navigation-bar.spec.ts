@@ -11,7 +11,7 @@ const title = (page: Page) => page.locator(pageTitleLocator).first();
 const drawerRow = (page: Page) => page.getByRole('button', { name: 'Find or Create a Page' });
 const search = (page: Page) => page.getByRole('dialog', { name: 'Find or create a page' });
 const notifications = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Notifications' }) });
-const settings = (page: Page) => page.getByRole('dialog').filter({ hasText: 'User settings' });
+const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 
 const fillsTheScreen = async (page: Page, target: Locator) => {
     const { width, height } = page.viewportSize()!;
@@ -381,7 +381,10 @@ test.describe('on a narrow screen', () => {
             await item(page, /^Menu$/).tap();
             await page.getByTestId('account-menu').tap();
             await page.getByRole('menuitem', { name: /^Settings/ }).tap();
-            await expect(settings(page)).toBeVisible();
+            await settings(page).getByRole('button', { name: 'Look', exact: true }).tap();
+            await expect(settings(page).getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
+            await page.goBack();
+            await expect(settings(page).getByRole('searchbox')).toBeVisible();
             await page.goBack();
             await expect(settings(page)).toBeHidden();
             await expect(drawerRow(page)).toBeVisible();

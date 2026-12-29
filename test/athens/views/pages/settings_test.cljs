@@ -1,49 +1,116 @@
 (ns athens.views.pages.settings-test
-  "Which cards Settings has, and in what order."
+  "Which sections Settings has for whom, and which one shows."
   (:require
-    [athens.card-stage           :as stage]
-    [athens.views.pages.settings :as settings]
-    [cljs.test                   :refer-macros [async deftest is testing]]))
-
-
-(defn- card-of
-  [title]
-  (fn [] [:p title]))
+    [athens.card-stage                       :as stage]
+    [athens.features.graphs.core             :as graphs]
+    [athens.features.install.core            :as install]
+    [athens.views.pages.settings             :as settings]
+    [cljs.test                               :refer-macros [async deftest is testing]]
+    [re-frame.core                           :as rf]
+    [re-frame.db                             :as rf-db]))
 
 
 (def ^:private cards
-  (into {} (map (fn [k] [k (card-of (name k))])) [:profile :tokens :members :graphs :parts :status]))
+  (into {}
+        (map (fn [k] [k (fn [] [:p (str "card " (name k))])]))
+        [:profile :tokens :agents :graph :people :members :graphs :parts :status]))
 
 
-(defn- headings
-  [el]
-  (filterv #{"profile" "tokens" "members" "graphs" "parts" "status" "Graphs" "Browser preferences" "Notifications"}
-           (map stage/text (stage/all el "p, h2"))))
+(def ^:private book
+  {:uid "k7m2" :name "Book Club" :color :red :here? true})
 
 
-(deftest the-cards-of-settings
+(defn- sections
+  []
+  (mapv #(.getAttribute % "data-section") (stage/all js/document.body "[data-section]")))
+
+
+(defn- shown
+  "The heading and the cards of the section that shows."
+  []
+  (mapv stage/text (stage/all js/document.body "h3, section p")))
+
+
+(defn- with-graph
+  "Runs `f` with this graph open, until the promise that it returns is done."
+  [graph f]
+  (let [here graphs/here]
+    (set! graphs/here (constantly graph))
+    (.finally (f) #(set! graphs/here here))))
+
+
+(defn- open-settings
+  [db graph done f]
+  (stage/stage
+    (assoc db :settings/open? true) [] done
+    (fn []
+      (with-graph graph #(stage/drawn [settings/page cards] f)))))
+
+
+(deftest the-sections-of-an-admin
+  (async done
+         (open-settings (stage/signed-in) book done
+                        (fn [_]
+                          (testing "are yours, those of the device, of the graph and of the server"
+                            (is (= ["profile" "agents" "look" "notifications" "device" "graph" "people" "accounts" "graphs" "features" "status"]
+                                   (sections))))
+                          (testing "start with your profile"
+                            (is (= ["Profile" "About you, in every graph." "card profile"] (shown))))
+                          (rf/dispatch [:settings/open :agents])
+                          (-> (stage/tick)
+                              (.then (fn []
+                                       (testing "can have two cards"
+                                         (is (= ["AI agents" "About you, in every graph." "card agents" "card tokens"]
+                                                (filterv #(not (re-find #"token that" %)) (shown)))))
+                                       (rf/dispatch [:settings/open :people])
+                                       (stage/tick)))
+                              (.then #(testing "say the name of the graph"
+                                        (is (= ["People" "For everyone in Book Club." "card people"] (shown))))))))))
+
+
+(deftest the-sections-of-a-member
+  (async done
+         (open-settings (assoc (stage/signed-in (assoc stage/ada :user/role :member) {}) :settings/section :status) nil done
+                        (fn [_]
+                          (testing "have none of the server, and without a graph none of a graph"
+                            (is (= ["profile" "agents" "look" "notifications" "device"] (sections))))
+                          (testing "start with the first when the last one is gone"
+                            (is (= "Profile" (first (shown)))))
+                          (stage/tick)))))
+
+
+(deftest opening-settings
   (async done
          (stage/stage
-           (assoc (stage/signed-in) :settings/open? true) [] done
+           (stage/signed-in) [] done
            (fn []
-             (stage/drawn
-               [settings/page cards]
-               (fn [el]
-                 (testing "are yours first, then those of the administration, for an admin"
-                   (is (= ["profile" "tokens" "Graphs" "Browser preferences" "Notifications" "members" "graphs" "parts" "status"]
-                          (headings el))))
-                 (stage/tick)))))))
+             (let [state #(select-keys @rf-db/app-db [:settings/open? :settings/section :settings/listed?])]
+               (rf/dispatch [:settings/open :people])
+               (-> (stage/tick)
+                   (.then (fn []
+                            (testing "at a section shows it, also where there is room for one thing only"
+                              (is (= {:settings/open? true :settings/section :people :settings/listed? false} (state))))
+                            (rf/dispatch [:settings/toggle-open])
+                            (rf/dispatch [:settings/toggle-open])
+                            (stage/tick)))
+                   (.then #(testing "again has the section of the last time, behind the list"
+                             (is (= {:settings/open? true :settings/section :people :settings/listed? true} (state)))))))))))
 
 
-(deftest the-cards-of-a-member
+(deftest the-device
   (async done
-         (stage/stage
-           (assoc (stage/signed-in (assoc stage/ada :user/role :member) {}) :settings/open? true) [] done
-           (fn []
-             (stage/drawn
-               [settings/page cards]
-               (fn [el]
-                 (testing "have none of the administration"
-                   (is (= ["profile" "tokens" "Graphs" "Browser preferences" "Notifications"] (headings el)))
-                   (is (not (re-find #"Administration" (stage/text el)))))
-                 (stage/tick)))))))
+         (open-settings (assoc (stage/signed-in) :settings/section :device) nil done
+                        (fn [_]
+                          (testing "offers to install Athens only while the browser does"
+                            (is (= "Reset" (first (shown)))))
+                          (let [offered? install/offered?]
+                            (set! install/offered? (constantly true))
+                            (rf/dispatch [:settings/open :look])
+                            (-> (stage/tick)
+                                (.then (fn []
+                                         (rf/dispatch [:settings/open :device])
+                                         (stage/tick)))
+                                (.then #(is (= ["Install and reset" "Install" "Reset this device"]
+                                               (into [(first (shown))]
+                                                     (map stage/text) (stage/all js/document.body "section button")))))
+                                (.finally #(set! install/offered? offered?))))))))

@@ -1,7 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, isNarrow, pageScroller, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { chooseInAccountMenu, openLeftSidebar, openSettings, visit, visitPage, waitForStableLayout } from './state-utils';
+import { chooseInAccountMenu, openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Nothing sits under a display cutout or the gesture bar.
 //
@@ -119,12 +119,18 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
     });
 
     await test.step('settings dialog', async () => {
-        await openSettings(page);
-        const dialog = page.getByRole('dialog').filter({ hasText: 'Settings' });
+        await chooseInAccountMenu(page, /^Settings/);
+        const dialog = page.getByRole('dialog', { name: 'Settings' });
         await expect(dialog).toBeVisible();
         await waitForStableLayout(page);
         await insideSafeArea(page, 'settings close button', dialog.getByRole('button', { name: 'Close' }));
-        await insideSafeArea(page, 'settings first tab', dialog.getByRole('tab').first());
+        await insideSafeArea(page, 'settings search', dialog.getByRole('searchbox'));
+        await dialog.getByRole('button', { name: 'Look', exact: true }).click();
+        await waitForStableLayout(page);
+        // A wide window shows the list and the section side by side, and needs no way back.
+        if (isNarrow(page)) {
+            await insideSafeArea(page, 'settings back button', dialog.getByRole('button', { name: 'All settings' }));
+        }
     });
 
     await test.step('right drawer', async () => {

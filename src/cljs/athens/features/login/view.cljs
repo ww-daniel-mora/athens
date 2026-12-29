@@ -3,6 +3,7 @@
   login page in place of the app while nobody is signed in. Its addresses, `#/login` and
   `#/invite/TOKEN`, are not routes of the router."
   (:require
+    ["/components/SettingsShell/SavedInput" :refer [SavedInput]]
     ["/components/utils/ProfileColorPicker" :refer [ProfileColorPicker]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["@chakra-ui/react" :refer [Box Button Container Field Flex Grid
@@ -218,22 +219,17 @@
 (defn profile
   "Draws your card in Settings: your name, single sign-on, and log out."
   []
-  (let [color        (subscribe [:color])
-        display-name (r/atom nil)
-        error        (subscribe [::events/profile-error])]
+  (let [color (subscribe [:color])
+        error (subscribe [::events/profile-error])]
     (fn []
       (let [user (session/me)]
-        (when (nil? @display-name)
-          (reset! display-name (:user/display-name user)))
-        [settings-card/card {:title "Profile"
-                             :glance (:user/display-name user)}
+        [settings-card/card {}
          [:> Flex {:align "center" :gap "0.9rem"}
           [:> SimpleAvatar {:name (:user/display-name user) :bg @color}]
-          [:> Input {:width "12rem"
-                     :enterKeyHint "done"
-                     :aria-label "Display name"
-                     :value (or @display-name "")
-                     :onChange #(reset! display-name (.. % -target -value))}]
+          [:> SavedInput {:width "12rem"
+                          :aria-label "Display name"
+                          :value (or (:user/display-name user) "")
+                          :onSave #(dispatch [::events/save-name %])}]
           [color-picker-comp @color]]
          [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
           [:> Box
@@ -248,7 +244,5 @@
                                        :oidc "Single sign-on"
                                        "Password")]]]
          [connect-comp]
-         [:> Flex {:gap 2}
-          [:> Button {:size "sm" :onClick #(dispatch [::events/save-name @display-name])} "Save name"]
-          [:> Button {:size "sm" :variant "outline" :onClick #(dispatch (login/log-out))} "Log out"]]
+         [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick #(dispatch (login/log-out))} "Log out"]
          (when @error [:> Text {:color "error"} @error])]))))

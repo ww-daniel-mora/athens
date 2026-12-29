@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, isNarrow, pretendServices } from './utils';
-import { openSettings } from './state-utils';
+import { goToSection, openSettings } from './state-utils';
 
 // A theme says where the parts of the menus are on a wide screen.
 
@@ -63,6 +63,7 @@ test.describe('on a wide screen', () => {
         await page.locator('.parts-bar').getByRole('button', { name: 'Menu' }).click();
         await page.getByTestId('account-menu').click();
         await page.getByRole('menuitem', { name: /^Settings/ }).click();
+        await goToSection(page, 'Look');
         await expect(page.getByRole('dialog').getByRole('radio', { name: 'Hi-Fi' })).toBeChecked();
         // Taking another theme moves the parts at once.
         await page.getByRole('radiogroup', { name: 'Theme' }).getByText('Nameplate').click();
@@ -132,7 +133,7 @@ test.describe('on a wide screen', () => {
 
     test('a theme from a file can mix places', async ({ page }) => {
         await bootWithFeatures(page, features);
-        await openSettings(page);
+        await openSettings(page, 'Look');
         const add = (css: string) => page.getByLabel('Theme file')
             .setInputFiles({ name: 'mine.css', mimeType: 'text/css', buffer: Buffer.from(css) });
         await add(':root { --athens-place-dictate: menu; }');

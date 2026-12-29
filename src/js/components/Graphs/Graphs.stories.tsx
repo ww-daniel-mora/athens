@@ -4,6 +4,7 @@ import { expect, fn, screen, waitFor } from 'storybook/test';
 import { Flex } from '@chakra-ui/react';
 import { GraphAgents } from './GraphAgents';
 import { GraphForm } from './GraphForm';
+import { GraphLook } from './GraphLook';
 import { GraphInvite, GraphPeople, GraphPerson } from './GraphPeople';
 import { Graph, GraphSwitcher } from './GraphSwitcher';
 import { GraphColor, GraphTile } from './GraphTile';
@@ -21,7 +22,8 @@ const onLook = fn();
 const onOpen = fn();
 const onNew = fn();
 const onSettings = fn();
-const onSave = fn();
+const onCopyLink = fn();
+const onMake = fn();
 const onClose = fn();
 
 export const Tiles = meta.story({
@@ -29,11 +31,11 @@ export const Tiles = meta.story({
 });
 
 export const Switcher = meta.story({
-  render: () => <GraphSwitcher graphs={GRAPHS} onLook={onLook} onOpen={onOpen} onNew={onNew} onSettings={onSettings} />,
+  render: () => <GraphSwitcher graphs={GRAPHS} onLook={onLook} onOpen={onOpen} onNew={onNew} onCopyLink={onCopyLink} onSettings={onSettings} />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: /^Graph: ?Athens/ }));
     const rows = await screen.findAllByRole('menuitem');
-    await expect(rows).toHaveLength(5);
+    await expect(rows).toHaveLength(6);
     await expect(onLook).toHaveBeenCalled();
     await expect(rows[0]).toHaveAttribute('aria-current', 'true');
     await userEvent.click(screen.getByRole('menuitem', { name: /Diary/ }));
@@ -42,7 +44,7 @@ export const Switcher = meta.story({
 });
 
 export const SwitcherOpen = meta.story({
-  render: () => <GraphSwitcher graphs={GRAPHS} onLook={onLook} onOpen={onOpen} onNew={onNew} onSettings={onSettings} />,
+  render: () => <GraphSwitcher graphs={GRAPHS} onLook={onLook} onOpen={onOpen} onNew={onNew} onCopyLink={onCopyLink} onSettings={onSettings} />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: /^Graph: ?Athens/ }));
     await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Settings of Athens' })).toBeVisible());
@@ -50,13 +52,13 @@ export const SwitcherOpen = meta.story({
 });
 
 export const NewGraph = meta.story({
-  render: () => <GraphForm open isNew name="" color="blue" colors={COLORS} onSave={onSave} onClose={onClose} />,
+  render: () => <GraphForm open colors={COLORS} onMake={onMake} onClose={onClose} />,
   play: async ({ userEvent }) => {
     await expect(await screen.findByRole('button', { name: 'Make graph' })).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Name'), ' Garden ');
     await userEvent.click(screen.getByRole('radio', { name: 'green' }));
     await userEvent.click(screen.getByRole('button', { name: 'Make graph' }));
-    await expect(onSave).toHaveBeenCalledWith('Garden', 'green');
+    await expect(onMake).toHaveBeenCalledWith('Garden', 'green');
   },
 });
 
@@ -69,57 +71,93 @@ const people = {
   people: PEOPLE, onAdd: fn(), onInvite: fn(), onCopy: fn(), onRole: fn(), onRemove: fn(), onLeave: fn(), onForget: fn(),
 };
 const onAccess = fn();
+const onName = fn();
+const onColor = fn();
 
-const Settings = ({ isOwner, error, invite }: { isOwner: boolean; error?: string; invite?: GraphInvite }) => (
-  <GraphForm open isNew={false} readOnly={!isOwner} name="Garden" color="green" colors={COLORS} onSave={onSave} onClose={onClose}>
-    <GraphPeople {...people} isOwner={isOwner} error={error} invite={invite} />
-    <GraphAgents access="read" onChange={onAccess} />
-  </GraphForm>
+const People = ({ isOwner, error, invite }: { isOwner: boolean; error?: string; invite?: GraphInvite }) => (
+  <GraphPeople {...people} isOwner={isOwner} error={error} invite={invite} />
 );
 
+export const LookForAnOwner = meta.story({
+  render: () => <GraphLook name="Garden" color="green" colors={COLORS} isOwner onName={onName} onColor={onColor} />,
+  play: async ({ canvas, userEvent }) => {
+    const name = canvas.getByLabelText('Name');
+    await expect(canvas.getByRole('radio', { name: 'green' })).toBeChecked();
+    await userEvent.click(canvas.getByRole('radio', { name: 'red' }));
+    await expect(onColor).toHaveBeenCalledWith('red');
+
+    onName.mockClear();
+    await userEvent.type(name, ' notes ');
+    await expect(onName).not.toHaveBeenCalled();
+    // Enter, and then leaving the field, is one save.
+    await userEvent.type(name, '{Enter}');
+    await userEvent.tab();
+    await expect(onName.mock.calls).toEqual([['Garden notes']]);
+    await userEvent.clear(name);
+    await userEvent.tab();
+    await expect(name).toHaveValue('Garden');
+    await expect(onName).toHaveBeenCalledTimes(1);
+  },
+});
+
+export const LookForAMember = meta.story({
+  render: () => <GraphLook name="Garden" color="green" colors={COLORS} isOwner={false} onName={onName} onColor={onColor} />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByText('Garden')).toBeVisible();
+    await expect(canvas.queryByRole('textbox')).toBeNull();
+    await expect(canvas.queryByRole('radio')).toBeNull();
+  },
+});
+
+export const Agents = meta.story({
+  render: () => (
+    <GraphAgents
+      graphs={GRAPHS.map((graph, i) => ({ ...graph, agents: (['write', 'none', 'read'] as const)[i] }))}
+      onChange={onAccess}
+    />
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const diary = canvas.getByLabelText('What your agents may do in Diary');
+    await expect(diary).toHaveValue('none');
+    await userEvent.selectOptions(diary, 'Read and write');
+    await expect(onAccess).toHaveBeenCalledWith('b', 'write');
+  },
+});
+
 export const ForAnOwner = meta.story({
-  render: () => <Settings isOwner />,
-  play: async ({ userEvent }) => {
-    await expect(await screen.findByLabelText('Name')).toHaveValue('Garden');
-    await waitFor(() => expect(screen.getByRole('radio', { name: 'green' })).toBeChecked());
-    await expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
-    await expect(screen.queryByRole('button', { name: 'Change Daniel' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Change Ann' }));
+  render: () => <People isOwner />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByRole('button', { name: 'Change Daniel' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Change Ann' }));
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Make an owner' }));
     await expect(people.onRole).toHaveBeenCalledWith('u2', 'owner');
-    await userEvent.click(screen.getByLabelText('Your agents may write'));
-    await expect(onAccess).toHaveBeenCalledWith('write');
   },
 });
 
 export const AddingSomeone = meta.story({
-  render: () => <Settings isOwner invite={{ state: 'offered', email: 'bo@example.com', 'by-email?': false }} />,
-  play: async ({ userEvent }) => {
-    await userEvent.click(await screen.findByRole('button', { name: 'Add a person' }));
-    await userEvent.type(screen.getByLabelText('Email of the person to add'), 'bo@example.com{Enter}');
+  render: () => <People isOwner invite={{ state: 'offered', email: 'bo@example.com', 'by-email?': false }} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Add a person' }));
+    await userEvent.type(canvas.getByLabelText('Email of the person to add'), 'bo@example.com{Enter}');
     await expect(people.onAdd).toHaveBeenCalledWith('bo@example.com');
-    await expect(onSave).not.toHaveBeenCalledWith('Garden', 'green');
-    await userEvent.click(screen.getByRole('button', { name: 'Make an invite link' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Make an invite link' }));
     await expect(people.onInvite).toHaveBeenCalled();
   },
 });
 
 export const Refused = meta.story({
-  render: () => <Settings isOwner error="This person is in the graph already." />,
-  play: async () => {
-    await expect(await screen.findByRole('alert')).toHaveTextContent('already');
+  render: () => <People isOwner error="This person is in the graph already." />,
+  play: async ({ canvas }) => {
+    await expect(canvas.getByRole('alert')).toHaveTextContent('already');
   },
 });
 
 export const ForAMember = meta.story({
-  render: () => <Settings isOwner={false} />,
-  play: async ({ userEvent }) => {
-    await expect(await screen.findByLabelText('Name')).toHaveAttribute('readonly');
-    await expect(screen.queryByRole('radio')).toBeNull();
-    await expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
-    await expect(screen.queryByRole('button', { name: 'Add a person' })).toBeNull();
-    await userEvent.click(screen.getByRole('button', { name: 'Leave this graph' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Leave' }));
+  render: () => <People isOwner={false} />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.queryByRole('button', { name: 'Add a person' })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Leave this graph' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Leave' }));
     await expect(people.onLeave).toHaveBeenCalled();
   },
 });

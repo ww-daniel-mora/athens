@@ -298,8 +298,8 @@ const surfaces: Surface[] = [
             if (phone) await openDrawer(page);
             await page.getByTestId('account-menu').click();
             await page.getByRole('menuitem', { name: /^Settings/ }).click();
-            const dialog = page.getByRole('dialog').filter({ hasText: 'Settings' });
-            await expect(dialog.getByRole('tab').first()).toBeVisible();
+            const dialog = page.getByRole('dialog', { name: 'Settings' });
+            if (phone) await dialog.getByRole('button', { name: 'Profile', exact: true }).click();
             await expect(dialog.getByText('e2e@athens.test')).toBeVisible();
         },
     },

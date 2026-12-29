@@ -1,15 +1,16 @@
 (ns ^:no-doc athens.features.graphs.view
   "The graph's name in the toolbar with the menu to go to another one, the form for a
-  graph, what shows in place of a graph that is closed, and the card for an admin. Only
+  new graph, what shows in place of a graph that is closed, and the cards in Settings. Only
   the page frame uses this."
   (:require
     ["/components/Empty/Empty" :refer [Empty EmptyMessage EmptyTitle]]
     ["/components/Graphs/GraphAgents" :refer [GraphAgents]]
     ["/components/Graphs/GraphForm" :refer [GraphForm]]
+    ["/components/Graphs/GraphLook" :refer [GraphLook]]
     ["/components/Graphs/GraphPeople" :refer [GraphPeople]]
     ["/components/Graphs/GraphSwitcher" :refer [GraphSwitcher]]
     ["/components/Graphs/GraphTile" :refer [GraphTile]]
-    ["@chakra-ui/react" :refer [Box Button Center Flex NativeSelectField NativeSelectRoot Text]]
+    ["@chakra-ui/react" :refer [Box Button Center Flex NativeSelectField NativeSelectIndicator NativeSelectRoot Text]]
     [athens.features.graphs.core :as graphs]
     [athens.features.graphs.impl.sharing :as sharing]
     [athens.lib.settings-card.core :as settings-card]
@@ -18,55 +19,84 @@
     [re-frame.core :refer [dispatch subscribe]]))
 
 
+(defn- copy!
+  [text title]
+  (util/copy-to-clipboard! text)
+  (util/toast #js {:status "info" :position "top-right" :title title}))
+
+
 (defn switcher
-  []
-  (let [all  (graphs/all)
-        here (some #(when (:here? %) %) all)]
-    (when here
-      [:> GraphSwitcher
-       {:graphs     (clj->js (map #(select-keys % [:uid :name :color :people :address :here?]) all))
-        :onLook     #(dispatch (graphs/load))
-        :onOpen     graphs/open!
-        :onNew      #(graphs/show-form! :new)
-        :onSettings #(graphs/show-form! (:uid here))}])))
-
-
-(defn- people
-  [{:keys [uid role everyone]}]
-  [:> GraphPeople
-   {:people   (clj->js everyone)
-    :isOwner  (= :owner role)
-    :error    @(subscribe [::sharing/error])
-    :invite   (clj->js (dissoc @(subscribe [::sharing/invite]) :graph))
-    :onAdd    #(dispatch [::sharing/add-person uid %])
-    :onInvite #(dispatch [::sharing/invite])
-    :onCopy   (fn [url]
-                (util/copy-to-clipboard! url)
-                (util/toast #js {:status "info" :position "top-right" :title "Invitation link copied"}))
-    :onRole   #(dispatch [::sharing/change-role uid %1 %2])
-    :onRemove #(dispatch [::sharing/remove-person uid %])
-    :onLeave  #(dispatch [::sharing/leave uid])
-    :onForget #(dispatch [::sharing/forget])}])
+  "Draws the name of the open graph with its menu. `on-settings` is called to show the
+  settings of the graph."
+  [{:keys [on-settings]}]
+  (when-some [{:keys [address] graph-name :name} (graphs/here)]
+    [:> GraphSwitcher
+     {:graphs     (clj->js (map #(select-keys % [:uid :name :color :people :address :here?]) (graphs/all)))
+      :onLook     #(dispatch (graphs/load))
+      :onOpen     graphs/open!
+      :onNew      #(graphs/show-form! true)
+      :onCopyLink #(copy! (str (.. js/window -location -origin) address) (str "Copied the link to " graph-name))
+      :onSettings on-settings}]))
 
 
 (defn form
+  "Draws the form for a new graph while it is open."
   []
-  (let [about (graphs/form)
-        {:keys [uid role agents color] graph-name :name :as graph} (when (map? about) about)]
-    [:> GraphForm
-     {:open     (some? about)
-      :isNew    (= :new about)
-      :name     (or graph-name "")
-      :color    (name (or color (first graphs/colors)))
-      :colors   (clj->js graphs/colors)
-      :readOnly (= :member role)
-      :onSave   (fn [new-name new-color] (graphs/save! {:name new-name :color new-color}))
-      :onClose  #(graphs/show-form! nil)}
-     (when graph
-       [people graph])
-     (when graph
-       [:> GraphAgents {:access   (name agents)
-                        :onChange #(dispatch [::sharing/let-agents uid %])}])]))
+  [:> GraphForm
+   {:open    (graphs/making?)
+    :colors  (clj->js graphs/colors)
+    :onMake  (fn [new-name color] (graphs/make! {:name new-name :color color}))
+    :onClose #(graphs/show-form! false)}])
+
+
+;; The open graph in Settings
+
+(defn look
+  "Draws the name and the color of the open graph in Settings."
+  []
+  (when-some [{:keys [uid color role] graph-name :name} (graphs/here)]
+    [settings-card/card {}
+     [:> GraphLook {:name    graph-name
+                    :color   (name color)
+                    :colors  (clj->js graphs/colors)
+                    :isOwner (= :owner role)
+                    :onName  #(graphs/change! uid {:name %})
+                    :onColor #(graphs/change! uid {:color %})}]]))
+
+
+(defn people
+  "Draws who is in the open graph in Settings."
+  []
+  (dispatch [::sharing/forget])
+  (fn []
+    (when-some [{:keys [uid role everyone]} (graphs/here)]
+      [settings-card/card {}
+       [:> GraphPeople
+        {:people   (clj->js everyone)
+         :isOwner  (= :owner role)
+         :error    @(subscribe [::sharing/error])
+         :invite   (clj->js (dissoc @(subscribe [::sharing/invite]) :graph))
+         :onAdd    #(dispatch [::sharing/add-person uid %])
+         :onInvite #(dispatch [::sharing/invite])
+         :onCopy   #(copy! % "Invitation link copied")
+         :onRole   #(dispatch [::sharing/change-role uid %1 %2])
+         :onRemove #(dispatch [::sharing/remove-person uid %])
+         :onLeave  #(dispatch [::sharing/leave uid])
+         :onForget #(dispatch [::sharing/forget])}]])))
+
+
+(defn agents
+  "Draws what your own agents may do in each of your graphs, in Settings."
+  []
+  (dispatch [::sharing/forget])
+  (fn []
+    [settings-card/card
+     {:title "What your agents may do"
+      :help  "This is about your own tokens and the agents that you connected. A token that may only read does not write in any graph."}
+     [:> GraphAgents {:graphs   (clj->js (map #(select-keys % [:uid :name :color :agents]) (graphs/all)))
+                      :onChange #(dispatch [::sharing/let-agents %1 %2])}]
+     (when-some [error @(subscribe [::sharing/error])]
+       [:> Text {:color "error" :role "alert"} error])]))
 
 
 (defn- closed-page
@@ -82,7 +112,7 @@
   []
   (if (empty? (graphs/all))
     [closed-page "You are not in a graph" "Make one of your own, or ask an owner to add you to theirs."
-     "New graph" #(graphs/show-form! :new)]
+     "New graph" #(graphs/show-form! true)]
     [closed-page "This graph is not open to you" "It is not there, or you are not in it."
      "Go to your graphs" #(graphs/open! "/")]))
 
@@ -97,7 +127,8 @@
                           :onChange   #(dispatch [::sharing/name-owner uid (.. % -target -value)])}
     [:option {:value "" :disabled true} "Choose an owner"]
     (for [{:user/keys [uid display-name]} @(subscribe [::sharing/accounts])]
-      ^{:key uid} [:option {:value uid} display-name])]])
+      ^{:key uid} [:option {:value uid} display-name])]
+   [:> NativeSelectIndicator]])
 
 
 (defn- graph-row
@@ -120,8 +151,7 @@
   (fn []
     (let [every @(subscribe [::sharing/every])
           error @(subscribe [::sharing/every-error])]
-      [settings-card/card {:title  "Graphs on this server"
-                           :glance (when every (str (count every) (if (= 1 (count every)) " graph" " graphs")))
+      [settings-card/card {:glance (when every (str (count every) (if (= 1 (count every)) " graph" " graphs")))
                            :help   "An admin sees which graphs there are, not what is in them. Whoever runs the machine can still read its disk. A graph without an owner can get one: someone who is in it."}
        (when error [:> Text {:color "error"} error])
        (into [:> Box] (map (fn [graph] ^{:key (:uid graph)} [graph-row graph]) every))])))
