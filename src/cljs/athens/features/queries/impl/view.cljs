@@ -47,6 +47,10 @@
   ["table" "board" "list"])
 
 
+(def ^:private created
+  ":create/time")
+
+
 (def SORT_DIRECTIONS
   ["asc" "desc"])
 
@@ -166,6 +170,21 @@
    :group-by       "group/by"})
 
 
+(defn- words
+  "What the sentence calls each of these stored values: a type by its title, and a
+  time or an order in words."
+  [values s-by]
+  (let [by-time? (= created s-by)]
+    (into {}
+          (map (fn [value]
+                 [value (condp = value
+                          created "creation time"
+                          "asc"   (if by-time? "oldest first" "ascending")
+                          "desc"  (if by-time? "newest first" "descending")
+                          (or (types/label value) value))]))
+          values)))
+
+
 (defn- config-step-wrapper-id
   [uid step]
   (str "query-config-" (name step) "-" uid))
@@ -207,6 +226,7 @@
                                   :onBlur  #(stepper/close! flow-id)}
                     [:> EnumPicker {:value            (or value "")
                                     :options           options
+                                    :labels            (clj->js (words (cond-> options value (conj value)) s-by))
                                     :placeholder       placeholder
                                     :creatable         false
                                     :onSelectExisting  on-select!}]])
@@ -252,7 +272,7 @@
                              :on-select! #(update-query-property uid "layout" %)}))
        ", sorted by"
        (r/as-element (field 2 :sort-by
-                            {:value s-by :options (cons ":create/time" group-options)
+                            {:value s-by :options (cons created group-options)
                              :on-select! #(update-query-property uid "sort/by" %)}))
        (r/as-element (field 3 :sort-direction
                             {:value s-direction :options SORT_DIRECTIONS

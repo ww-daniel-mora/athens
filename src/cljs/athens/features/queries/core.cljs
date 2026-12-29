@@ -86,6 +86,7 @@
 
 (block-types/register! handlers/entity-type
                        {:switch   :queries
+                        :slots    (constantly handlers/settings-keys)
                         :renderer (fn [_] (view/->QueryView))})
 
 

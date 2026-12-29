@@ -328,6 +328,10 @@
 (deftest how-a-query-is-drawn
   (testing "is its own way while the switch is on"
     (is (= "[[athens/query]]" (:key (block-types/renderer-for "[[athens/query]]")))))
+  (testing "names the settings that it shows itself"
+    (let [shown (set (:slots (block-types/renderer-for "[[athens/query]]")))]
+      (queries/make! "ask000001")
+      (is (every? shown (keys (:block/properties (graph/block "ask000001")))))))
   (testing "is that of the plain block when it is off"
     (reset! flags {:queries false})
     (r/flush)

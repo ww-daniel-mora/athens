@@ -5,6 +5,9 @@ import { useCombobox } from '@ark-ui/react/combobox';
 export interface EnumPickerProps {
   value: string;
   options: string[];
+  // What to call an option, when its value is not the words for it. Only for a picker
+  // that is not `creatable`.
+  labels?: Record<string, string>;
   onSelectExisting: (label: string) => void;
   onCreateNew?: (label: string) => void;
   // The person has decided, also when it is for the value that is there already.
@@ -18,8 +21,10 @@ export interface EnumPickerProps {
 // A combobox that picks an existing value or, when `creatable`, makes a new one
 // from what is typed.
 export const EnumPicker = (props: EnumPickerProps) => {
-  const { value, options, onSelectExisting, onCreateNew, onCommit, placeholder, id, creatable = true } = props;
-  const [inputValue, setInputValue] = React.useState(value ?? '');
+  const { value, options, onSelectExisting, onCreateNew, onCommit, placeholder, id, creatable = true, labels } = props;
+  const labelOf = (option: string) => labels?.[option] ?? option;
+  const valueLabel = labelOf(value ?? '');
+  const [inputValue, setInputValue] = React.useState(valueLabel);
   // What the user typed since the list opened. Not the same as inputValue,
   // which starts as the current value: filtering by that would open the list
   // with every other option hidden.
@@ -27,8 +32,8 @@ export const EnumPicker = (props: EnumPickerProps) => {
   const inputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    setInputValue(value ?? '');
-  }, [value]);
+    setInputValue(valueLabel);
+  }, [valueLabel]);
 
   // Ark/Zag's combobox machine manages selection and keyboard state only -
   // confirmed against @zag-js/combobox's own type definitions, it has no
@@ -40,12 +45,12 @@ export const EnumPicker = (props: EnumPickerProps) => {
   const filteredOptions = React.useMemo(() => {
     const needle = typed.trim().toLowerCase();
     if (!needle) return options;
-    return options.filter((option) => option.toLowerCase().includes(needle));
-  }, [options, typed]);
+    return options.filter((option) => labelOf(option).toLowerCase().includes(needle));
+  }, [options, typed, labels]);
 
   const collection = React.useMemo(
-    () => createListCollection({ items: filteredOptions }),
-    [filteredOptions]
+    () => createListCollection({ items: filteredOptions, itemToString: labelOf, itemToValue: (option) => option }),
+    [filteredOptions, labels]
   );
 
   // Commits run inside the combobox's flushSync, where nothing else can render.
@@ -97,10 +102,10 @@ export const EnumPicker = (props: EnumPickerProps) => {
     if (!api.open) return undefined;
     const frame = requestAnimationFrame(() => {
       const input = inputRef.current;
-      if (input && input === document.activeElement && input.value === value) input.select();
+      if (input && input === document.activeElement && input.value === valueLabel) input.select();
     });
     return () => cancelAnimationFrame(frame);
-  }, [api.open, value]);
+  }, [api.open, valueLabel]);
 
   // Zag's allowCustomValue only stops the input from being reverted on
   // close - it does NOT auto-commit a typed custom value as the combobox's
@@ -139,7 +144,7 @@ export const EnumPicker = (props: EnumPickerProps) => {
             </Combobox.Empty>
             {filteredOptions.map((option) => (
               <Combobox.Item key={option} item={option}>
-                <Combobox.ItemText>{option}</Combobox.ItemText>
+                <Combobox.ItemText>{labelOf(option)}</Combobox.ItemText>
               </Combobox.Item>
             ))}
           </Combobox.Content>

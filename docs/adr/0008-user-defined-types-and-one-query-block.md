@@ -149,7 +149,7 @@ alternatives were rejected:
 
 Any query block can be **pinned to the sidebar**. The sidebar section refers
 to the block and shows its results as a compact list, with a result count
-and an empty state such as "All caught up". New graphs come with one pinned
+and an empty state such as "Nothing matches now". New graphs come with one pinned
 query, "My tasks" (Task where Assignee is me and Status is not complete).
 That is ordinary content, editable and deletable. The hardcoded
 `left_sidebar/tasks.cljs` list is removed.
