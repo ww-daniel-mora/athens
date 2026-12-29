@@ -90,7 +90,7 @@
       (throw (if (= SQLiteErrorCode/SQLITE_NOTADB (.getResultCode ex))
                (ex-info (if key
                           "The accounts were encrypted with another key, or are damaged. Athens needs the key that they were encrypted with"
-                          "The accounts are encrypted, and there is no key. Set ATHENS_ENCRYPTION_KEY to the key that they were encrypted with")
+                          "The accounts are encrypted, and there is no key. Set ATHENS_ENCRYPTION_KEY_FILE to the file with the key that they were encrypted with")
                         {:type :sqlite/key})
                ex)))))
 

@@ -45,6 +45,9 @@ jobs:
            helm plugin install https://github.com/helm-unittest/helm-unittest --version v1.3.0 --verify=false
            helm unittest helm/athens
 
+      - name: Encryption with a real Fluree
+        run: scripts/fluree-encryption-check.sh
+
    # Starts the image and the chart together, the way a user installs them.
    install:
      runs-on: ubuntu-latest

@@ -3,35 +3,46 @@ templates:
   - templates/deployment.yaml
   - templates/fluree-statefulset.yaml
 set:
-  encryption.existingSecret: mine
+  encryption.secretProviderClass: mine
 tests:
-  - it: gives Athens the key
+  - it: gives Athens the key as a file from outside the cluster
     template: templates/deployment.yaml
     asserts:
-      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY, valueFrom: {secretKeyRef: {name: mine, key: key}}}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY_FILE, value: /var/run/secrets/encryption/key}}
+      - contains: {path: 'spec.template.spec.containers[0].volumeMounts', content: &mount {name: encryption-key, mountPath: /var/run/secrets/encryption, readOnly: true}}
+      - contains: {path: spec.template.spec.volumes, content: &volume {name: encryption-key, csi: {driver: secrets-store.csi.k8s.io, readOnly: true, volumeAttributes: {secretProviderClass: mine}}}}
       - contains: {path: spec.template.spec.volumes, content: {name: tmp, emptyDir: {medium: Memory}}}
   - it: encrypts the graph before Fluree starts
     template: templates/fluree-statefulset.yaml
     asserts:
       - equal: {path: 'spec.template.spec.initContainers[0].args', value: [encrypt]}
-      - contains: {path: 'spec.template.spec.initContainers[0].env', content: &key {name: FLUREE_ENCRYPTION_KEY, valueFrom: {secretKeyRef: {name: mine, key: key}}}}
+      - contains: {path: 'spec.template.spec.initContainers[0].env', content: &key {name: FLUREE_ENCRYPTION_KEY_FILE, value: /var/run/secrets/encryption/key}}
+      - contains: {path: 'spec.template.spec.initContainers[0].volumeMounts', content: *mount}
       - contains: {path: 'spec.template.spec.containers[0].env', content: *key}
+      - contains: {path: 'spec.template.spec.containers[0].volumeMounts', content: *mount}
+      - contains: {path: spec.template.spec.volumes, content: *volume}
       - contains: {path: spec.template.spec.volumes, content: {name: tmp, emptyDir: {medium: Memory}}}
-  - it: takes the key from another entry of the secret
-    template: templates/deployment.yaml
-    set: {encryption.keyKey: other}
+  - it: lets Fluree ask the key service as the account of Athens
+    template: templates/fluree-statefulset.yaml
+    set: {serviceAccount.name: account}
     asserts:
-      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY, valueFrom: {secretKeyRef: {name: mine, key: other}}}}
+      - equal: {path: spec.template.spec.serviceAccountName, value: account}
+  - it: finds the key in a file with another name
+    template: templates/deployment.yaml
+    set: {encryption.keyFile: other}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY_FILE, value: /var/run/secrets/encryption/other}}
   - it: is off by itself
     template: templates/deployment.yaml
-    set: {encryption.existingSecret: ''}
+    set: {encryption.secretProviderClass: ''}
     asserts:
-      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY}, any: true}
+      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_ENCRYPTION_KEY_FILE}, any: true}
+      - notContains: {path: spec.template.spec.volumes, content: {name: encryption-key}, any: true}
       - contains: {path: spec.template.spec.volumes, content: {name: tmp, emptyDir: {}}}
   - it: tells Fluree when there is no key, so that it does not open an empty graph beside an encrypted one
     template: templates/fluree-statefulset.yaml
-    set: {encryption.existingSecret: ''}
+    set: {encryption.secretProviderClass: ''}
     asserts:
       - isNull: {path: spec.template.spec.initContainers}
       - equal: {path: 'spec.template.spec.containers[0].args', value: [serve]}
-      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_ENCRYPTION_KEY, value: ''}}
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: FLUREE_ENCRYPTION_KEY_FILE, value: ''}}

@@ -120,12 +120,15 @@ persistence:
   # -- annotations for the claim
   annotations: {}
 
-# encryption: encrypts what Athens and the Fluree server of this chart keep on their volumes
+# encryption: encrypts what Athens and the Fluree server of this chart keep on their volumes.
+# The key has to be in a key service outside the cluster. What is there already is encrypted at the
+# next start. Without the key nobody can read the notes again.
+# See https://ww-daniel-mora.github.io/athens/configuration/encryption/
 encryption:
-  # -- secret that holds the key, 32 bytes in Base64 that you make with `openssl rand -base64 32`; nothing is encrypted when empty. What is there already is encrypted at the next start. Without the key nobody can read the notes again, so keep a copy of it outside the cluster. See https://ww-daniel-mora.github.io/athens/operate/encryption/
-  existingSecret: ""
-  # -- key of the key in the secret
-  keyKey: key
+  # -- `SecretProviderClass` that gets the key from a key service outside the cluster, such as OpenBao, Vault or a cloud; nothing is encrypted when empty. Needs the Secrets Store CSI Driver. The key is 32 bytes in Base64, as `openssl rand -base64 32` makes it
+  secretProviderClass: ""
+  # -- name of the file with the key that the `SecretProviderClass` makes
+  keyFile: key
 
 # fluree: the Fluree server that keeps the graph
 fluree:

@@ -34,10 +34,13 @@ docker run --rm --user 0 --volume "$NAME:/data" --entrypoint chown "$IMAGE" 1000
 start_script() {
   local key="$1" mode="$2"
   shift 2
+  # Not replaced but written over: the container has this very file.
+  printf '%s\n' "$key" > "$WORK/key"
   docker run "$@" --name "$NAME" --user 1000:1000 --read-only --tmpfs /tmp:uid=1000,gid=1000 \
-    --env FLUREE_ENCRYPTION_KEY="$key" --env FLUREE_INDEXING_ENABLED=true --publish "127.0.0.1:$PORT:8090" \
+    --env FLUREE_ENCRYPTION_KEY_FILE="${key:+/var/run/secrets/encryption/key}" --env FLUREE_INDEXING_ENABLED=true --publish "127.0.0.1:$PORT:8090" \
     --volume "$NAME:/var/lib/fluree" \
     --volume "$PWD/helm/athens/files/fluree-start.sh:/fluree-start.sh:ro" \
+    --volume "$WORK/key:/var/run/secrets/encryption/key:ro" \
     --volume "$WORK/private-key:/var/run/secrets/fluree/private-key:ro" \
     --entrypoint sh "$IMAGE" -e /fluree-start.sh "$mode"
 }
@@ -97,6 +100,7 @@ expect_refusal "there is no key" "" serve
 expect_refusal "another key" "$(openssl rand -base64 32)" serve
 expect_refusal "another key" "$(openssl rand -base64 32)" encrypt
 expect_refusal "32 bytes" "short" encrypt
+expect_refusal "is empty" " " encrypt
 serve "$KEY"
 [[ "$(notes)" == *"my secret 4"* ]] || fail "a note is gone after another start"
 stop

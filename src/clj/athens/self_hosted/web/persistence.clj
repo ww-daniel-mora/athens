@@ -78,8 +78,8 @@
   (when-some [^File file (first (filter #(str/starts-with? (.getName ^File %) (prefix log-id)) (snapshots folder)))]
     (try
       [(d/from-serializable (json/read-str (if key
-                                              (String. (encryption/decrypt key (.getName file) (Files/readAllBytes (.toPath file))) "UTF-8")
-                                              (slurp file))))
+                                             (String. (encryption/decrypt key (.getName file) (Files/readAllBytes (.toPath file))) "UTF-8")
+                                             (slurp file))))
        (UUID/fromString (subs (.getName file)
                               (count (prefix log-id))
                               (- (count (.getName file)) (count extension))))]

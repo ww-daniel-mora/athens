@@ -201,18 +201,39 @@ command:
 {{- end }}
 
 {{/*
+The key comes from outside the cluster, into memory: no copy of it stays here.
+*/}}
+{{- define "athens.encryptionVolume" -}}
+{{- with .Values.encryption.secretProviderClass -}}
+- name: encryption-key
+  csi:
+    driver: secrets-store.csi.k8s.io
+    readOnly: true
+    volumeAttributes:
+      secretProviderClass: {{ . }}
+{{- end }}
+{{- end }}
+
+{{- define "athens.encryptionMount" -}}
+{{- if .Values.encryption.secretProviderClass -}}
+- name: encryption-key
+  mountPath: /var/run/secrets/encryption
+  readOnly: true
+{{- end }}
+{{- end }}
+
+{{- define "athens.encryptionKeyFile" -}}
+{{- if .Values.encryption.secretProviderClass -}}
+/var/run/secrets/encryption/{{ .Values.encryption.keyFile }}
+{{- end }}
+{{- end }}
+
+{{/*
 Without a key, too: the script then refuses to open an empty graph beside an encrypted one.
 */}}
 {{- define "athens.flureeEncryptionKey" -}}
-- name: FLUREE_ENCRYPTION_KEY
-{{- if .Values.encryption.existingSecret }}
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.encryption.existingSecret }}
-      key: {{ .Values.encryption.keyKey }}
-{{- else }}
-  value: ""
-{{- end }}
+- name: FLUREE_ENCRYPTION_KEY_FILE
+  value: {{ include "athens.encryptionKeyFile" . | quote }}
 {{- end }}
 
 {{/*
@@ -220,7 +241,7 @@ Uploads and index files pass through /tmp as they are. With encryption they stay
 */}}
 {{- define "athens.tmpVolume" -}}
 emptyDir:
-{{- if .Values.encryption.existingSecret }}
+{{- if .Values.encryption.secretProviderClass }}
   medium: Memory
 {{- else }} {}
 {{- end }}

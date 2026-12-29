@@ -474,10 +474,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "existingSecret": {
+        "secretProviderClass": {
           "type": "string"
         },
-        "keyKey": {
+        "keyFile": {
           "type": "string",
           "minLength": 1
         }

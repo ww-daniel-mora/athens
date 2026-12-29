@@ -37,7 +37,7 @@ export default defineConfig({
             },
           ],
         },
-        { label: 'Configuration', items: ['configuration/dictation'] },
+        { label: 'Configuration', items: ['configuration/encryption', 'configuration/dictation'] },
         {
           label: 'Reference',
           items: [

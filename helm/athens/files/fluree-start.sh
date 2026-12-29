@@ -2,8 +2,8 @@
 #
 # Usage: sh -e fluree-start.sh encrypt|serve
 #
-# FLUREE_ENCRYPTION_KEY is the key, 32 bytes in Base64, or empty for no encryption. In the
-# folder of the volume, the working directory:
+# FLUREE_ENCRYPTION_KEY_FILE names the file with the key, 32 bytes in Base64. It is empty for
+# no encryption. In the folder of the volume, the working directory:
 #
 #   .fluree/storage             the graph when it is not encrypted, where Fluree has it by itself
 #   encrypted                   the graph when it is encrypted
@@ -34,7 +34,7 @@ key_id() {
 
 check_key() {
   if [ -z "$FLUREE_ENCRYPTION_KEY" ]; then
-    [ ! -e "$encrypted" ] || fail "The graph is encrypted, and there is no key. Set encryption.existingSecret to the secret that has it."
+    [ ! -e "$encrypted" ] || fail "The graph is encrypted, and there is no key. Set encryption.secretProviderClass to where it is."
     return 0
   fi
   [ "$(printf %s "$FLUREE_ENCRYPTION_KEY" | base64 -d 2>/dev/null | wc -c)" = 32 ] ||
@@ -92,6 +92,13 @@ encrypt() {
   echo "The graph is encrypted. The one from before is still in $PWD/$before, for a way back."
 }
 
+FLUREE_ENCRYPTION_KEY=
+if [ -n "$FLUREE_ENCRYPTION_KEY_FILE" ]; then
+  FLUREE_ENCRYPTION_KEY="$(tr -d "[:space:]" < "$FLUREE_ENCRYPTION_KEY_FILE")"
+  [ -n "$FLUREE_ENCRYPTION_KEY" ] || fail "The file with the encryption key is empty."
+fi
+# Fluree takes the key only from a variable.
+export FLUREE_ENCRYPTION_KEY
 [ -d .fluree ] || fluree init > /dev/null
 check_key
 case "$1" in
