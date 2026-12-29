@@ -1,31 +1,18 @@
 (ns athens.events.auth
-  "`re-frame` events and subs for `:auth/*` - login, invite completion,
-  bootstrap, logout, and the admin user-management actions. See
-  docs/AUTH_DESIGN.md and athens.boot for the pre-connect session check
-  this namespace's :auth/check-session-then-boot backs."
+  "`re-frame` events and subs for what Settings does with accounts: the profile, the
+  admin's members and invites, the switches of the instance, its status, and API tokens.
+  Who is signed in is in `athens.features.session.core`, and logging in and out in
+  `athens.features.login.core`. See docs/AUTH_DESIGN.md."
   (:require
-    [athens.features.graphs.core :as graphs]
-    [athens.features.notifications.core :as notifications]
-    [athens.features.sync.core :as sync]
-    [athens.lib.logging.core :as log]
-    [athens.lib.wire.core   :as wire]
-    [re-frame.core          :as rf]))
+    [athens.features.session.core :as session]
+    [athens.lib.wire.core         :as wire]
+    [re-frame.core                :as rf]))
 
 
 (defn- keywords
   "Text that says which of a few things something is, as keywords."
   [entity & names]
   (reduce (fn [entity name] (cond-> entity (get entity name) (update name keyword))) entity names))
-
-
-(defn- read-user
-  [json]
-  (keywords (wire/internal "user" json) :user/role :user/status :user/auth-method))
-
-
-(defn- read-session
-  [json]
-  (assoc (wire/internal json) :user (read-user (:user json))))
 
 
 (defn- read-invite
@@ -47,63 +34,10 @@
 
 ;; Subs
 
-;; :auth/status drives which top-level UI athens.views/main renders -
-;; :checking (the default, spinner still up) | :unauthenticated (show
-;; athens.views.pages.auth/standalone-page) | :authenticated (proceed to
-;; the normal app, same as :loading? already does for the boot spinner).
-;; A real state machine, on purpose: the previous version of this feature
-;; decided which page to mount exactly once, imperatively, at initial
-;; script load in athens.core, and used a forced window.location.reload()
-;; to "transition" by re-running that decision from scratch - reactive
-;; state avoids needing that at all, the same way :loading? already lets
-;; views/main switch between the spinner and the app without a reload.
-(rf/reg-sub
-  :auth/status
-  (fn [db _]
-    (:auth/status db :checking)))
-
-
-(rf/reg-sub
-  :auth/current-user
-  (fn [db _]
-    (:auth/current-user db)))
-
-
-(rf/reg-sub
-  :auth/admin?
-  :<- [:auth/current-user]
-  (fn [user _]
-    (= :admin (:user/role user))))
-
-
 (rf/reg-sub
   :auth/error
   (fn [db _]
     (:auth/error db)))
-
-
-(rf/reg-sub
-  :auth/bootstrap-available?
-  (fn [db _]
-    (:auth/bootstrap-available? db)))
-
-
-(rf/reg-sub
-  :auth/oidc-enabled?
-  (fn [db _]
-    (boolean (:auth/oidc-enabled? db))))
-
-
-(rf/reg-sub
-  :auth/smtp-enabled?
-  (fn [db _]
-    (boolean (:auth/smtp-enabled? db))))
-
-
-(rf/reg-sub
-  :auth/instance-features
-  (fn [db _]
-    (:auth/instance-features db)))
 
 
 (rf/reg-sub
@@ -140,35 +74,7 @@
     (:auth/just-created-token db)))
 
 
-;; Single sign-on. The server sends the browser back with what happened in the address
-;; (athens.features.single-sign-on.core).
-
-(def ^:private outcomes
-  {"connected"       {:status "success"
-                      :title  "Your account is connected"
-                      :text   "From now on, log in with single sign-on. Your password no longer works."}
-   "identity-taken"  {:text "Not connected: another account here already uses that sign-in."}
-   "connect-expired" {:text "Not connected: it took too long. Try again in Settings."}
-   "cancelled"       {:text "Single sign-on was cancelled."}
-   "unavailable"     {:text "The single sign-on service does not answer. Try again later."}
-   "missing-invite"  {:text "This invite link is not complete. Ask for a new one."}
-   "not-invited"     {:text "No account here uses that sign-in. If you have a password, log in with it and connect single sign-on in Settings. If not, ask an admin for an invite."}})
-
-
-(rf/reg-cofx
-  :auth/outcome
-  (fn [cofx _]
-    (assoc cofx :auth/outcome (get outcomes (.get (js/URLSearchParams. (.. js/window -location -search)) "oidc")))))
-
-
-;; Said once: reloading the page does not say it again.
-(rf/reg-fx
-  :auth/forget-outcome!
-  (fn [_]
-    (let [url (js/URL. (.. js/window -location -href))]
-      (.. url -searchParams (delete "oidc"))
-      (.replaceState js/history (.-state js/history) "" url))))
-
+;; Connecting an account with a password to single sign-on, from Settings
 
 (rf/reg-fx
   :auth/leave-for-provider!
@@ -205,212 +111,14 @@
     (assoc db :auth/connect-error (failure-text response))))
 
 
-;; Pre-connect session check, wired into athens.boot's async-flow as the
-;; :first-dispatch in place of connecting at once.
-
-(rf/reg-event-fx
-  :auth/check-session-then-boot
-  (fn [_ [_ selected-db]]
-    {:api {:path       "/auth/session"
-           :read       read-session
-           :on-success [:auth/session-checked selected-db]
-           :on-failure [:auth/session-check-failed selected-db]}}))
-
-
-(rf/reg-event-fx
-  :auth/session-checked
-  [(rf/inject-cofx :auth/outcome)]
-  (fn [{:keys [db] :auth/keys [outcome]} [_ selected-db {:keys [user oidc-enabled smtp-enabled transcription-enabled text-cleanup-enabled page-suggestions-enabled search-by-meaning-enabled instance-features]}]]
-    {:fx         (when-let [{:keys [status title text] :or {status "error" title "Single sign-on"}} outcome]
-                   [[:toast (clj->js {:status status :title title :description text :duration 10000})]
-                    [:auth/forget-outcome! true]])
-     :db         (-> db
-                     (assoc :auth/current-user user)
-                     (assoc :auth/oidc-enabled? oidc-enabled)
-                     (assoc :auth/smtp-enabled? smtp-enabled)
-                     (assoc :auth/transcription-enabled? transcription-enabled)
-                     (assoc :auth/search-by-meaning-enabled? search-by-meaning-enabled)
-                     (assoc :auth/text-cleanup-enabled? text-cleanup-enabled)
-                     (assoc :auth/page-suggestions-enabled? page-suggestions-enabled)
-                     (assoc :auth/instance-features instance-features)
-                     (assoc :auth/status :authenticated))
-     :dispatch-n [(sync/connect selected-db)
-                  (graphs/load)
-                  [:users/fetch-directory!]]}))
-
-
-(rf/reg-event-fx
-  :auth/session-check-failed
-  [(rf/inject-cofx :auth/outcome)]
-  (fn [{:keys [db] :auth/keys [outcome]} [_ _selected-db {:keys [body]}]]
-    (log/info "No active session, showing the login page")
-    ;; No redirect: athens.views/main reactively swaps to
-    ;; athens.views.pages.auth/standalone-page as soon as :auth/status
-    ;; is :unauthenticated. loading/unset is needed here specifically
-    ;; because we're no longer navigating away - :boot already set
-    ;; loading/set, and the only other place that ever unset it is the
-    ;; boot async-flow's own success/fail rules, neither of which will
-    ;; fire on this path (we never connect).
-    {:fx       (when outcome [[:auth/forget-outcome! true]])
-     :db       (-> db
-                   (cond-> outcome (assoc :auth/error (:text outcome)))
-                   (assoc :auth/status :unauthenticated)
-                   (assoc :auth/bootstrap-available? (:bootstrap-available body))
-                   (assoc :auth/oidc-enabled? (:oidc-enabled body))
-                   (assoc :auth/smtp-enabled? (:smtp-enabled body)))
-     :dispatch [:loading/unset]}))
-
-
-;; The connection asks who is signed in when the server refuses it.
-(sync/on-change! :login-invalid (constantly [[:auth/session-invalid]]))
-
-
-(rf/reg-event-fx
-  :auth/session-invalid
-  (fn [{:keys [db]} _]
-    ;; Same clean redirect as a failed HTTP session check above - used
-    ;; when the WS handshake itself gets rejected for the same underlying
-    ;; reason (no resolvable account on the session; see
-    ;; athens.features.sync.impl.client and
-    ;; athens.self-hosted.web.presence/unauthenticated) instead of the
-    ;; jarring js/alert this used to show. Most common real trigger: the
-    ;; server restarted since this page loaded - sessions are in-memory
-    ;; (see web.clj), so any restart invalidates every existing session.
-    (log/info "Session no longer valid (e.g. after a server restart) - showing the login page")
-    {:db       (assoc db :auth/status :unauthenticated)
-     :dispatch [:loading/unset]}))
-
-
-;; The one auth guard every "connection failed" path routes through,
-;; rather than each caller independently guessing whether it's looking at
-;; an auth problem or a real connectivity one and re-implementing its own
-;; alert-or-redirect logic. Confirmed live this was a real gap: the WS
-;; handshake's own explicit rejection redirected cleanly
-;; (:auth/session-invalid above), but a *different* path - the reconnect
-;; loop giving up after repeated failures, a separate symptom of the exact
-;; same root cause (an in-memory session invalidated by a server restart,
-;; see :auth/session-invalid's docstring) - still fell through to its own
-;; unrelated "couldn't connect" alert, because nothing there ever asked
-;; whether auth was still the issue.
-(rf/reg-event-fx
-  :auth/verify-session-or-redirect
-  (fn [_ [_ on-still-valid-event]]
-    {:api {:path       "/auth/session"
-           :on-success [:auth/session-still-valid on-still-valid-event]
-           :on-failure [:auth/session-invalid]}}))
-
-
-(rf/reg-event-fx
-  :auth/session-still-valid
-  (fn [_ [_ on-still-valid-event]]
-    ;; Session re-checked out fine - whatever the caller was about to do
-    ;; (e.g. show a real "can't reach the server" message) is legitimate,
-    ;; not an auth problem in disguise. Run it now.
-    (when on-still-valid-event
-      {:dispatch on-still-valid-event})))
-
-
-;; Shared success handler for login/bootstrap/complete-invite: all three
-;; establish a session cookie and return the account. Re-dispatching
-;; :boot - rather than setting :auth/current-user + :auth/status here
-;; and connecting by hand - reuses the exact same,
-;; already-correct pipeline a normal successful boot goes through
-;; (:loading/set, a fresh :db-picker/selected-db, the async-flow's
-;; :init-routes!/:navigate :home rules, ...), instead of re-implementing
-;; a second, parallel path for "authenticated but not yet connected."
-;; This is an established pattern already, not a new one: settings.cljs's
-;; :settings/reset does the same {:dispatch [:boot]} restart.
-;; :db gets fully replaced by :boot's fresh init-app-db, which is fine -
-;; there's nothing meaningful to preserve from the login/invite form's
-;; app-db state once we're navigating away from it.
-(rf/reg-event-fx
-  :auth/authenticated!
-  (fn [_ _]
-    {:dispatch [:boot]}))
-
-
-;; Login
-
-(rf/reg-event-fx
-  :auth/login!
-  (fn [{:keys [db]} [_ email password]]
-    {:db   (dissoc db :auth/error)
-     :api {:method     :post
-           :path       "/auth/login"
-           :body       {:email email :password password}
-           :on-success [:auth/authenticated!]
-           :on-failure [:auth/request-failed]}}))
-
-
-;; Bootstrap (first-run only, see backend's accounts/any? guard)
-
-(rf/reg-event-fx
-  :auth/bootstrap!
-  (fn [{:keys [db]} [_ email password display-name bootstrap-token]]
-    {:db   (dissoc db :auth/error)
-     :api {:method     :post
-           :path       "/auth/bootstrap"
-           :body       {:email            email
-                        :password         password
-                        :display-name     display-name
-                        :bootstrap-token  bootstrap-token}
-           :on-success [:auth/authenticated!]
-           :on-failure [:auth/request-failed]}}))
-
-
-;; Invite completion
-
-(rf/reg-event-fx
-  :auth/complete-invite!
-  (fn [{:keys [db]} [_ token email password display-name]]
-    {:db   (dissoc db :auth/error)
-     :api {:method     :post
-           :path       "/auth/complete-invite"
-           :body       {:invite-token token :email email
-                        :password password :display-name display-name}
-           :on-success [:auth/authenticated!]
-           :on-failure [:auth/request-failed]}}))
-
-
-;; Logout
-
-(rf/reg-event-fx
-  :auth/logout!
-  (fn [_ _]
-    {:dispatch (sync/log-out [:auth/logout-now!])}))
-
-
-(rf/reg-event-fx
-  :auth/logout-now!
-  (fn [_ _]
-    {:api {:method     :post
-           :path       "/auth/logout"
-           :on-success [:auth/logout-success]
-           :on-failure [:auth/logout-success]}}))
-
-
-;; No redirect: tear down the connection and flip :auth/status back to
-;; :unauthenticated, same reactive swap as the failed-session-check path.
-(rf/reg-event-fx
-  :auth/logout-success
-  (fn [{:keys [db]} _]
-    {:db       (-> db
-                   (dissoc :auth/current-user)
-                   (assoc :auth/status :unauthenticated))
-     :dispatch-n (let [user-uid (:user/uid (:auth/current-user db))]
-                   [(sync/logged-out user-uid)
-                    (when user-uid
-                      (notifications/forget-remembered user-uid))])}))
-
-
 (rf/reg-event-fx
   :auth/update-profile!
   (fn [{:keys [db]} [_ display-name]]
     {:db   (dissoc db :auth/error)
      :api {:method     :patch
-           :path       (str "/users/" (:user/uid (:auth/current-user db)))
+           :path       (str "/users/" (:user/uid (session/me db)))
            :body       {:display-name display-name}
-           :read       read-user
+           :read       session/read-account
            :on-success [:auth/profile-updated]
            :on-failure [:auth/request-failed]}}))
 
@@ -418,11 +126,11 @@
 (rf/reg-event-fx
   :auth/profile-updated
   (fn [{:keys [db]} [_ user]]
-    {:db       (assoc db :auth/current-user user)
+    {:db       (session/account-changed db user)
      :dispatch [:users/fetch-directory!]}))
 
 
-;; Shared failure handler for the forms above.
+;; What a form in Settings shows when the server refuses
 
 (rf/reg-event-db
   :auth/request-failed
@@ -437,7 +145,7 @@
   (fn [_ _]
     {:api {:path       "/admin/users"
            :all?       true
-           :read       read-user
+           :read       session/read-account
            :on-success [:auth/users-fetched]
            :on-failure [:auth/request-failed]}}))
 
@@ -548,7 +256,7 @@
 (rf/reg-event-db
   :auth/instance-features-updated
   (fn [db [_ features]]
-    (assoc db :auth/instance-features features)))
+    (session/parts-changed db features)))
 
 
 ;; Instance status - version/OIDC/SMTP/assets/metrics/component-health facts

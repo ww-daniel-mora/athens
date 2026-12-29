@@ -22,6 +22,7 @@
     [athens.common-db               :as common-db]
     [athens.common-events.graph.ops :as graph-ops]
     [athens.db                      :as db]
+    [athens.features.session.core   :as session]
     [re-frame.core                  :as rf]
     [reagent.core                   :as r]))
 
@@ -31,7 +32,7 @@
 
 (defn- signed-in
   []
-  (:user/uid @(rf/subscribe [:auth/current-user])))
+  (:user/uid (session/me)))
 
 
 (defn- toggle!

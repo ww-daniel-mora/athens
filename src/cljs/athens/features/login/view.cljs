@@ -1,24 +1,17 @@
-(ns athens.views.pages.auth
-  "Standalone #/login and #/invite/:token pages. Not part of the reitit
-  router (see athens.boot, athens.events.auth) - reachable only through
-  athens.views/main reactively rendering standalone-page in place of the
-  normal app shell whenever :auth/status is :unauthenticated, the same
-  way that component already switches to a loading spinner on :loading?.
-  A logged-out visitor never sees the main app shell underneath. Hash-
-  fragment paths, like every other route in this app (router.cljs's
-  `rfee/start!` uses `{:use-fragment true}`), purely for a legible/
-  bookmarkable URL - nothing here actually depends on routing through
-  them, unlike the reitit-driven pages. A successful login/bootstrap/
-  invite-completion re-dispatches :boot (see :auth/authenticated!),
-  which reactively swaps this back out for the normal app - no reload."
+(ns ^:no-doc athens.features.login.view
+  "The login page, the first account and an invite. The page frame shows it in place of
+  the app while nobody is signed in. The addresses, `#/login` and `#/invite/TOKEN`, are
+  not routes of the router."
   (:require
     ["@chakra-ui/react" :refer [Button Container Field
                                 Heading Input Stack Text]]
+    [athens.features.login.impl.events :as events]
+    [athens.features.session.core :as session]
     [re-frame.core :as rf :refer [dispatch subscribe]]
     [reagent.core :as r]))
 
 
-(defn invite-path?
+(defn- invite-path?
   []
   (re-find #"^#/invite/" (.. js/window -location -hash)))
 
@@ -38,7 +31,7 @@
 
 (defn- error-message
   []
-  (let [error (subscribe [:auth/error])]
+  (let [error (subscribe [::events/error])]
     (fn []
       (when @error
         [:> Text {:color "error"} @error]))))
@@ -78,7 +71,7 @@
 
 (defn- oidc-link
   [href]
-  (when @(subscribe [:auth/oidc-enabled?])
+  (when (session/can? :single-sign-on)
     [:> Button {:as "a" :href href :variant "outline"}
      "Continue with OIDC"]))
 
@@ -89,7 +82,7 @@
         password (r/atom "")]
     (fn []
       [:<>
-       [form #(dispatch [:auth/login! @email @password]) "Log in"
+       [form #(dispatch [::events/log-in @email @password]) "Log in"
         [field "Email" email email-props]
         [field "Password" password {:type "password" :name "password" :autoComplete "current-password"}]]
        [oidc-link "/oidc/login"]])))
@@ -105,7 +98,7 @@
       [:<>
        [:> Text {:color "foreground.secondary"}
         "No account exists on this instance yet. The first account you create becomes an admin."]
-       [form #(dispatch [:auth/bootstrap! @email @password @display-name @bootstrap-token]) "Create admin account"
+       [form #(dispatch [::events/create-first-account @email @password @display-name @bootstrap-token]) "Create admin account"
         [field "Name" display-name {:name "name" :autoComplete "name"}]
         [field "Email" email email-props]
         [field "Password" password new-password-props]
@@ -116,7 +109,7 @@
 
 (defn login-page
   []
-  (let [bootstrap? (subscribe [:auth/bootstrap-available?])]
+  (let [bootstrap? (subscribe [::events/first-account?])]
     (fn []
       [auth-shell "Log in to Athens"
        (if @bootstrap? [bootstrap-form] [login-form])])))
@@ -130,19 +123,17 @@
         display-name (r/atom "")]
     (fn []
       [auth-shell "Accept your invite"
-       [form #(dispatch [:auth/complete-invite! token @email @password @display-name]) "Set password and continue"
+       [form #(dispatch [::events/accept-invite token @email @password @display-name]) "Set password and continue"
         [field "Name" display-name {:name "name" :autoComplete "name"}]
         [field "Email" email email-props]
         [field "Password" password new-password-props]]
        [oidc-link (str "/oidc/invite?invite-token=" (js/encodeURIComponent token))]])))
 
 
-(defn standalone-page
-  "Defaults to the login page for anything that isn't an invite link -
-  including a bare `/` with no hash at all, e.g. a bookmark, since
-  :auth/status only ever becomes :unauthenticated (the one thing that
-  gets this rendered at all - see athens.views/main) after a real,
-  failed session check, regardless of which URL triggered it."
+(defn page
+  "Draws the form that the address asks for. An address of an invite gives the form that
+  accepts it. Any other address gives the login, or the first account while this Athens
+  has none."
   []
   (if (invite-path?)
     [invite-page]

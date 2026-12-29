@@ -3,6 +3,7 @@
   server."
   (:require
     [athens.features.graphs.core :as graphs]
+    [athens.features.session.core :as session]
     [cljs.test                   :refer-macros [deftest is testing use-fixtures]]
     [day8.re-frame.test          :as rf-test]
     [re-frame.core               :as rf]))
@@ -27,7 +28,7 @@
    :people [{:uid "me" :displayName "Daniel"}]})
 
 
-(rf/reg-event-db ::start (fn [_ _] {:auth/current-user {:user/uid "me"}}))
+(rf/reg-event-db ::start (fn [_ _] (session/account-changed {} {:user/uid "me"})))
 
 
 (defn- answer!

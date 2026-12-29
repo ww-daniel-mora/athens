@@ -10,6 +10,7 @@
     [athens.features.outline.core   :as outline]
     [athens.features.queries.core]
     [athens.features.rewriting.core]
+    [athens.features.session.core   :as session]
     [athens.features.types.core]
     [cljs.test                      :refer-macros [async deftest is testing]]
     [datascript.core                :as d]
@@ -51,8 +52,8 @@
                                     (testing message
                                       (is (= expected labels)))))))]
            (d/reset-conn! db/dsdb @(common-db/create-conn))
-           (reset! rf-db/app-db {:auth/text-cleanup-enabled? true
-                                 :auth/instance-features     {:comments true}})
+           (reset! rf-db/app-db (session/signed-in {} {:text-cleanup-enabled true
+                                                       :instance-features    {:comments true}}))
            (graph/follow!)
            (d/transact! db/dsdb [{:block/uid "ask000001" :block/string "" :block/order "a0"
                                   :block/properties-enum []}

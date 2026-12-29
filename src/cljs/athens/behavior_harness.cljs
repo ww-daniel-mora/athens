@@ -8,6 +8,7 @@
     [athens.features.notifications.core :as notifications]
     [athens.features.people.core :as people]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.session.core :as session]
     [athens.features.sync.core :as sync]
     [athens.lib.undo.core :as undo]
     [datascript.core :as d]
@@ -97,7 +98,7 @@
         db-value     @db/dsdb
         page-uid     (when at-username (common-db/get-page-uid db-value at-username))
         inbox-doc    (when page-uid (common-db/get-block-property-document db-value [:block/uid page-uid]))]
-    {:current-user   (:auth/current-user app-db)
+    {:current-user   (session/me app-db)
      :display-name   display-name
      :at-username    at-username
      :page-uid       page-uid

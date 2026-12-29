@@ -2,6 +2,7 @@
   "What `people` promises. Uses only its public functions."
   (:require
     [athens.features.people.core :as people]
+    [athens.features.session.core :as session]
     [cljs.test                   :refer-macros [are deftest is testing use-fixtures]]
     [re-frame.core               :as rf]
     [re-frame.db                 :as rf-db]
@@ -32,9 +33,9 @@
   "An app state with `me` signed in and these accounts. The old name setting of the
   browser holds another name."
   [me accounts]
-  {:auth/current-user me
-   :users/directory   accounts
-   :athens/persist    {:settings {:username "Zeus"}}})
+  (session/account-changed {:users/directory accounts
+                            :athens/persist  {:settings {:username "Zeus"}}}
+                           me))
 
 
 (defn- follow
@@ -66,12 +67,12 @@
     (reset! rf-db/app-db (state nil []))
     (is (= [nil "Ada Lovelace" "Ada King" nil "Ada Lovelace"]
            (follow people/me
-                   [#(swap! rf-db/app-db assoc :auth/current-user ada)
+                   [#(swap! rf-db/app-db session/account-changed ada)
                     #(swap! rf-db/app-db assoc :unrelated 1)
-                    #(swap! rf-db/app-db assoc-in [:auth/current-user :user/display-name] "Ada King")
-                    #(swap! rf-db/app-db dissoc :auth/current-user)
+                    #(swap! rf-db/app-db session/account-changed (assoc ada :user/display-name "Ada King"))
+                    #(swap! rf-db/app-db session/logged-out)
                     #(swap! rf-db/app-db assoc :unrelated 2)
-                    #(swap! rf-db/app-db assoc :auth/current-user ada)])))))
+                    #(swap! rf-db/app-db session/account-changed ada)])))))
 
 
 (deftest asking-for-everyone

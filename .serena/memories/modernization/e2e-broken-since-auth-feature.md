@@ -7,7 +7,7 @@ out-of-scope-for-modernization gap; the user asked to actually fix it
 Root cause (unchanged from the original diagnosis): the password-login
 feature (`AUTH_DESIGN.md` Stages 2-5, commits `e3508bba`..`90b9e020`)
 changed app boot to require an authenticated session before the nav
-renders - `athens.boot` dispatches `:auth/check-session-then-boot` before
+renders - `athens.boot` runs `athens.features.login.core/check` before
 it connects; on a 401 `athens.views` reactively swaps to the
 login/bootstrap page instead of showing the app. Neither
 `test/e2e`'s Playwright fixtures nor `scripts/playwright-boot-check.mjs`

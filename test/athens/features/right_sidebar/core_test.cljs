@@ -10,6 +10,7 @@
     [athens.events]
     [athens.features.graph.core           :as graph]
     [athens.features.right-sidebar.core   :as sidebar]
+    [athens.features.session.core         :as session]
     [athens.lib.undo.core                 :as undo]
     [athens.self-hosted.presence.events]
     [cljs.test                            :refer-macros [deftest is testing use-fixtures]]
@@ -59,8 +60,9 @@
     (reset! sent [])
     (rf/reg-fx :athens.features.sync.impl.effects/send! #(swap! sent conj %))
     (reset! rf-db/app-db
-            (undo/reset {:auth/current-user       {:user/uid "ada" :user/display-name "Ada"}
-                         :remote/rollback-tx-data {}}))
+            (-> {:remote/rollback-tx-data {}}
+                (session/account-changed {:user/uid "ada" :user/display-name "Ada"})
+                (undo/reset)))
     (check)))
 
 
@@ -182,7 +184,7 @@
     (fn []
       (sidebar/open-item! [:page "Red"])
       (testing "has a sidebar of their own"
-        (swap! rf-db/app-db assoc-in [:auth/current-user :user/display-name] "Bob")
+        (swap! rf-db/app-db #(session/account-changed % (assoc (session/me %) :user/display-name "Bob")))
         (rf/clear-subscription-cache!)
         (is (false? (sidebar/open?)))
         (is (= [] (shown)))))))

@@ -59,7 +59,9 @@ exists. For the others, the last column says where that code is.
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/` | the types that people make: their properties, typed blocks, what their pages and menus show | in place |
 | `features/queries/` | queries: blocks that list what meets their conditions, as a table, a board or a list, and their pins in the left sidebar | in place, the pinned section in `views/left_sidebar` |
-| `features/account/` | login, invites, tokens, settings | `events/auth.cljs`, `views/pages/auth.cljs`, `settings.cljs` |
+| `features/session/` | what the server said about who is here: the account, the services of this Athens, the parts that are on | in place |
+| `features/login/` | asking who is signed in, the login page, the first account, an invite, logging out | in place |
+| `features/account/` | the profile, members and invites, tokens, the switches and status of the instance | `events/auth.cljs`, `settings.cljs` |
 | `features/graph/` | reading the graph in the browser | in place |
 | `features/graphs/` | the graphs that someone is in: making one, naming it, and going from one to another | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |

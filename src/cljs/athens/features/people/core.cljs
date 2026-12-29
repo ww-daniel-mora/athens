@@ -9,6 +9,7 @@
   such as an event handler."
   (:require
     [athens.events.users   :as users]
+    [athens.features.session.core :as session]
     [athens.lib.links.core :as links]
     [clojure.string        :as str]
     [re-frame.core         :as rf]))
@@ -19,7 +20,7 @@
   ([]
    @(rf/subscribe [::me]))
   ([db]
-   (:user/display-name (:auth/current-user db))))
+   (:user/display-name (session/me db))))
 
 
 (defn- names

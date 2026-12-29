@@ -9,6 +9,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.notifications.core   :as notifications]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.util                          :as util]
     [cljs.test                            :refer-macros [async deftest is use-fixtures]]
     [datascript.core                      :as d]
@@ -47,10 +48,10 @@
              (reset! saved {:dsdb @db/dsdb :app-db @rf-db/app-db :restore (rf/make-restore-fn) :toast util/toast :store util/local-storage-set!})
              (set! util/local-storage-set! (constantly nil))
              (rf/reg-fx :athens.features.sync.impl.effects/send! (constantly nil))
-             (reset! rf-db/app-db {:auth/instance-features {:notifications true :comments true}
-                                   :selected-db            {:url "here"}
-                                   :auth/current-user      {:user/uid "u1" :user/display-name "alice"}
-                                   :users/directory        [{:user/display-name "alice"} {:user/display-name "bob"}]})
+             (reset! rf-db/app-db (-> {:selected-db     {:url "here"}
+                                       :users/directory [{:user/display-name "alice"} {:user/display-name "bob"}]}
+                                      (session/parts-changed {:notifications true :comments true})
+                                      (session/account-changed {:user/uid "u1" :user/display-name "alice"})))
              (d/reset-conn! db/dsdb (records/graph (records/pages server)))
              (graph/forget!)
              (graph/told! @db/dsdb {:put (records/pages server)} {:put (records/pages server)})

@@ -13,6 +13,7 @@
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.own-edits.core       :as own-edits]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.features.sync.core            :as sync]
     [athens.features.sync.impl.client     :as client]
     [athens.lib.undo.core                 :as undo]
@@ -363,7 +364,7 @@
                          (rf/dispatch-sync (sync/log-out [::went]))
                          (js/Promise. (fn [resolve] (js/setTimeout resolve 100))))]
            (rf/reg-event-fx ::went (fn [_ _] (swap! went inc) nil))
-           (swap! rf-db/app-db assoc :auth/current-user {:user/uid "ann"} :selected-db {:url "http://here"})
+           (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid "ann"}) (assoc :selected-db {:url "http://here"})))
            (-> (ask false)
                (.then #(do (is (= [0 1] [(count @asked) @went]) "nothing to lose")
                            (kept-edits/read owner)))

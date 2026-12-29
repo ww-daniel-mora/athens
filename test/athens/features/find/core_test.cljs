@@ -1,6 +1,7 @@
 (ns athens.features.find.core-test
   (:require
     [athens.features.find.core :as find]
+    [athens.features.session.core :as session]
     [cljs.test                 :refer [async deftest is use-fixtures]]
     [re-frame.core             :as rf]
     [re-frame.db               :as rf-db]))
@@ -70,7 +71,7 @@
 
 (defn- with-search-by-meaning!
   [enabled?]
-  (reset! rf-db/app-db {:auth/search-by-meaning-enabled? enabled?}))
+  (reset! rf-db/app-db (session/signed-in {} {:search-by-meaning-enabled enabled?})))
 
 
 (deftest finds-blocks-by-what-they-mean

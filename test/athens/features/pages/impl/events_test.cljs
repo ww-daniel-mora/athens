@@ -9,6 +9,7 @@
     [athens.features.graph.core           :as graph]
     [athens.features.pages.impl.events    :as events]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.lib.dates.core                :as dates]
     [athens.lib.undo.core                 :as undo]
     [athens.self-hosted.presence.events]
@@ -42,8 +43,9 @@
     (rf/reg-fx :athens.features.sync.impl.effects/send! identity)
     (rf/reg-fx :navigate! identity)
     (reset! rf-db/app-db
-            (undo/reset {:auth/current-user       {:user/uid "ada" :user/display-name "Ada"}
-                         :remote/rollback-tx-data {}}))
+            (-> {:remote/rollback-tx-data {}}
+                (session/account-changed {:user/uid "ada" :user/display-name "Ada"})
+                (undo/reset)))
     (check)))
 
 

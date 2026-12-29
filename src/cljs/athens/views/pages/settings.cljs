@@ -12,7 +12,9 @@
     [athens.events.auth]
     [athens.features.graphs.core :as graphs]
     [athens.features.install.core :as install]
+    [athens.features.login.core :as login]
     [athens.features.notifications.core :as notifications]
+    [athens.features.session.core :as session]
     [athens.self-hosted.presence.events]
     [athens.subs]
     [athens.util :as util]
@@ -144,33 +146,33 @@
   a per-user preference like browser-preferences-comp above) - every account
   on this instance sees the same value for these, set here."
   []
-  (let [features (subscribe [:auth/instance-features])]
-    (fn []
+  (fn []
+    (let [features (session/parts)]
       [settings-card {:title "Experimental features"
                       :glance "Instance-wide"
                       :help "These apply to every account on this instance, not just yours."}
        [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked (:queries @features)
+        [:> SimpleSwitch {:isChecked (:queries features)
                           :onChange #(dispatch [:auth/update-instance-feature! :queries %])}
          "Queries"]]
        [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked (:reactions @features)
+        [:> SimpleSwitch {:isChecked (:reactions features)
                           :onChange #(dispatch [:auth/update-instance-feature! :reactions %])}
          "Reactions"]]
        [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked (:notifications @features)
+        [:> SimpleSwitch {:isChecked (:notifications features)
                           :onChange #(dispatch [:auth/update-instance-feature! :notifications %])}
          "Notifications"]]
        [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked (:properties @features)
+        [:> SimpleSwitch {:isChecked (:properties features)
                           :onChange #(dispatch [:auth/update-instance-feature! :properties %])}
          "Properties"]]
        [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked (:cover-photo @features)
+        [:> SimpleSwitch {:isChecked (:cover-photo features)
                           :onChange #(dispatch [:auth/update-instance-feature! :cover-photo %])}
          "Cover Photo"]]
        [:> (.-Root Field)
-        [:> SimpleSwitch {:isChecked (:comments @features)
+        [:> SimpleSwitch {:isChecked (:comments features)
                           :onChange #(dispatch [:auth/update-instance-feature! :comments %])}
          "Comments"]]])))
 
@@ -268,8 +270,8 @@
   []
   (let [open? (r/atom false)]
     (fn []
-      (when (and @(subscribe [:auth/oidc-enabled?])
-                 (= :password (:user/auth-method @(subscribe [:auth/current-user]))))
+      (when (and (session/can? :single-sign-on)
+                 (= :password (:user/auth-method (session/me))))
         (if @open?
           [connect-form #(reset! open? false)]
           [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick #(reset! open? true)}
@@ -278,38 +280,38 @@
 
 (defn account-comp
   []
-  (let [user         (subscribe [:auth/current-user])
-        color        (subscribe [:color])
+  (let [color        (subscribe [:color])
         display-name (r/atom nil)]
     (fn []
-      (when (nil? @display-name)
-        (reset! display-name (:user/display-name @user)))
-      [settings-card {:title "Profile"
-                      :glance (:user/display-name @user)}
-       [:> Flex {:align "center" :gap "0.9rem"}
-        [:> SimpleAvatar {:name (:user/display-name @user) :bg @color}]
-        [:> Input {:width "12rem"
-                   :enterKeyHint "done"
-                   :aria-label "Display name"
-                   :value (or @display-name "")
-                   :onChange #(reset! display-name (.. % -target -value))}]
-        [color-picker-comp @color]]
-       [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
-        [:> Box
-         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Email"]
-         [:> Text {:fontSize "sm"} (:user/email @user)]]
-        [:> Box
-         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Role"]
-         [:> Text {:fontSize "sm"} (name (or (:user/role @user) :member))]]
-        [:> Box
-         [:> Text {:textStyle "overline" :color "foreground.secondary"} "Signed in with"]
-         [:> Text {:fontSize "sm"} (case (:user/auth-method @user)
-                                     :oidc "Single sign-on"
-                                     "Password")]]]
-       [connect-comp]
-       [:> Flex {:gap 2}
-        [:> Button {:size "sm" :onClick #(dispatch [:auth/update-profile! @display-name])} "Save name"]
-        [:> Button {:size "sm" :variant "outline" :onClick #(dispatch [:auth/logout!])} "Log out"]]])))
+      (let [user (session/me)]
+        (when (nil? @display-name)
+          (reset! display-name (:user/display-name user)))
+        [settings-card {:title "Profile"
+                        :glance (:user/display-name user)}
+         [:> Flex {:align "center" :gap "0.9rem"}
+          [:> SimpleAvatar {:name (:user/display-name user) :bg @color}]
+          [:> Input {:width "12rem"
+                     :enterKeyHint "done"
+                     :aria-label "Display name"
+                     :value (or @display-name "")
+                     :onChange #(reset! display-name (.. % -target -value))}]
+          [color-picker-comp @color]]
+         [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
+          [:> Box
+           [:> Text {:textStyle "overline" :color "foreground.secondary"} "Email"]
+           [:> Text {:fontSize "sm"} (:user/email user)]]
+          [:> Box
+           [:> Text {:textStyle "overline" :color "foreground.secondary"} "Role"]
+           [:> Text {:fontSize "sm"} (name (or (:user/role user) :member))]]
+          [:> Box
+           [:> Text {:textStyle "overline" :color "foreground.secondary"} "Signed in with"]
+           [:> Text {:fontSize "sm"} (case (:user/auth-method user)
+                                       :oidc "Single sign-on"
+                                       "Password")]]]
+         [connect-comp]
+         [:> Flex {:gap 2}
+          [:> Button {:size "sm" :onClick #(dispatch [:auth/update-profile! @display-name])} "Save name"]
+          [:> Button {:size "sm" :variant "outline" :onClick #(dispatch (login/log-out))} "Log out"]]]))))
 
 
 (defn- invite-form
@@ -318,7 +320,7 @@
         email (r/atom "")
         role  (r/atom "member")]
     (fn []
-      (let [smtp-enabled? @(subscribe [:auth/smtp-enabled?])]
+      (let [smtp-enabled? (session/can? :email)]
         [:> Flex {:gap 2 :align "center" :wrap "wrap"}
          [:> NativeSelectRoot {:width "8rem"}
           [:> NativeSelectField {:aria-label "Invitation type"
@@ -413,7 +415,7 @@
           invites (subscribe [:auth/invites])
           invite-url (subscribe [:auth/just-created-invite-url])
           error (subscribe [:auth/error])
-          current-uid (:user/uid @(subscribe [:auth/current-user]))]
+          current-uid (:user/uid (session/me))]
       [settings-card {:title "Members & invitations"
                       :glance (let [n (count @users)] (str n (if (= 1 n) " member" " members")))
                       :help "Invite-only: anyone you invite still needs to accept it before they can log in."}
@@ -502,7 +504,7 @@
 
 (defn page
   []
-  (let [admin? @(subscribe [:auth/admin?])
+  (let [admin? (session/admin?)
         open?  @(subscribe [:settings/open?])]
     [:> SettingsShell
      {:open           (boolean open?)

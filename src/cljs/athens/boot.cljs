@@ -5,8 +5,8 @@
   param, used to share a link to a specific remote graph."
   (:require
     [athens.db                          :as db]
-    [athens.events.auth]
     [athens.events.users]
+    [athens.features.login.core         :as login]
     [athens.features.notifications.core :as notifications]
     [athens.features.sync.core          :as sync]
     [athens.features.types.core         :as types]
@@ -37,7 +37,7 @@
 
 
 (sync/on-change! :unreachable (fn [{:keys [then]}]
-                                [[:auth/verify-session-or-redirect then]
+                                [(login/check-again then)
                                  [:stage/fail-db-load]]))
 
 
@@ -86,7 +86,7 @@
                     [:loading/set]]
        :async-flow {:id             :boot-async-flow
                     :db-path        [:async-flow :boot/desktop]
-                    :first-dispatch [:auth/check-session-then-boot selected-db]
+                    :first-dispatch (login/check selected-db)
                     :rules          [;; if nth time, remember dark/light theme
                                      {:when       :seen?
                                       :events     :stage/success-db-load

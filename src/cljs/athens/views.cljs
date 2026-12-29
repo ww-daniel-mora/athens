@@ -7,7 +7,6 @@
     ["/theme/theme" :refer [theme]]
     ["@chakra-ui/react" :refer [Box ChakraProvider Flex VStack HStack Spinner Center]]
     [athens.config]
-    [athens.events.auth]
     [athens.features.bottom-bar.view    :as bottom-bar.view]
     [athens.features.comments.core      :as comments]
     [athens.features.comments.view      :as comments.view]
@@ -16,19 +15,20 @@
     [athens.features.graphs.view        :as graphs.view]
     [athens.features.help.view          :as help.view]
     [athens.features.link-offers.view   :as link-offers.view]
+    [athens.features.login.view         :as login.view]
     [athens.features.notifications.view :as notifications.view]
     [athens.features.page-history.core  :as page-history]
     [athens.features.page-history.view  :as page-history.view]
     [athens.features.pages.core         :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.right-sidebar.view :as right-sidebar.view]
+    [athens.features.session.core       :as session]
     [athens.features.types.view         :as types.view]
     [athens.subs]
     [athens.util                        :refer [ToastContainer]]
     [athens.views.app-toolbar           :as app-toolbar]
     [athens.views.athena                :refer [athena-component]]
     [athens.views.left-sidebar.core     :as left-sidebar]
-    [athens.views.pages.auth            :as auth-pages]
     [athens.views.pages.settings        :as settings]
     [re-frame.core                      :as rf]))
 
@@ -39,7 +39,6 @@
   []
   (let [loading        (rf/subscribe [:loading?])
         boot-ready?    (rf/subscribe [:boot/ready?])
-        auth-status    (rf/subscribe [:auth/status])
         settings-open? (rf/subscribe [:settings/open?])
         current-route  (rf/subscribe [:current-route])]
     (fn []
@@ -92,9 +91,10 @@
             (cond
               ;; Checked before @loading: a logged-out visitor should see
               ;; the login/invite page, not an indefinite boot spinner - see
-              ;; athens.events.auth's :auth/status docstring.
-              (= @auth-status :unauthenticated)
-              [auth-pages/standalone-page]
+              ;; boot waits for a connection
+              ;; that such a visitor does not get.
+              (= (session/status) :signed-out)
+              [login.view/page]
 
               (graphs/closed?)
               [graphs.view/closed]

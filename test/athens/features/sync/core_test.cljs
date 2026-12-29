@@ -9,12 +9,12 @@
     [athens.common-events.resolver.atomic :as atomic-resolver]
     [athens.db                            :as db]
     [athens.events]
-    [athens.events.auth]
     [athens.events.users]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.records.core         :as records]
+    [athens.features.session.core         :as session]
     [athens.features.sync.core            :as sync]
     [athens.lib.undo.core                 :as undo]
     [athens.router]
@@ -161,7 +161,7 @@
   "Connects as a new account and returns a promise for when the graph came."
   []
   (let [graph @db/dsdb]
-    (swap! rf-db/app-db #(assoc % :auth/current-user {:user/uid (str (random-uuid))} :selected-db server))
+    (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
     (rf/dispatch (sync/connect server))
     (shake-hands! 1 #(graph-comes! graph "log" 1))))
 
@@ -258,8 +258,8 @@
              (let [seen (atom [])]
                (rf/reg-event-fx :stage/success-db-load (fn [_ _] (swap! seen conj :graph-received) nil))
                (rf/reg-event-fx :stage/fail-db-load (fn [_ _] (swap! seen conj :load-failed) nil))
-               (rf/reg-event-fx :auth/verify-session-or-redirect (fn [_ [_ then]] (swap! seen conj [:verify then]) nil))
-               (rf/reg-event-fx :auth/session-invalid (fn [_ _] (swap! seen conj :login) nil))
+               (rf/reg-event-fx :athens.features.login.impl.events/check-again (fn [_ [_ then]] (swap! seen conj [:verify then]) nil))
+               (rf/reg-event-fx :athens.features.login.impl.events/ended (fn [_ _] (swap! seen conj :login) nil))
                (rf/reg-event-fx :users/directory-fetched (fn [_ [_ users]] (swap! seen conj [:users users]) nil))
                (rf/reg-event-fx :alert/js (fn [_ [_ text]] (swap! seen conj [:alert text]) nil))
                (rf/reg-event-fx :navigate (fn [_ [_ to]] (swap! seen conj [:navigate to]) nil))
@@ -327,8 +327,8 @@
              (let [theirs (server-with (atomic-ops/make-page-new-op "Theirs"))
                    owner  (atom nil)
                    kept   (common-events/build-atomic-event (atomic-ops/make-block-save-op "b1" "left on the device"))]
-               (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
-               (reset! owner (str (get-in @rf-db/app-db [:auth/current-user :user/uid]) " " (:url server)))
+               (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
+               (reset! owner (str (:user/uid (session/me @rf-db/app-db)) " " (:url server)))
                (sync/on-change! :connected (constantly []))
                (-> (kept-edits/read @owner)
                    (.then #(do (kept-edits/keep-only! @owner [kept])
@@ -388,7 +388,7 @@
                             (say! (common-events/build-event-rejected (:event/id (last (sent :presence/hello))) "No" data)))]
                (rf/reg-event-fx ::told-refused (fn [_ [_ what]] (swap! told conj what) nil))
                (sync/on-change! :login-invalid (constantly [[::told-refused :login-invalid]]))
-               (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+               (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
                (rf/dispatch (sync/connect server))
                (-> (until "a socket" #(= 1 (count (:sockets @net))))
                    (.then #(do ((:open! (socket))) (reject {}) (soon)))
@@ -417,7 +417,7 @@
                (rf/reg-event-fx :alert/js (fn [_ [_ text]] (swap! alert conj text) nil))
                (swap! net assoc :healthy? false)
                (sync/on-change! :unreachable (fn [{:keys [then]}] [[::told-unreachable :unreachable] then]))
-               (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+               (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
                (rf/dispatch (sync/connect server))
                (-> (until "the failure" #(seq @alert))
                    (.then #(testing "tells, and says so when the event it was given is dispatched"
@@ -436,7 +436,7 @@
                    owner (atom nil)]
                (rf/reg-event-fx ::told-ended (fn [_ [_ what]] (swap! told conj what) nil))
                (-> (connect!)
-                   (.then #(do (reset! owner (str (get-in @rf-db/app-db [:auth/current-user :user/uid]) " " (:url server)))
+                   (.then #(do (reset! owner (str (:user/uid (session/me @rf-db/app-db)) " " (:url server)))
                                (sync/on-change! :disconnected (constantly [[::told-ended :disconnected]]))
                                (reset! event (save! "b1" "not answered"))
                                (until "the edit on the device" kept-edits/all-kept?)))
@@ -512,7 +512,7 @@
            (fn []
              (let [owner (atom nil)]
                (-> (connect!)
-                   (.then #(do (reset! owner (str (get-in @rf-db/app-db [:auth/current-user :user/uid]) " " (:url server)))
+                   (.then #(do (reset! owner (str (:user/uid (session/me @rf-db/app-db)) " " (:url server)))
                                ;; Keeps nothing until `read` is called again.
                                (kept-edits/forget-all! @owner)))
                    (.then #(do (testing "is safe when the server has every edit"
@@ -595,7 +595,7 @@
              (let [server-db @db/dsdb
                    ran       (atom nil)]
                (rf/reg-event-fx ::waited (fn [_ _] (reset! ran :handled) nil))
-               (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+               (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
                (rf/dispatch (sync/connect server))
                (-> (shake-hands! 1 #(say! (common-events/build-graph-loaded-event (records/pages server-db) "log" 1)))
                    (.then #(do (when-here/do! [[:page "Page"]]
@@ -694,7 +694,7 @@
                (rf/reg-event-fx ::went (fn [_ _] (swap! went inc) nil))
                (set! js/window.confirm #(do (swap! asked conj %) @answer))
                (-> (connect!)
-                   (.then #(do (reset! owner (str (get-in @rf-db/app-db [:auth/current-user :user/uid]) " " (:url server)))
+                   (.then #(do (reset! owner (str (:user/uid (session/me @rf-db/app-db)) " " (:url server)))
                                (rf/dispatch (sync/log-out [::went]))
                                (until "going" (fn [] (= 1 @went)))))
                    (.then #(do (testing "goes on at once when nothing would be lost"
@@ -798,7 +798,7 @@
                              (until "the health check" #(= n (count @answers))))]
                (rf/reg-event-fx ::told-slow (fn [_ [_ what]] (swap! told conj what) nil))
                (sync/on-change! :unreachable (constantly [[::told-slow :unreachable]]))
-               (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+               (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
                (-> (connect 1)
                    (.then #(do (testing "is connecting while the check waits"
                                  (is (= :connecting (sync/state @rf-db/app-db))))
@@ -830,7 +830,7 @@
   (async done
          (with-server done
            (fn []
-             (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+             (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
              (rf/dispatch-sync (sync/connect server))
              (rf/dispatch-sync (sync/disconnect))
              (-> (soon)
@@ -855,7 +855,7 @@
              (let [owner (atom nil)
                    event (atom nil)]
                (-> (connect!)
-                   (.then #(do (reset! owner (str (get-in @rf-db/app-db [:auth/current-user :user/uid]) " " (:url server)))
+                   (.then #(do (reset! owner (str (:user/uid (session/me @rf-db/app-db)) " " (:url server)))
                                (reset! event (save! "b1" "not answered"))
                                (until "the edit on the device" kept-edits/all-kept?)))
                    (.then #(do (rf/dispatch (sync/logged-out nil))
@@ -869,7 +869,7 @@
                                (sockets 2)))
                    (.then #(do ((:open! (socket)))
                                (is (not (sync/saved? @rf-db/app-db)))
-                               (rf/dispatch (sync/logged-out (get-in @rf-db/app-db [:auth/current-user :user/uid])))
+                               (rf/dispatch (sync/logged-out (:user/uid (session/me @rf-db/app-db))))
                                (soon)))
                    (.then #(do (testing "for a user, ends the connection"
                                  (is (= :disconnected (sync/state @rf-db/app-db)))
@@ -929,7 +929,7 @@
            (fn []
              (let [server-db @db/dsdb
                    said      (atom [])]
-               (swap! rf-db/app-db assoc :auth/current-user {:user/uid (str (random-uuid))} :selected-db server)
+               (swap! rf-db/app-db #(-> % (session/account-changed {:user/uid (str (random-uuid))}) (assoc :selected-db server)))
                (rf/dispatch (sync/connect server))
                (-> (shake-hands! 1 #(say! (common-events/build-graph-loaded-event (records/pages server-db) "log" 1)))
                    (.then #(do (graph/when-here! [[:page "Page"]] (fn [] (swap! said conj :here)) (fn [] (swap! said conj :not-here)))
