@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.48 (2026-12-29)
+
+### Feat
+
+- **status**: an admin sees whether the AI services answer
+
+### Fix
+
+- **link-offers**: a language model that does not answer is told
+
 ## v3.0.0-beta.47 (2026-12-29)
 
 ### Fix
