@@ -62,11 +62,13 @@ export const GraphSwitcher = ({ graphs, onLook, onOpen, onNew, onSettings }: Gra
       </Menu.Trigger>
       <Portal>
         {open && (
-          <Box position="fixed" inset={0} bg="blackAlpha.500" zIndex={2} display={{ md: 'none' }} aria-hidden />
+          <Box position="fixed" inset={0} bg="blackAlpha.500" zIndex="dropdown" display={{ md: 'none' }} aria-hidden />
         )}
         <Menu.Positioner css={sheetPopoverPositioner}>
           <Menu.Content
             css={sheetPopoverContent}
+            // Above the bar for editing, which stays while a block is edited.
+            zIndex={{ mdDown: 'dropdown' }}
             aria-label="Graphs"
             padding={1.5}
             bg="background.upper"
