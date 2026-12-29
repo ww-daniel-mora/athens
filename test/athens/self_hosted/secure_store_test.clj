@@ -105,13 +105,14 @@
             invite-by   #(:raw-token (secure-store/create-link-invite! store % :admin))]
         (testing "not after that admin was taken away"
           (let [removed (new-admin "removed@example.com")
-                kept    (invite-by removed)]
+                kept    (invite-by removed)
+                another (invite-by removed)]
             (secure-store/revoke-account! store first-admin removed)
             (is (= :invite-unavailable (domain-error #(join kept "again@example.com"))))
             (is (= :invite-unavailable
                    (domain-error #(secure-store/consume-oidc-invite!
-                                    store kept {:email "again@example.com" :display-name "Someone"
-                                                :issuer "https://id.example.com" :subject "again"}))))))
+                                    store another {:email "other@example.com" :display-name "Someone"
+                                                   :issuer "https://id.example.com" :subject "again"}))))))
         (testing "not after that admin was made a member"
           (let [demoted (new-admin "demoted@example.com")
                 kept    (invite-by demoted)]
