@@ -355,6 +355,26 @@
       },
       "Instance" : {
         "properties" : {
+          "aiServices" : {
+            "description" : "How each service that runs a model meets a small request from this server: `answers`, `refusesKey` for its key or the lack of one, `noAnswer`, or `off` when none is set up. `answers` does not show that its model works. Without them the rest of Athens works.",
+            "properties" : {
+              "embeddings" : {
+                "description" : "For the search by meaning.",
+                "enum" : [ "answers", "refusesKey", "noAnswer", "off" ],
+                "type" : "string"
+              },
+              "languageModel" : {
+                "enum" : [ "answers", "refusesKey", "noAnswer", "off" ],
+                "type" : "string"
+              },
+              "transcription" : {
+                "enum" : [ "answers", "refusesKey", "noAnswer", "off" ],
+                "type" : "string"
+              }
+            },
+            "required" : [ "languageModel", "transcription", "embeddings" ],
+            "type" : "object"
+          },
           "assetsBackend" : {
             "description" : "Where files are kept.",
             "enum" : [ "disk", "s3" ],
@@ -395,7 +415,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "version", "oidcEnabled", "smtpEnabled", "assetsBackend", "uploadLimitBytes", "metricsEnabled", "health" ],
+        "required" : [ "version", "oidcEnabled", "smtpEnabled", "assetsBackend", "uploadLimitBytes", "metricsEnabled", "health", "aiServices" ],
         "type" : "object"
       },
       "Invite" : {

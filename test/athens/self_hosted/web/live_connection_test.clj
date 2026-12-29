@@ -68,8 +68,10 @@
               op-log (op-log-helpers/new-op-log)
               config {:config {:in-memory? true
                                :http       {:port port}
+                               ;; Nothing listens on port 1.
+                               :language-model {:url "http://127.0.0.1:1/v1" :model "m"}
                                :fluree     (op-log-helpers/new-ledger)
-                               :assets     {:disk {:base-path (str (Files/createTempDirectory "athens-assets" (make-array FileAttribute 0)) "/")}}}}
+                               :assets     {:backend :disk :disk {:base-path (str (Files/createTempDirectory "athens-assets" (make-array FileAttribute 0)) "/")}}}}
               opened (component/start (assoc (graphs/new-graphs) :config config :metrics {}))
               server (component/start
                        (web/map->WebServer
@@ -527,6 +529,13 @@
 (defn- status
   [method path cookie & [body headers]]
   (.statusCode (request method path cookie body headers)))
+
+
+(deftest an-ai-service-that-does-not-answer
+  (testing "shows in the status for an admin"
+    (is (= "noAnswer" (get-in (body (request "GET" "/api/v1/admin/instance" (login "alice") nil)) [:aiServices :languageModel]))))
+  (testing "does not take Athens offline"
+    (is (= 200 (status "GET" "/health-check" nil)))))
 
 
 (def ^:private graph-paths

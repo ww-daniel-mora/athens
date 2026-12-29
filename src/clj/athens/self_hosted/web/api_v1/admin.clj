@@ -158,22 +158,29 @@
           (or (expected-error-response ex) (throw ex)))))))
 
 
+(def ^:private state-names
+  "What the API calls the states of `ai-service/state`."
+  {:answers "answers" :refuses-key "refusesKey" :no-answer "noAnswer" :off "off"})
+
+
 (defn- instance-status-handler
   [store invitation-mailer datascript op-log config]
-  (fn [{:keys [actor]}]
-    (try
-      (accounts/require-admin! store (:user/uid actor))
-      {:status 200
-       :body   {:version            (version/current)
-                :oidc-enabled?      (boolean (get-in config [:config :oidc]))
-                :smtp-enabled?      (mailer/enabled? invitation-mailer)
-                :assets-backend     (-> config :config :assets :backend)
-                :upload-limit-bytes (or (-> config :config :assets :max-upload-bytes)
-                                        web.assets/default-max-upload-bytes)
-                :metrics-enabled?   (boolean (-> config :config :metrics :enabled?))
-                :health             (health/check datascript op-log store)}}
-      (catch ExceptionInfo ex
-        (or (expected-error-response ex) (throw ex))))))
+  (let [ask-ai-services (health/ai-services-check (:config config))]
+    (fn [{:keys [actor]}]
+      (try
+        (accounts/require-admin! store (:user/uid actor))
+        {:status 200
+         :body   {:version            (version/current)
+                  :oidc-enabled?      (boolean (get-in config [:config :oidc]))
+                  :smtp-enabled?      (mailer/enabled? invitation-mailer)
+                  :assets-backend     (-> config :config :assets :backend)
+                  :upload-limit-bytes (or (-> config :config :assets :max-upload-bytes)
+                                          web.assets/default-max-upload-bytes)
+                  :metrics-enabled?   (boolean (-> config :config :metrics :enabled?))
+                  :health             (health/check datascript op-log store)
+                  :ai-services        (update-vals (ask-ai-services) state-names)}}
+        (catch ExceptionInfo ex
+          (or (expected-error-response ex) (throw ex)))))))
 
 
 (defn routes
