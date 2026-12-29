@@ -52,7 +52,7 @@ export const GraphSwitcher = ({ graphs, onOpen, onNew, onSettings }: GraphSwitch
           <GraphTile name={here.name} color={here.color} size={26} />
           <VisuallyHidden>Graph:</VisuallyHidden>
           <Box as="span" minWidth={0} textAlign="start" lineHeight="short">
-            <Text as="span" display="block" fontWeight="semibold" truncate>{here.name}</Text>
+            <Text as="span" display="block" color="foreground.primary" fontWeight="semibold" truncate>{here.name}</Text>
             <Text as="span" display="block" color="foreground.secondary" fontSize="xs" fontWeight="normal" truncate>{here.people}</Text>
           </Box>
           <ChevronDownIcon color="foreground.secondary" boxSize={3.5} />

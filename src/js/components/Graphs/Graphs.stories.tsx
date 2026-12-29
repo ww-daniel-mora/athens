@@ -46,7 +46,7 @@ export const SwitcherOpen = meta.story({
 });
 
 export const NewGraph = meta.story({
-  render: () => <GraphForm open isNew colors={COLORS} onSave={onSave} onClose={onClose} />,
+  render: () => <GraphForm open isNew name="" color="blue" colors={COLORS} people={[]} onSave={onSave} onClose={onClose} />,
   play: async ({ userEvent }) => {
     await expect(await screen.findByRole('button', { name: 'Make graph' })).toBeDisabled();
     await userEvent.type(screen.getByLabelText('Name'), ' Garden ');

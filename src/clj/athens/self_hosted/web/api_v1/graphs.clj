@@ -42,7 +42,7 @@
   "`ledger` is that of the first graph."
   [store ledger]
   ["/graphs"
-   (merge actor/session-only {:tags ["Graphs"]})
+   (merge actor/session-only {:tags ["Graphs"] :of-account true})
    [""
     {:get  {:openapi     {:operationId "listGraphs"}
             :summary     "The graphs that you are in, the oldest first"

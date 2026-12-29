@@ -427,7 +427,9 @@
                           (web.errors/wrap-unavailable
                             (make-graphs-handler api secure-store graphs
                                                  #(let [{:keys [ws api]} (graph-handler %)]
-                                                    (compojure/routes ws api))))
+                                                    (compojure/routes (make-health-check-route (:datascript %) (:op-log %) secure-store)
+                                                                      ws
+                                                                      api))))
                           ws
                           api)
         (web.oidc/wrap-oidc oidc)

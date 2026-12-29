@@ -39,5 +39,5 @@
   [color]
   (let [style (.. js/document -documentElement -style)]
     (if color
-      (.setProperty style "--graph-color" (str "var(--chakra-colors-graph-" (name color) ")"))
+      (.setProperty style "--graph-color" (str "var(--chakra-colors-graph\\." (name color) ")"))
       (.removeProperty style "--graph-color"))))

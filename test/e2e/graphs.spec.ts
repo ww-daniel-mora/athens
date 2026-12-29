@@ -12,7 +12,8 @@ const newGraph = async (page: Page, name: string, color: string) => {
     const form = page.getByRole('dialog', { name: 'New graph' });
     await form.getByLabel('Name').fill(name);
     // The input itself is hidden in its colored tile.
-    await form.getByRole('radio', { name: color }).check({ force: true });
+    await form.locator('label').filter({ has: page.getByRole('radio', { name: color }) }).click();
+    await expect(form.getByRole('radio', { name: color })).toBeChecked();
     await form.getByRole('button', { name: 'Make graph' }).click();
     await expect(page).toHaveURL(/\/g\/[a-z0-9]+\/(#.*)?$/);
     await ready(page);

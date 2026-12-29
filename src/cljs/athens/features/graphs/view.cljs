@@ -28,12 +28,12 @@
     [:> GraphForm
      {:open     (some? about)
       :isNew    (= :new about)
-      :name     graph-name
-      :color    (some-> color name)
+      :name     (or graph-name "")
+      :color    (name (or color (first graphs/colors)))
       :colors   (clj->js graphs/colors)
-      :people   (clj->js names)
+      :people   (clj->js (vec names))
       :readOnly (= :member role)
-      :onSave   (fn [graph-name color] (graphs/save! {:name graph-name :color color}))
+      :onSave   (fn [new-name new-color] (graphs/save! {:name new-name :color new-color}))
       :onClose  #(graphs/show-form! nil)}]))
 
 

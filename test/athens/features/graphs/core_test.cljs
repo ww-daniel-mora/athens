@@ -75,7 +75,7 @@
 (deftest the-color-of-the-page
   (testing "is that of the open graph"
     (with-graphs "/g/k7m2/" [notes book]
-      #(is (= "var(--chakra-colors-graph-red)"
+      #(is (= "var(--chakra-colors-graph\\.red)"
               (.. js/document -documentElement -style (getPropertyValue "--graph-color")))))))
 
 

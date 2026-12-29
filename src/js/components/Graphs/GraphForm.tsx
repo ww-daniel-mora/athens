@@ -8,12 +8,12 @@ export interface GraphFormProps {
   open: boolean;
   /** Whether it is for a graph that is not there yet. */
   isNew: boolean;
-  name?: string;
-  color?: GraphColor;
-  /** The colors to choose from. The first is that of a new graph. */
+  name: string;
+  color: GraphColor;
+  /** The colors to choose from. */
   colors: GraphColor[];
   /** The names of who is in it, for a graph that is there. */
-  people?: string[];
+  people: string[];
   /** For someone who may not change it. */
   readOnly?: boolean;
   onSave: (name: string, color: GraphColor) => void;
@@ -23,16 +23,16 @@ export interface GraphFormProps {
 const LONGEST = 60;
 
 /** The name, the color and the people of a graph. */
-export const GraphForm = ({ open, isNew, name = '', color, colors, people = [], readOnly = false, onSave, onClose }: GraphFormProps) => {
+export const GraphForm = ({ open, isNew, name, color, colors, people, readOnly = false, onSave, onClose }: GraphFormProps) => {
   const [newName, setNewName] = React.useState(name);
-  const [newColor, setNewColor] = React.useState<GraphColor>(color ?? colors[0]);
+  const [newColor, setNewColor] = React.useState<GraphColor>(color);
   const input = React.useRef<HTMLInputElement>(null);
   useBackCloses(open, onClose);
 
   React.useEffect(() => {
     if (!open) return;
     setNewName(name);
-    setNewColor(color ?? colors[0]);
+    setNewColor(color);
     // Only what it opens with: a new list of graphs does not undo what someone typed.
   }, [open]);
 
@@ -72,7 +72,8 @@ export const GraphForm = ({ open, isNew, name = '', color, colors, people = [], 
                         <RadioCard.Item
                           key={choice}
                           value={choice}
-                          flex="none"
+                          position="relative"
+                        flex="none"
                           width="44px"
                           height="44px"
                           border="none"

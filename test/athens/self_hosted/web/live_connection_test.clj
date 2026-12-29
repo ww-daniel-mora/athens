@@ -534,7 +534,7 @@
   [["GET" "api/v1/pages"] ["GET" "api/v1/blocks"] ["GET" "api/v1/links"] ["GET" "api/v1/comments"]
    ["GET" "api/v1/users"] ["GET" "api/v1/assets/abc"] ["GET" "api/v1/pages/Secret/history"]
    ["POST" "api/v1/ops" {:ops [{:type "page/new" :title "Mine now"}]}]
-   ["POST" "api/v1/mentions" {:text "Secret"}] ["GET" "ws"]])
+   ["POST" "api/v1/mentions" {:text "Secret"}] ["GET" "ws"] ["GET" "health-check"]])
 
 
 (deftest a-new-graph-is-there-for-its-maker-only
@@ -552,6 +552,7 @@
     (is (re-matches #"/g/[a-z0-9]{12}/" address))
     (testing "its maker reads it at its address, and not at that of the first graph"
       (is (= 200 (status "GET" (str address "api/v1/pages/Secret") bob)))
+      (is (= 200 (status "GET" (str address "health-check") bob)) "the app asks this before it connects")
       (is (= 404 (status "GET" "/api/v1/pages/Secret" bob))))
     (testing "for an admin, for nobody, and with a token of its maker, it is as if there were none"
       (let [token {"Authorization" (str "Bearer " (:token/value (secure-store/create-api-token! *store* "bob" {:access :write})))}
@@ -595,7 +596,8 @@
   (doseq [address ["/g/aaaaaaaaaaaa/" (:address (new-graph! (login "bob") "Work"))]]
     (is (= 200 (status "GET" address nil)))
     (is (= 401 (status "GET" (str address "api/v1/auth/session") nil)))
-    (is (= 200 (status "GET" (str address "api/v1/auth/session") (login "alice"))))))
+    (is (= 200 (status "GET" (str address "api/v1/auth/session") (login "alice"))))
+    (is (= 200 (status "GET" (str address "api/v1/graphs") (login "alice"))) "the app can tell that this graph is closed")))
 
 
 (deftest a-name-and-a-color-are-for-an-owner-to-change
