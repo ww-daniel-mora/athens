@@ -653,6 +653,15 @@
       :node/title))
 
 
+;; Some old graphs have a text on a page as well: joining the first block of a day to what
+;; is above it wrote the text there, where nobody sees it.
+(defn block?
+  "Whether entity `e` is a block, and not a page, a person or a file."
+  [db e]
+  (and (some? (v-by-ea db e :block/string))
+       (nil? (v-by-ea db e :node/title))))
+
+
 (defn get-page-title-from-eid
   [db eid]
   (-> db
