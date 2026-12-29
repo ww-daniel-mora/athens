@@ -296,7 +296,8 @@ const surfaces: Surface[] = [
             // From a page, so that nothing time-dependent is behind the dialog.
             await visitPage(page, NESTED_PAGE);
             if (phone) await openDrawer(page);
-            await page.getByRole('button', { name: 'Settings', exact: true }).click();
+            await page.getByTestId('account-menu').click();
+            await page.getByRole('menuitem', { name: /^Settings/ }).click();
             const dialog = page.getByRole('dialog').filter({ hasText: 'Settings' });
             await expect(dialog.getByRole('tab').first()).toBeVisible();
             await expect(dialog.getByText('e2e@athens.test')).toBeVisible();
@@ -383,7 +384,8 @@ test.beforeAll(async ({ browser }) => {
 // the full loads the surfaces do.
 const useDarkTheme = async (page: Page, phone: boolean) => {
     if (phone) await openDrawer(page);
-    await page.getByRole('button', { name: 'Toggle dark theme' }).click();
+    await page.getByTestId('account-menu').click();
+    await page.getByRole('menuitemcheckbox', { name: /^Dark theme/ }).click();
     await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
 };
 

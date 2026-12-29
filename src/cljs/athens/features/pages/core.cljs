@@ -23,6 +23,7 @@
     [athens.features.pages.impl.events      :as events]
     [athens.features.pages.impl.graph       :as graph-view]
     [athens.features.pages.impl.node-page   :as node-page]
+    [athens.features.pages.impl.page-menu   :as page-menu]
     [athens.features.pages.impl.route       :as route]
     [athens.lib.dates.core                  :as dates]
     [athens.router                          :as router]
@@ -51,6 +52,12 @@
     :graph [graph-view/page uid]
     :page  [node-page/page title {:size "sm"}]
     :block [block-page/page uid {:size "sm"}]))
+
+
+(defn page-menu
+  "Draws the button that opens the menu of the page `title`, as beside its title."
+  [title]
+  [page-menu/menu title false])
 
 
 (defn create!

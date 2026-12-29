@@ -13,8 +13,9 @@
 (defn global-shortcuts
   []
   (let [shortcuts (graph/shortcuts)
-        current-route (rf/subscribe [:current-route])
-        current-route-page-name (get-in @current-route [:path-params :title])
+        ;; An address names a page by its title, or by its uid.
+        current-route-page-name (or @(rf/subscribe [:current-route/page-title])
+                                    (graph/page-title @(rf/subscribe [:current-route/uid])))
         is-open? (left-sidebar-subs/get-widget-open? "shortcuts")]
     [:> Widget
      {:pr            4

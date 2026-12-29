@@ -249,6 +249,13 @@
         (is (re-find #"a text of blue" (drawn (pages/panel :block "blue00001" nil))))))))
 
 
+(deftest the-menu-of-a-page
+  (testing "`page-menu` draws the button that opens it"
+    (let [seen (atom nil)]
+      (drawn [:div {:ref #(when % (reset! seen %))} [pages/page-menu "Blue"]])
+      (is (some? (.querySelector @seen "button[aria-label='Page menu']"))))))
+
+
 (deftest the-editor-on-a-touch-screen
   (with-redefs [screen/coarse-pointer? (constantly true)]
     (signed-in

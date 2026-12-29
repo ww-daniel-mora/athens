@@ -41,6 +41,7 @@
   [draw]
   (let [items (sidebar/items)]
     [:> RightSidebar {:isOpen            (sidebar/open?)
+                      :onClose           sidebar/toggle!
                       :onResize          sidebar/set-width!
                       :rightSidebarWidth (sidebar/width)}
      (if (empty? items)

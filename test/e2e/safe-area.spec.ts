@@ -1,7 +1,7 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, isNarrow, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
-import { openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
+import { chooseInAccountMenu, openLeftSidebar, openSettings, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Nothing sits under a display cutout or the gesture bar.
 //
@@ -100,13 +100,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
     });
 
     await test.step('toast', async () => {
-        const button = page.locator('.toolbar').getByRole('button', { name: 'Hide comments' });
-        if (await button.isVisible()) {
-            await button.click();
-        } else {
-            await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
-            await page.getByRole('menuitem', { name: 'Hide comments' }).click();
-        }
+        await page.locator('.toolbar').getByRole('button', { name: 'Hide comments' }).click();
         const toast = page.locator('[data-scope="toast"][data-part="root"]').filter({ hasText: 'Comments hidden' });
         await expect(toast).toBeVisible();
         await waitForStableLayout(page);
@@ -118,16 +112,14 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         await openLeftSidebar(page);
         await waitForStableLayout(page);
         await insideSafeArea(page, 'first drawer row', page.getByRole('button', { name: 'Find or Create a Page' }));
-        const drawer = page.locator('footer').filter({ has: page.getByRole('button', { name: 'Settings' }) })
+        const drawer = page.locator('footer').filter({ has: page.getByTestId('account-menu') })
             .locator('xpath=ancestor::div[3]');
         await scrollToEnd(drawer);
-        await insideSafeArea(page, 'drawer theme button', page.getByRole('button', { name: 'Toggle dark theme' }));
-        await insideSafeArea(page, 'drawer settings button', page.getByRole('button', { name: 'Settings', exact: true }));
-        await insideSafeArea(page, 'drawer home link', page.getByRole('link', { name: 'Athens', exact: true }));
+        await insideSafeArea(page, 'account menu', page.getByTestId('account-menu'));
     });
 
     await test.step('settings dialog', async () => {
-        await page.getByRole('button', { name: 'Settings', exact: true }).click();
+        await openSettings(page);
         const dialog = page.getByRole('dialog').filter({ hasText: 'Settings' });
         await expect(dialog).toBeVisible();
         await waitForStableLayout(page);
@@ -145,11 +137,11 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         await waitForStableLayout(page);
         const header = drawer.getByRole('button', { name: title, exact: true });
         await insideSafeArea(page, 'sidebar item header', header);
-        await scrollToEnd(drawer);
+        await scrollToEnd(drawer.locator('.right-sidebar-content'));
         await insideSafeArea(page, 'last sidebar row', drawer.locator('.block-container:visible').last());
         // Below the last row come the item's own margins, which could hide a
         // missing padding: check where the sidebar's content ends, too.
-        const scroller = drawer.locator('xpath=./div[div[@aria-hidden="true"]]');
+        const scroller = drawer.locator('.right-sidebar-content');
         expect.soft(await endOfContent(scroller), 'end of sidebar content')
             .toBeLessThanOrEqual(480 - INSET.bottom + 0.5);
 
@@ -189,8 +181,7 @@ test('theme-color follows the in-app theme, whatever the OS scheme', async ({ pa
     };
 
     await matchesPage('#F6F6F6', 'rgb(246, 246, 246)');
-    await openLeftSidebar(page);
-    await page.getByRole('button', { name: 'Toggle dark theme' }).click();
+    await chooseInAccountMenu(page, /^Dark theme/);
     await matchesPage('#1A1A1A', 'rgb(26, 26, 26)');
     // Kept across a reload.
     await page.reload();

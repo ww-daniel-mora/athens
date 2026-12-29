@@ -130,16 +130,8 @@ test('a second thread survives a page reload as a real, persisted, independent t
 // reset to on with every reload because it lived outside :athens/persist.
 
 const commentChip = (page: Page) => page.locator('main .comment-chip');
-// Below 900px the toolbar folds its secondary actions, this one included,
-// into an overflow menu (AppToolbar.tsx).
-const toggleComments = async (page: Page) => {
-  if (page.viewportSize()!.width >= 900) {
-    await page.getByRole('button', { name: /comments$/i }).first().click();
-    return;
-  }
-  await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
-  await page.getByRole('menuitem', { name: /comments$/i }).click();
-};
+const toggleComments = (page: Page) =>
+  page.locator('.toolbar').getByRole('button', { name: /comments$/i }).click();
 
 // Titles of the person pages in the graph. Other specs on the same backend
 // create some (a second account, say), so tests compare before and after.

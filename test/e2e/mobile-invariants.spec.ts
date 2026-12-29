@@ -5,7 +5,7 @@ import {
     saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle, deleteCurrentPage,
 } from './utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from './types-utils';
-import { chooseOption, leftDrawer, openLeftSidebar, sidewaysScrollers, visit, visitPage, waitForStableLayout } from './state-utils';
+import { chooseInAccountMenu, chooseOption, leftDrawer, openLeftSidebar, openSettings, sidewaysScrollers, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // On every route and state below, on a touch screen:
 //   scroll    nothing scrolls sideways that is not meant to
@@ -267,8 +267,7 @@ const states: State[] = [
         name: 'settings',
         open: async page => {
             await visit(page, '/pages');
-            await openLeftSidebar(page);
-            await page.getByRole('button', { name: 'Settings', exact: true }).click();
+            await openSettings(page);
             const dialog = page.getByRole('dialog').filter({ hasText: 'Settings' });
             await expect(dialog.getByRole('tab').first()).toBeVisible();
             return [dialog];
@@ -331,13 +330,7 @@ const states: State[] = [
         name: 'help open',
         open: async page => {
             await visitPage(page, NESTED_PAGE);
-            const direct = page.locator('.toolbar').getByRole('button', { name: 'Help', exact: true });
-            if (await direct.isVisible()) {
-                await direct.click();
-            } else {
-                await page.locator('.toolbar').getByRole('button', { name: 'More' }).click();
-                await page.getByRole('menuitem', { name: 'Help' }).click();
-            }
+            await chooseInAccountMenu(page, /^Help/);
             const dialog = page.getByRole('dialog').filter({ hasText: 'Help' });
             await expect(dialog).toBeVisible();
             return [dialog];

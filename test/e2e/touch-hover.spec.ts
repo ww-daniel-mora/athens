@@ -33,15 +33,15 @@ const freshPage = async (page: Page, name: string, features: Record<string, bool
 
 test('holding a toolbar button names it, and does not press it', async ({ page }) => {
     await freshPage(page, 'hold toolbar');
-    const help = page.locator('.toolbar').getByRole('button', { name: 'Help' });
-    await hold(help, tooltip(page, 'Help'));
-    await expect(tooltip(page, 'Help')).toBeVisible();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const sidebar = page.locator('.toolbar').getByRole('button', { name: 'Show right sidebar' });
+    await hold(sidebar, tooltip(page, 'Show right sidebar'));
+    await expect(tooltip(page, 'Show right sidebar')).toBeVisible();
+    await expect(page.locator('#right-sidebar')).toHaveCount(0);
     // The next touch puts the name away, and a tap still presses.
     await page.locator('h1.page-title').tap({ position: { x: 1, y: 1 } });
-    await expect(tooltip(page, 'Help')).toBeHidden();
-    await help.tap();
-    await expect(page.getByRole('dialog').filter({ hasText: 'Help' })).toBeVisible();
+    await expect(tooltip(page, 'Show right sidebar')).toBeHidden();
+    await sidebar.tap();
+    await expect(page.locator('#right-sidebar')).toBeVisible();
 });
 
 test('a right sidebar item\'s buttons say what they do', async ({ page }) => {
@@ -113,9 +113,9 @@ test.describe('with a mouse', () => {
 
     test('hovering still names a toolbar button', async ({ page }) => {
         await freshPage(page, 'hover toolbar');
-        await page.locator('.toolbar').getByRole('button', { name: 'Help' }).hover();
-        await expect(tooltip(page, 'Help')).toBeVisible();
+        await page.locator('.toolbar').getByRole('button', { name: 'Show right sidebar' }).hover();
+        await expect(tooltip(page, 'Show right sidebar')).toBeVisible();
         await page.mouse.move(0, 300);
-        await expect(tooltip(page, 'Help')).toBeHidden();
+        await expect(tooltip(page, 'Show right sidebar')).toBeHidden();
     });
 });

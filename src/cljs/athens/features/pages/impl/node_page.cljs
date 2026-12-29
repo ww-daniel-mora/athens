@@ -3,19 +3,18 @@
     ["/components/Block/Anchor" :refer [Anchor]]
     ["/components/Block/Container" :refer [Container]]
     ["/components/Confirmation/Confirmation" :refer [Confirmation]]
-    ["/components/Icons/Icons" :refer [CalendarIcon ArrowRightOnBoxIcon EllipsisHorizontalIcon ExpandIcon GraphIcon BookmarkIcon BookmarkFillIcon TrashIcon TimeNowIcon]]
+    ["/components/Icons/Icons" :refer [CalendarIcon]]
     ["/components/Page/Page" :refer [Page PageHeader PageOverline PageHeaderImage PageBody PageFooter TitleContainer]]
     ["/components/References/References" :refer [PageReferences ReferenceBlock ReferenceGroup]]
-    ["@chakra-ui/react" :refer [Input Field Button Box HStack Portal IconButton Menu MenuItem BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
+    ["@chakra-ui/react" :refer [Input Field Button Box HStack BreadcrumbRoot BreadcrumbList BreadcrumbItem BreadcrumbLink BreadcrumbSeparator Text VStack]]
     [athens.common-db                   :as common-db]
     [athens.common-events.graph.ops     :as graph-ops]
     [athens.features.editor.core        :as editor]
     [athens.features.find.core          :as find]
     [athens.features.graph.core         :as graph]
     [athens.features.outline.core       :as outline]
-    [athens.features.page-history.core  :as page-history]
     [athens.features.pages.impl.events  :as events]
-    [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.pages.impl.page-menu :as page-menu]
     [athens.features.types.core         :as types]
     [athens.lib.dates.core              :as dates]
     [athens.lib.editor-elements.core    :as editor-elements]
@@ -28,7 +27,6 @@
     [athens.views.loading               :as loading]
     [clojure.string                     :as str]
     [re-frame.core                      :as rf :refer [dispatch subscribe]]
-    [re-frame.db                        :as rf-db]
     [reagent.core                       :as r])
   (:import
     (goog.events
@@ -198,80 +196,6 @@
    :alert/confirm-text   nil
    "Linked References"   true
    "Unlinked References" false})
-
-
-(defn menu-dropdown
-  [_node _daily-note? _on-daily-notes?]
-  (fn [node daily-note? on-daily-notes?]
-    (let [{:block/keys [uid]
-           sidebar :page/sidebar
-           title :node/title} node
-          ;; Not held over from the first render: the component stays mounted
-          ;; from one page to the next.
-          contains-item? (right-sidebar/shows? [:page title])]
-      [:> (.-Root Menu) {:size "sm"}
-       [:> (.-Trigger Menu) {:asChild true}
-        [:> IconButton {"aria-label"  "Page menu"
-                        :gridArea     "menu"
-                        :justifySelf  "flex-end"
-                        :size         "sm"
-                        :alignSelf    "center"
-                        :fontSize     "xs"
-                        :color        "foreground.secondary"
-                        :bg           "transparent"
-                        :borderRadius "full"
-                        :css           {"span" {:display "contents"}}}
-         [:> EllipsisHorizontalIcon]]]
-       [:> Portal
-        [:> (.-Positioner Menu)
-         [:> (.-Content Menu)
-          [:<> {}
-           (when on-daily-notes?
-             [:> MenuItem {:value   "open-page"
-                           :onClick #(router/navigate-page title %)}
-              [:> ExpandIcon]
-              "Open page"])
-           [:> MenuItem {:value    "open-in-sidebar"
-                         :onClick  #(right-sidebar/open-item! [:page title])
-                         :disabled contains-item?}
-            [:> ArrowRightOnBoxIcon]
-            "Open in Sidebar"]
-           (if sidebar
-             [:> MenuItem {:value "remove-shortcut" :onClick #(dispatch [:left-sidebar/remove-shortcut title])}
-              [:> BookmarkFillIcon]
-              "Remove Shortcut"]
-             [:> MenuItem {:value "add-shortcut" :onClick #(dispatch [:left-sidebar/add-shortcut title])}
-              [:> BookmarkIcon]
-              [:span "Add Shortcut"]])
-           (types/page-menu-items title)
-           [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
-            [:> GraphIcon]
-            "Show Local Map"]
-           [:> MenuItem {:value "page-history"
-                         :onClick #(page-history/open! title)}
-            [:> TimeNowIcon]
-            "Page history"]]
-          [:> (.-Separator Menu)]
-          [:> MenuItem {:value "delete-page"
-                        :onClick (fn []
-                                   (right-sidebar/remove-page! title)
-                                   ;; if page being deleted is open, navigate to back. A
-                                   ;; plain, one-off deref, not rf/subscribe - this onClick
-                                   ;; handler only fires later, imperatively, outside any
-                                   ;; Reagent render pass - see
-                                   ;; athens.features.editor.impl.keydown/textarea-key-down's
-                                   ;; own docstring for the full reasoning (first fixed
-                                   ;; there).
-                                   (let [app-db @rf-db/app-db]
-                                     (when (or (= (router/current-route-page-title-value app-db) title)
-                                               (= (router/current-route-uid-value app-db) uid))
-                                       (router/go-back!)))
-                                   ;; if daily note, delete page and remove from daily notes, otherwise just delete page
-                                   (if daily-note?
-                                     (dispatch [::events/delete-day uid title])
-                                     (dispatch [::events/delete title])))}
-           [:> TrashIcon]
-           "Delete Page"]]]]])))
 
 
 (defn ref-comp
@@ -499,7 +423,7 @@
                [parse-and-render (:title/local @state) uid])
 
              ;; Dropdown
-             [menu-dropdown node daily-note? on-daily-notes?]]]
+             [page-menu/menu title on-daily-notes?]]]
 
            (when @properties-enabled?
              [:> Button {:size "sm"

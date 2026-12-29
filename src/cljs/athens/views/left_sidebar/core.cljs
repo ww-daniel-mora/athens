@@ -1,11 +1,11 @@
 (ns athens.views.left-sidebar.core
   (:require
-    ["/components/Icons/Icons" :refer [CalendarNowIcon AllPagesIcon ContrastIcon SearchIcon GraphIcon SettingsIcon]]
+    ["/components/Icons/Icons" :refer [CalendarNowIcon AllPagesIcon SearchIcon GraphIcon]]
     ["/components/Layout/MainSidebar" :refer [MainSidebar]]
-    ["@chakra-ui/react" :refer [Button Flex VStack ButtonGroup Separator Link IconButton]]
+    ["@chakra-ui/react" :refer [Button Flex VStack ButtonGroup Separator]]
     [athens.features.pages.core :as pages]
     [athens.router   :as router]
-    [athens.util     :as util]
+    [athens.self-hosted.presence.views :as presence]
     [athens.views.left-sidebar.events]
     [athens.views.left-sidebar.pinned-queries :as pinned-queries]
     [athens.views.left-sidebar.shortcuts :as shortcuts]
@@ -30,12 +30,10 @@
 
 
 (defn left-sidebar
-  []
+  "`notifications` is their row among the ways around the graph."
+  [notifications]
   (let [current-route-name (rf/subscribe [:current-route/name])
         on-athena          #(rf/dispatch [:athena/toggle])
-        on-theme           #(rf/dispatch [:theme/toggle])
-        on-settings        (fn [_]
-                             (rf/dispatch [:settings/toggle-open]))
         route-name         @current-route-name
         is-open?          (left-sidebar-subs/get-sidebar-open?)]
     [:> MainSidebar {:isMainSidebarOpen is-open?}
@@ -61,48 +59,23 @@
                                                                                           (router/navigate :pages))]
 
        [route-button (= route-name :graph) "Map" (r/as-element [:> GraphIcon]) (fn [_]
-                                                                                 (router/navigate :graph))]]
+                                                                                 (router/navigate :graph))]
+       notifications]
 
       [pinned-queries/pinned-queries]
 
       [:f> shortcuts/global-shortcuts]
 
 
-      ;; LOGO + BOTTOM BUTTONS
       [:> Flex {:as "footer"
                 :align "stretch"
                 :position "sticky"
                 :bottom 0
-                :bg "background.vibrancy"
-                :backdropFilter "blur(20px)"
+                :bg "background.upper"
                 :flexDirection "column"
                 :flex "0 0 auto"
-                :fontSize "xs"
                 :mt "auto"
-                :color "foreground.secondary"
-                :px 6}
-       [:> Separator]
-       [:> Flex {:alignItems "center" :py 4}
-        [:> Flex {:flex 1 :gap 2}
-         [:> Link {:fontWeight "semibold"
-                   :layerStyle "touchTarget"
-                   :display "inline-block"
-                   :href "https://github.com/ww-daniel-mora/athens/issues/new/choose"
-                   :target "_blank"}
-          "Athens"]
-         [:> Link {:color "foreground.secondary"
-                   :layerStyle "touchTarget"
-                   :display "inline-block"
-                   :href "https://github.com/ww-daniel-mora/athens/blob/main/CHANGELOG.md"
-                   :target "_blank"}
-          (util/athens-version)]]
-        [:> ButtonGroup {:size "xs"
-                         :variant "ghost"
-                         :colorPalette "subtle"}
-         [:> IconButton {:onClick on-theme
-                         :aria-label "Toggle dark theme"}
-          [:> ContrastIcon]]
-
-         [:> IconButton {:onClick on-settings
-                         :aria-label "Settings"}
-          [:> SettingsIcon]]]]]]]))
+                :px 2.5
+                :pb 2}
+       [:> Separator {:mb 2}]
+       [presence/account-menu]]]]))

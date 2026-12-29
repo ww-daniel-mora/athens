@@ -1,7 +1,8 @@
 import * as http from 'http';
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, menuButtonLocator, saveLastBlock, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, saveLastBlock, waitForRemoteIdle } from './utils';
+import { openSettings } from './state-utils';
 
 // What a browser needs to put Athens on a home screen.
 
@@ -236,9 +237,7 @@ test('the worker keeps nothing of the graph on the device', async ({ page }) => 
 
 test('settings has a button to install Athens while the browser offers it', async ({ page }) => {
     await bootWithFeatures(page);
-    const settings = page.getByRole('button', { name: 'Settings', exact: true });
-    if (!await settings.isVisible()) await page.locator(menuButtonLocator).first().click();
-    await settings.click();
+    await openSettings(page);
     const install = page.getByRole('dialog').getByRole('button', { name: 'Install', exact: true });
     await expect(page.getByRole('dialog').getByText('Browser preferences', { exact: true })).toBeVisible();
     await expect(install).toHaveCount(0);

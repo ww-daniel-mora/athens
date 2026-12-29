@@ -130,13 +130,13 @@
                                  :transitionTimingFunction "ease-in-out"
                                  :align "stretch"
                                  :position "relative"}
-                      [app-toolbar/app-toolbar {:notification-popover notifications.view/popover
-                                                :graph-switcher       [graphs.view/switcher]}]
+                      [app-toolbar/app-toolbar {:notifications  [notifications.view/button :toolbar]
+                                                :graph-switcher [graphs.view/switcher]}]
                       [:> HStack {:overscrollBehavior "contain"
                                   :align "stretch"
                                   :gap 0
                                   :flex 1}
-                       [left-sidebar/left-sidebar]
+                       [left-sidebar/left-sidebar [notifications.view/button :menu]]
                        [:> MainContent {:rightSidebarWidth (right-sidebar/width)
                                         :isRightSidebarOpen (right-sidebar/open?)
                                         ;; Reserves the gutter the rail

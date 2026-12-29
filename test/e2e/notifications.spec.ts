@@ -3,6 +3,7 @@ import { test } from './web-test';
 import {
   waitForBoot, waitForRemoteIdle, createPage, deleteCurrentPage, saveLastBlock, csrfHeaders, bootWithFeatures, setFeatures,
 } from './utils';
+import { closeLeftDrawer, openSettings } from './state-utils';
 import { createType, runTypeCommand, setPropertyKind, stamp } from './types-utils';
 
 // Who is told of mentions, comments and assignments, and how: toast, title
@@ -94,7 +95,7 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
 };
 
 const bellButton = (page: Page) => page.getByRole('button', { name: 'Notifications' });
-const bellBadge = (page: Page) => bellButton(page).locator('..').getByText(/^\d+$/);
+const bellBadge = (page: Page) => bellButton(page).locator('..').getByText(/^\d+( new)?$/);
 // Scoped to the toast region specifically ([data-scope="toast"], Ark's
 // own toast group container) - PopoverContent's children stay mounted in
 // the DOM (just visually hidden) even while closed, so an unscoped
@@ -103,15 +104,16 @@ const bellBadge = (page: Page) => bellButton(page).locator('..').getByText(/^\d+
 // live: a strict-mode violation resolving to both elements at once).
 const toastText = (page: Page, pattern: RegExp) => page.locator('[data-scope="toast"]').getByText(pattern);
 
-// Settings has no direct toolbar button (confirmed reading AppToolbar.tsx -
-// onPressSettings is accepted as a prop and never actually wired to
-// anything visible there) - the real, only path is PresenceDetails.tsx's
-// own "Edit appearance" menu item, opened from the presence-avatars
-// button (data-testid, PresenceDetails.tsx's ConnectionButton).
-const openSettings = async (page: Page) => {
-  await page.getByTestId('presence-avatars').click();
-  await page.getByText('Edit appearance').click();
+const openNotificationSettings = async (page: Page) => {
+  await openSettings(page);
   await page.getByRole('heading', { name: 'Notifications', exact: true }).waitFor();
+};
+
+const leaveSettings = async (page: Page) => {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  // On a phone the way to the settings goes through the drawer, which is still open.
+  await closeLeftDrawer(page);
 };
 
 // settings-card renders each card as its own <section> (Chakra's
@@ -153,7 +155,7 @@ test('mentioning a real second account notifies them - badge, popover, toast, an
     // the badge count settles, so asserting the toast confirms real-time
     // delivery actually fired, not just that the data eventually landed.
     await expect(toastText(secondPage, /mentioned you in/)).toBeVisible({ timeout: 15000 });
-    await expect(bellBadge(secondPage)).toHaveText('1');
+    await expect(bellBadge(secondPage)).toHaveText(/^1\b/);
 
     await bellButton(secondPage).click();
     const notificationRow = secondPage.locator('.notification', { hasText: 'mentioned you in' });
@@ -200,7 +202,7 @@ test('picking someone in a person property notifies them, and re-picking the sam
     await page.keyboard.press('Enter');
     await waitForRemoteIdle(page);
 
-    await expect(bellBadge(secondPage)).toHaveText('1', { timeout: 15000 });
+    await expect(bellBadge(secondPage)).toHaveText(/^1\b/, { timeout: 15000 });
 
     // Re-picking the same person is not a new assignment.
     const rail = page.locator('main .typed-rail').first();
@@ -212,7 +214,7 @@ test('picking someone in a person property notifies them, and re-picking the sam
     await page.getByRole('option', { name: displayName, exact: true }).click();
     await waitForRemoteIdle(page);
     await page.waitForTimeout(1000);
-    await expect(bellBadge(secondPage)).toHaveText('1');
+    await expect(bellBadge(secondPage)).toHaveText(/^1\b/);
   } finally {
     await secondContext.close();
   }
@@ -226,10 +228,10 @@ test('a muted type makes no toast and no number, and is still in the list', asyn
     // Mute mentions from the recipient's own settings before anything
     // arrives - preferences are browser-local, so this must be set on
     // secondPage, not page.
-    await openSettings(secondPage);
+    await openNotificationSettings(secondPage);
     await notificationTypeLabel(secondPage, 'Mentions').click();
     await expect(notificationTypeSwitch(secondPage, 'Mentions')).not.toBeChecked();
-    await secondPage.keyboard.press('Escape');
+    await leaveSettings(secondPage);
 
     await createPage(page, 'notifications-mute-e2e-' + Date.now());
     await saveLastBlock(page, `hey [[@${displayName}]] this should be muted`);
@@ -246,7 +248,7 @@ test('a muted type makes no toast and no number, and is still in the list', asyn
 });
 
 test('the settings notifications card renders every stored type and both channel switches, all interactive', async ({ page }) => {
-  await openSettings(page);
+  await openNotificationSettings(page);
   // registry/TYPES lists 4 entries but only 3 are :stored? (mentions/
   // comments/assignments) - due is deliberately excluded from this card
   // (see notifications-comp's own docstring), so this also guards against
@@ -263,4 +265,5 @@ test('the settings notifications card renders every stored type and both channel
   await expect(toastSwitch).toBeChecked();
   const osSwitch = notificationTypeSwitch(page, 'Browser notifications when the tab is hidden');
   await expect(osSwitch).not.toBeChecked();
+  await leaveSettings(page);
 });

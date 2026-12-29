@@ -1,93 +1,43 @@
 import React from 'react';
-
 import {
-  RightSidebarIcon,
-  MenuIcon,
-  HelpIcon,
   ChatBubbleFillIcon,
-  EllipsisHorizontalCircleIcon,
   ChatBubbleIcon,
+  MenuIcon,
+  RightSidebarIcon,
+  SearchIcon,
 } from '@/Icons/Icons';
-
-import {
-  Portal,
-  Menu,
-  Box,
-  Flex,
-  Spacer,
-  IconButton,
-  ButtonGroup,
-  useMediaQuery,
-  ButtonGroupProps,
-} from '@chakra-ui/react';
-
+import { Box, Button, ButtonGroup, ButtonGroupProps, ButtonProps, Flex, IconButton, Text } from '@chakra-ui/react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
-import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "@/Layout/useLayoutState";
-import { LocationIndicator } from './components/LocationIndicator';
+import { LayoutContext, layoutAnimationTransition } from "@/Layout/useLayoutState";
 import { reusableToast } from '@/utils/reusableToast';
 import { toaster } from '@/utils/toaster';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
-import { ActionsListItem } from '@/utils/mapActionsToMenuList';
 
-interface ToolbarButtonGroupProps extends ButtonGroupProps {
-  key: string
-}
+const ToolbarButtonGroup = (props: ButtonGroupProps) => (
+  <ButtonGroup variant="ghost" colorPalette="subtle" size="sm" alignItems="center" {...props} />
+);
 
-const ToolbarButtonGroup = (props: ToolbarButtonGroupProps) => <ButtonGroup
-  as={motion.div} variant="ghost" colorPalette="subtle" size="sm" {...props} />
-
-export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
-  /**
-  * The application's current route
-  */
-  currentLocationName: string;
-  /**
-  * Whether the shortcuts sidebar is open
-  */
+export interface AppToolbarProps {
+  /** The name of the page, shown once its title is scrolled away. */
+  pageName?: string;
+  /** The menu of the page, beside its name. */
+  pageMenu?: React.ReactNode;
   isLeftSidebarOpen: boolean;
-  /**
-  * Whether the reference sidebar is open
-  */
   isRightSidebarOpen: boolean;
-  /**
-  * Whether the search/create command bar is open
-  */
-  isCommandBarOpen: boolean;
-  /**
-  * Whether the help dialog is open
-  */
-  isHelpOpen: boolean;
-  /**
-  * Whether the theme is set to dark mode
-  */
-  isThemeDark: boolean;
-  /**
-  * Whether comments should be shown
-  */
-  isShowComments: boolean;
-  currentPageTitle?: string;
-  /**
-  * Actions shown in the current-location dropdown once you've scrolled past
-  * the page title. Omit to keep the plain, non-interactive label.
-  */
-  locationActions?: ActionsListItem[];
-  onClickComments(): void;
-  // Main toolbar
-  onPressCommandBar(): void;
-  onPressDailyNotes(): void;
-  onPressAllPages(): void;
-  onPressGraph(): void;
-  onPressHelp(): void;
-  onPressThemeToggle(): void;
-  onPressSettings(): void;
   onPressLeftSidebarToggle(): void;
   onPressRightSidebarToggle(): void;
-  onPressNotification(): void;
-  notificationPopover?: React.FC;
-  /** Which graph is open. The first thing in the toolbar. */
+  onPressSearch(): void;
+  /** The bell, for while the left menu is hidden. */
+  notifications?: React.ReactNode;
+  /** Which graph is open. */
   graphSwitcher?: React.ReactNode;
-  presenceDetails?: React.FC;
+  /** The others who look at this page. */
+  people?: React.ReactNode;
+  /** Whether comments are shown. */
+  isShowComments?: boolean;
+  /** Leave out when the instance has no comments. */
+  onClickComments?(): void;
   /** What the microphone button shows. Leave out when there is no dictation. */
   dictation?: DictationStage | null;
   /** The keys that do the same, as the user reads them. */
@@ -95,90 +45,64 @@ export interface AppToolbarProps extends React.HTMLAttributes<HTMLDivElement> {
   onDictate?(): void;
 }
 
+interface PageButtonProps extends ButtonProps {
+  /** The accessible name and the tooltip. It has `word` in it. */
+  name: string;
+  keys?: string;
+  word: string;
+}
+
+/** A button of the page's line: an icon, and a word where the line has room for it. */
+const PageButton = ({ name, keys, word, children, ...rest }: PageButtonProps) => (
+  <SimpleTooltip label={keys ? `${name} (${keys})` : name}>
+    <Button aria-label={name} px={2} gap={1.5} {...rest}>
+      {children}
+      <Text as="span" css={{ display: 'none', '@container page-line (min-width: 34rem)': { display: 'inline' } }}>
+        {word}
+      </Text>
+    </Button>
+  </SimpleTooltip>
+);
+
 const DictationToolbarButton = ({ stage, keys, onClick }: { stage: DictationStage; keys?: string; onClick?(): void }) => {
-  const { name, color, disabled, Icon } = dictationButton(stage);
+  const { name, label, color, disabled, Icon } = dictationButton(stage);
   return (
-    <SimpleTooltip label={keys ? `${name} (${keys})` : name}>
-      <IconButton
-        className="dictation-button"
-        aria-label={name}
-        aria-disabled={disabled || undefined}
-        data-active={color ? true : undefined}
-        color={disabled ? 'foreground.tertiary' : color}
-        // Taking the press keeps focus and the caret in the editor.
-        onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
-        onClick={disabled ? undefined : onClick}
-      >
-        <Icon />
-      </IconButton>
-    </SimpleTooltip>
+    <PageButton
+      className="dictation-button"
+      name={name}
+      keys={keys}
+      word={label}
+      aria-disabled={disabled || undefined}
+      data-active={color ? true : undefined}
+      color={disabled ? 'foreground.tertiary' : color}
+      // Taking the press keeps focus and the caret in the editor.
+      onMouseDown={(e: React.MouseEvent) => e.preventDefault()}
+      onClick={disabled ? undefined : onClick}
+    >
+      <Icon />
+    </PageButton>
   );
 };
 
-const secondaryToolbarItems = (items) => {
-  return <ToolbarButtonGroup key="secondary-items">
-    {items.filter(x => !!x).map((item) => <SimpleTooltip label={item.label} key={item.label}>
-      <IconButton key={item.label} aria-label={item.label} data-active={item.isActive || undefined} onClick={item.onClick}>
-        {item.icon}
-      </IconButton>
-    </SimpleTooltip>)}
-  </ToolbarButtonGroup>
-}
-
-// v3's Menu is a compound API (Root/Trigger/Positioner/Content/Item) - the old render-prop
-// `{({isOpen}) => ...}` form (used only to reflect open state onto the trigger icon) has no
-// direct replacement, since Menu.Root's open state isn't otherwise readable without a
-// controlled `open`/`onOpenChange` pair, which this call site never needed before - dropped in
-// favor of just letting the trigger use its default (unstyled-for-open) appearance.
-const secondaryToolbarOverflowMenu = (items) => {
-  return <Menu.Root>
-    <Menu.Trigger asChild>
-      <IconButton aria-label="More">
-        <EllipsisHorizontalCircleIcon />
-      </IconButton>
-    </Menu.Trigger>
-    <Portal>
-      <Menu.Positioner>
-        <Menu.Content>
-          {items.filter(x => !!x).map((item) => (<Menu.Item
-            key={item.label}
-            value={item.label}
-            onClick={item.onClick}
-          >
-            {item.icon}
-            {item.label}
-          </Menu.Item>
-          ))}
-        </Menu.Content>
-      </Menu.Positioner>
-    </Portal>
-  </Menu.Root>
-}
-
+/**
+ * The line at the top. Its left end belongs to the left menu, and has the way back to it and
+ * what is needed most while it is hidden. The rest belongs to the page, and ends where the
+ * right sidebar begins.
+ */
 export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   const {
-    currentLocationName,
-    currentPageTitle,
-    locationActions,
-    isThemeDark,
+    pageName,
+    pageMenu,
     isLeftSidebarOpen,
     isRightSidebarOpen,
     isShowComments,
-    onClickComments: handleClickComments,
-    onPressHelp: handlePressHelp,
-    onPressThemeToggle: handlePressThemeToggle,
-    onPressSettings: handlePressSettings,
-    onPressLeftSidebarToggle: handlePressLeftSidebarToggle,
-    onPressRightSidebarToggle: handlePressRightSidebarToggle,
-    notificationPopover,
-    presenceDetails,
+    onClickComments,
   } = props;
-
-  const [canShowFullSecondaryMenu] = useMediaQuery(['(min-width: 900px)']);
   const {
     toolbarRef,
     toolbarHeight,
     mainSidebarWidth,
+    unsavedRightSidebarWidth,
     isScrolledPastTitle,
     isNarrowViewport,
     mobileRightDrawerOpen,
@@ -189,165 +113,65 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
   // change the saved setting of the docked one.
   const onPressRightSidebarToggle = isNarrowViewport
     ? () => setMobileRightDrawerOpen(!mobileRightDrawerOpen)
-    : handlePressRightSidebarToggle;
+    : props.onPressRightSidebarToggle;
   const isRightSidebarShown = isNarrowViewport ? mobileRightDrawerOpen : isRightSidebarOpen;
+  const isRightSidebarDocked = isRightSidebarOpen && !isNarrowViewport;
   const isLeftSidebarDocked = isLeftSidebarOpen && !isNarrowViewport;
   const commentsToggleToastRef = React.useRef(null);
-  const shouldShowUnderlay = isScrolledPastTitle["mainContent"] || (isScrolledPastTitle["rightSidebar"] && isRightSidebarOpen);
 
-  const secondaryTools = [
-    handleClickComments && {
-      label: isShowComments ? "Hide comments" : "Show comments",
-      onClick: () => {
-        if (isShowComments) {
-          handleClickComments();
-          // v3's toaster has no per-toast position override (position is fixed per-toaster at
-          // creation, see components/utils/toaster.ts) - this toast now appears at the shared
-          // toaster's placement instead of top-right, a known, accepted visual gap.
-          reusableToast(toaster, commentsToggleToastRef, {
-            title: "Comments hidden",
-            type: "info",
-            duration: 5000,
-          });
+  const toggleComments = () => {
+    onClickComments();
+    reusableToast(toaster, commentsToggleToastRef, {
+      title: isShowComments ? "Comments hidden" : "Comments shown",
+      type: "info",
+      duration: 5000,
+    });
+  };
 
-        } else {
-          handleClickComments();
-          reusableToast(toaster, commentsToggleToastRef, {
-            title: "Comments shown",
-            duration: 5000,
-          });
-
-        }
-      },
-      icon: isShowComments ? <ChatBubbleFillIcon /> : <ChatBubbleIcon />
-    },
-    {
-      label: "Help",
-      onClick: handlePressHelp,
-      icon: <HelpIcon />
-    },
-    {
-      label: isRightSidebarShown ? 'Hide right sidebar' : 'Show right sidebar',
-      onClick: onPressRightSidebarToggle,
-      icon: <RightSidebarIcon />
-    }
-  ];
-
-
-  const leftSidebarControls = (
-    <>
-      <Flex
-        as={motion.div}
-        key="leftSidebar tools"
-        // Lines up with a docked sidebar.
-        {...layoutAnimationProps(isLeftSidebarDocked ? mainSidebarWidth + "px" : "auto")}
-        justifyContent="space-between"
-        flexShrink={0}
-      >
-
-        {/* Left side */}
-        <ToolbarButtonGroup
-          key="left-sidebar-left-controls"
-          pr={3}
-          pl={4}
-          alignItems="center"
-          justifyContent="flex-start"
+  const menuEnd = (
+    <Flex
+      key="menu end"
+      // Lines up with a docked sidebar.
+      minWidth={isLeftSidebarDocked ? mainSidebarWidth + "px" : 0}
+      flexShrink={0}
+    >
+      <ToolbarButtonGroup pr={3} pl={4}>
+        <IconButton
+          aria-label={isLeftSidebarDocked ? "Hide navigation" : "Show navigation"}
+          onClick={props.onPressLeftSidebarToggle}
         >
-          <IconButton
-            aria-label={isLeftSidebarDocked ? "Hide navigation" : "Show navigation"}
-            onClick={handlePressLeftSidebarToggle}
-          >
-            <MenuIcon />
-          </IconButton>
-          {props.graphSwitcher}
-        </ToolbarButtonGroup>
-      </Flex>
-    </>
+          <MenuIcon />
+        </IconButton>
+        {props.graphSwitcher}
+        {!isLeftSidebarDocked && (
+          <>
+            <SimpleTooltip label="Find or create a page">
+              <IconButton aria-label="Search" onClick={props.onPressSearch}><SearchIcon /></IconButton>
+            </SimpleTooltip>
+            {props.notifications}
+          </>
+        )}
+      </ToolbarButtonGroup>
+    </Flex>
   );
-
-  const rightToolbarControls = (
-    <ToolbarButtonGroup
-      alignItems="center"
-      justifySelf="flex-end"
-      key="extras"
-      pr={3}
-      flex="0 0 auto"
-      display="flex"
-      justifyContent="flex-end"
-    >
-      {presenceDetails}
-      {/* Below md the navigation bar has the bell and the menu. */}
-      {!isNarrowViewport && notificationPopover}
-      {!isNarrowViewport && props.dictation && (
-        <DictationToolbarButton stage={props.dictation} keys={props.dictationKeys} onClick={props.onDictate} />
-      )}
-      {canShowFullSecondaryMenu
-        ? secondaryToolbarItems(secondaryTools)
-        : secondaryToolbarOverflowMenu(secondaryTools)}
-    </ToolbarButtonGroup>
-  );
-
-  const currentLocationTools = (
-    <ToolbarButtonGroup
-      key="location tools"
-      alignItems="center"
-      px={2}
-      // On a phone a long title gives way, so the controls after it stay on screen.
-      flex={isNarrowViewport ? "0 1 auto" : "0 0 auto"}
-      {...(isNarrowViewport && { minWidth: 0, overflow: "hidden" })}
-      display="flex"
-      justifyContent="flex-start"
-    >
-      <LocationIndicator
-        isVisible={isScrolledPastTitle["mainContent"]}
-        currentLocationName={currentLocationName}
-        actions={locationActions}
-        uid={currentPageTitle}
-      />
-    </ToolbarButtonGroup>
-  )
-
-  const contentControls = (
-    <ToolbarButtonGroup
-      alignItems="center"
-      key="content tools"
-      px={1}
-      // A zero basis on a phone: only the title above should give up width.
-      flex={isNarrowViewport ? "1 1 0%" : "1 1 100%"}
-      display="flex"
-      justifyContent="center"
-    />
-  )
-
-  const variants = {
-    visible: {
-      opacity: 1,
-      transition: layoutAnimationTransition
-    },
-    isLeftSidebarOpen: {
-      left: mainSidebarWidth,
-      transition: layoutAnimationTransition
-    },
-  }
 
   return (
     <Flex
-      flex={1}
-      width="100vw"
       ref={toolbarRef}
       height={`calc(${toolbarHeight} + var(--safe-area-inset-top))`}
       pt="var(--safe-area-inset-top)"
       pl="var(--safe-area-inset-left)"
-      pr="var(--safe-area-inset-right)"
+      pr={isRightSidebarDocked ? 0 : "var(--safe-area-inset-right)"}
       alignItems="center"
       position="fixed"
       inset={0}
+      right={isRightSidebarDocked ? `calc(${unsavedRightSidebarWidth}vw + var(--safe-area-inset-right))` : 0}
       zIndex={2}
       bottom="auto"
       className="toolbar"
       // It lies over the top of the page. While that shows through, only its own
       // controls and what they open take the pointer.
-      pointerEvents={shouldShowUnderlay ? "auto" : "none"}
+      pointerEvents={isScrolledPastTitle["mainContent"] ? "auto" : "none"}
       css={{
         "& button, & a, & [data-scope]": {
           pointerEvents: "auto",
@@ -359,15 +183,53 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
       }}
     >
       <AnimatePresence initial={false}>
-        {!isNarrowViewport && leftSidebarControls}
+        {!isNarrowViewport && menuEnd}
         {isNarrowViewport && props.graphSwitcher && (
           <Flex key="graph" pl={1} flex="0 1 auto" minWidth={0}>{props.graphSwitcher}</Flex>
         )}
-        {currentLocationTools}
-        {contentControls || <Spacer />}
-        {rightToolbarControls}
+        <Flex
+          key="page line"
+          flex="1 1 0%"
+          minWidth={0}
+          alignItems="center"
+          justifyContent="flex-end"
+          css={{ containerType: 'inline-size', containerName: 'page-line' }}
+        >
+          <ToolbarButtonGroup key="page name" flex="1 1 0%" minWidth={0} pl={4} pr={2} gap={1}>
+            {isScrolledPastTitle["mainContent"] && pageName && (
+              <>
+                <Text truncate fontSize="sm" fontWeight="semibold">{pageName}</Text>
+                {pageMenu}
+              </>
+            )}
+          </ToolbarButtonGroup>
+          <ToolbarButtonGroup key="page tools" pr={3} flex="0 0 auto" gap={1}>
+            {props.people}
+            {onClickComments && (
+              <PageButton
+                name={isShowComments ? "Hide comments" : "Show comments"}
+                word="Comments"
+                onClick={toggleComments}
+              >
+                {isShowComments ? <ChatBubbleFillIcon /> : <ChatBubbleIcon />}
+              </PageButton>
+            )}
+            <PageButton
+              name={isRightSidebarShown ? 'Hide right sidebar' : 'Show right sidebar'}
+              word="Sidebar"
+              data-active={isRightSidebarShown || undefined}
+              onClick={onPressRightSidebarToggle}
+            >
+              <RightSidebarIcon />
+            </PageButton>
+            {/* Below md the navigation bar has it. */}
+            {!isNarrowViewport && props.dictation && (
+              <DictationToolbarButton stage={props.dictation} keys={props.dictationKeys} onClick={props.onDictate} />
+            )}
+          </ToolbarButtonGroup>
+        </Flex>
 
-        {(shouldShowUnderlay && (
+        {(isScrolledPastTitle["mainContent"] && (
           <Box
             as={motion.div}
             key="header-backdrop"
@@ -393,11 +255,11 @@ export const AppToolbar = (props: AppToolbarProps): React.ReactElement => {
             marginLeft={isLeftSidebarDocked ? "var(--safe-area-inset-left)" : 0}
             right={0}
             initial={{ opacity: 0, left: isLeftSidebarDocked ? mainSidebarWidth : 0 }}
-            variants={variants}
-            animate={[
-              isLeftSidebarDocked && "isLeftSidebarOpen",
-              shouldShowUnderlay && "visible"
-            ].filter(Boolean)}
+            animate={{
+              opacity: 1,
+              left: isLeftSidebarDocked ? mainSidebarWidth : 0,
+              transition: layoutAnimationTransition,
+            }}
             exit={{ opacity: 0 }}
           />
         ))}
