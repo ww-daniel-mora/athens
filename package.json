@@ -43,6 +43,7 @@
     "lint:docs": "vale sync && vale target/docs website/src/content/docs",
     "website": "yarn --cwd website dev",
     "website:build": "yarn --cwd website build",
+    "website:pictures": "xvfb-maybe playwright test --config=playwright.pictures.config.ts",
     "client:test": "yarn components && shadow-cljs compile karma-test && node scripts/karma-playwright-runner.mjs",
     "client:web:server": "serve -l 3000 vercel-static/athens/",
     "client:web:static": "yarn components && shadow-cljs release app && cp -R resources/public/. vercel-static/athens/",
@@ -152,6 +153,7 @@
     "typescript": "^7.0.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
+    "sharp": "^0.34.5",
     "xvfb-maybe": "^0.2.1"
   },
   "resolutions-comments": {

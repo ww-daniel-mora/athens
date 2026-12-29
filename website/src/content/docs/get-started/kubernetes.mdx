@@ -5,11 +5,13 @@ sidebar:
   label: Kubernetes
 ---
 
+import Screens from '../../../components/Screens.astro'
 import { Steps } from '@astrojs/starlight/components'
 
 Athens is a self-hosted knowledge graph: notes that link to each other, which several people can edit
-together. This guide installs Athens with its Helm chart and creates the first administrator. The chart
-also installs [Fluree](https://flur.ee), the database that stores the graph.
+together. To see what it looks like, take the [tour](/athens/get-started/tour/).
+
+This guide installs Athens with its Helm chart and creates the first administrator. The chart also installs [Fluree](https://flur.ee), the database that stores the graph.
 
 ## Before you begin
 
@@ -92,6 +94,8 @@ The commands on this page use the release name `athens` and the namespace `athen
 5. Open `http://localhost:3010`, or the address of your ingress, in the browser.
 
 6. Create the administrator account. Enter the token from step 3 under **Setup token**.
+
+   <Screens name="setup" alt="The form for the first account, with fields for the name, email, password, and setup token" />
 
 </Steps>
 
