@@ -75,7 +75,7 @@ test('the address of a block shows that it is loading, and then the block', asyn
   questions.answer();
   await expect(main(later).getByText('what is on it', { exact: true }).first()).toBeVisible();
   await later.goto('/#/page/no-such-block');
-  await expect(later.getByText(/not found|doesn't exist|couldn't find/i).first()).toBeVisible();
+  await expect(later.getByText('Nothing is here')).toBeVisible();
 });
 
 test('without a connection a page says that it is not on this device', async ({ page, context }) => {
