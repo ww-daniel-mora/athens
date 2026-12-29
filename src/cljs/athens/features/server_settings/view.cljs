@@ -16,9 +16,7 @@
   (let [error (subscribe [::events/parts-error])]
     (fn []
       (let [features (session/parts)]
-        [settings-card/card {:title "Experimental features"
-                             :glance "Instance-wide"
-                             :help "These apply to every account on this instance, not just yours."}
+        [settings-card/card {:help "These are parts of Athens that are still being tried out."}
          [:> (.-Root Field)
           [:> SimpleSwitch {:isChecked (:queries features)
                             :onChange #(dispatch [::events/switch-part :queries %])}
@@ -49,7 +47,7 @@
 (defn- status-pill
   [{:keys [ok? label]}]
   [:> Flex {:align "center" :gap "0.35rem" :fontSize "xs" :fontWeight "semibold"
-            :color (if ok? "success" "foreground.tertiary")}
+            :color (if ok? "success" "foreground.secondary")}
    [:> Box {:width "0.4rem" :height "0.4rem" :borderRadius "full"
             :bg (if ok? "success" "foreground.tertiary")}]
    label])
@@ -72,8 +70,7 @@
                   smtp-enabled metrics-enabled health]}
           @(subscribe [::events/status])
           error @(subscribe [::events/status-error])]
-      [settings-card/card {:title "Instance"
-                           :glance "Status & environment"}
+      [settings-card/card {}
        [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
         [:> Box
          [:> Text {:textStyle "overline" :color "foreground.secondary"} "Version"]

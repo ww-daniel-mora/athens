@@ -104,7 +104,6 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
 
   return (
     <Flex as="section" aria-label="People" direction="column" gap={2}>
-      <Text fontWeight="medium" fontSize="sm">People</Text>
       <Box as="ul" listStyleType="none">
         {people.map(person => (
           <Flex as="li" key={person.uid} align="center" gap={3} minHeight="48px" borderBottom="1px solid" borderColor="separator.divider">

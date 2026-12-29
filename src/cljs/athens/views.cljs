@@ -42,7 +42,7 @@
 
 (def ^:private handed-parts
   "The parts of the menus that are views of features, for `menu-parts`."
-  {:graph         (fn [_shape] [graphs.view/switcher])
+  {:graph         (fn [_shape] [graphs.view/switcher {:on-settings #(rf/dispatch [:settings/open :people])}])
    :notifications (fn [shape] [notifications.view/button (if (= :row shape) :menu shape)])})
 
 
@@ -169,6 +169,9 @@
                      (when @settings-open?
                        [settings/page {:profile login.view/profile
                                        :tokens  my-tokens.view/card
+                                       :agents  graphs.view/agents
+                                       :graph   graphs.view/look
+                                       :people  graphs.view/people
                                        :members members.view/card
                                        :graphs  graphs.view/card
                                        :parts   server-settings.view/parts-card

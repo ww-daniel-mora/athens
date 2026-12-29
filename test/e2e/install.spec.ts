@@ -236,9 +236,8 @@ test('the worker keeps nothing of the graph on the device', async ({ page }) => 
 
 test('settings has a button to install Athens while the browser offers it', async ({ page }) => {
     await bootWithFeatures(page);
-    await openSettings(page);
+    await openSettings(page, 'Reset');
     const install = page.getByRole('dialog').getByRole('button', { name: 'Install', exact: true });
-    await expect(page.getByRole('dialog').getByText('Browser preferences', { exact: true })).toBeVisible();
     await expect(install).toHaveCount(0);
 
     await page.evaluate(() => {

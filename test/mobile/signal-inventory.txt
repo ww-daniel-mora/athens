@@ -16,11 +16,13 @@ src/cljs/athens/features/queries/impl/view.cljs | screen/narrow? | layout | narr
 src/cljs/athens/features/comments/core.cljs | matchMedia-width | layout | is there room for the comment rail beside the text
 src/cljs/athens/features/notifications/view.cljs | screen/narrow? | layout | the list takes the screen where a popover has no room
 src/js/components/Layout/useLayoutState.tsx | useBreakpointValue | layout | sidebars are docked or overlay drawers
+src/js/components/SettingsShell/SettingsShell.tsx | useBreakpointValue | layout | the list and the section of the settings take turns
 
 # Pointer type
 src/cljs/athens/views/athena.cljs | pointer:coarse | input-mode | the shift + enter hint needs a keyboard
 src/cljs/athens/features/comments/impl/panel.cljs | pointer:coarse | input-mode | 44px thread header, with its actions on a row of their own
 src/js/components/AccountMenu/AccountMenu.tsx | usePointerCoarse | input-mode | the keys of Settings need a keyboard
+src/js/components/SettingsShell/SettingsShell.tsx | usePointerCoarse | input-mode | the search of the settings starts focused where that opens no keyboard
 src/js/components/Row/Row.tsx | pointer:coarse | input-mode | 44px hit area for the glyph buttons of a row
 src/js/components/Block/Container.tsx | pointer:coarse | input-mode | 44px block rows and bullet column
 src/js/components/Block/PropertyName.tsx | pointer:coarse | input-mode | 44px property name

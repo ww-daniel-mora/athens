@@ -1,5 +1,5 @@
 (ns athens.features.graphs.view-test
-  "What the form and the card for an admin do with a graph's people and agents."
+  "What the cards in Settings do with a graph's people and agents."
   (:require
     [athens.card-stage            :refer [ada all answer! asked click! drawn named refuse! request set!* signed-in
                                           stage text tick]]
@@ -23,24 +23,20 @@
     (answer! path (if all? (mapv read json) (read json)))))
 
 
-(defn- with-form
-  "Draws the form for the graph and calls `f` with the page, as the form is a dialog."
-  [db done f]
-  (stage db [] done
-         (fn []
-           ;; The page of the tests is not that of the graph.
-           (rf/reg-fx :athens.features.graphs.impl.known/replace-address! (constantly nil))
-           (rf/dispatch (graphs/load))
-           (-> (tick)
-               (.then #(tell! "/graphs" [book]))
-               (.then (fn []
-                        (graphs/show-form! "k7m2")
-                        (drawn [graphs.view/form]
-                               (fn [_]
-                                 (-> (tick)
-                                     (.then #(f js/document.body))
-                                     (.then #(graphs/show-form! nil))
-                                     (.then tick))))))))))
+(defn- with-graph
+  "Draws `component` with the graph open, and calls `f` with the page."
+  [component db done f]
+  (let [address (.. js/window -location -pathname)]
+    (.replaceState js/history nil "" "/g/k7m2/")
+    (stage db []
+           (fn []
+             (.replaceState js/history nil "" address)
+             (done))
+           (fn []
+             (rf/dispatch (graphs/load))
+             (-> (tick)
+                 (.then #(tell! "/graphs" [book]))
+                 (.then #(drawn component f)))))))
 
 
 (defn- type-address!
@@ -52,7 +48,7 @@
 
 (deftest adding-a-person
   (async done
-         (with-form (signed-in) done
+         (with-graph [graphs.view/people] (signed-in) done
            (fn [body]
              (-> (type-address! body "cy@athens.test")
                  (.then (fn []
@@ -73,7 +69,7 @@
 
 (deftest an-admin-invites-someone-without-an-account
   (async done
-         (with-form (signed-in) done
+         (with-graph [graphs.view/people] (signed-in) done
            (fn [body]
              (-> (type-address! body "cy@athens.test")
                  (.then no-account!)
@@ -86,7 +82,7 @@
 
 (deftest others-are-told-to-ask-an-admin
   (async done
-         (with-form (signed-in (assoc ada :user/role :member) {}) done
+         (with-graph [graphs.view/people] (signed-in (assoc ada :user/role :member) {}) done
            (fn [body]
              (-> (type-address! body "cy@athens.test")
                  (.then no-account!)
@@ -97,19 +93,32 @@
 
 (deftest agents-and-refusals
   (async done
-         (with-form (signed-in) done
+         (with-graph [graphs.view/agents] (signed-in) done
            (fn [body]
-             (-> (tick)
-                 (.then (fn []
-                          (.click (second (all body "section[aria-label='AI agents'] input")))
-                          (tick)))
+             (-> (set!* (first (all body "select")) "write")
                  (.then (fn []
                           (is (= [:put "/graphs/k7m2/agents" {:access "write"}] (last (request))))
                           (refuse! "/graphs/k7m2/agents" "Not now.")))
                  (.then (fn []
-                          (is (str/includes? (text body) "Not now."))
+                          (is (= ["Not now."] (map text (all body "[role=alert]"))))
+                          (is (= "none" (.-value (first (all body "select")))))
                           (tell! "/graphs/k7m2/agents" (assoc book :agentAccess "write"))))
                  (.then #(is (= [:write] (map :agents (graphs/all))))))))))
+
+
+(deftest the-name-and-the-color
+  (async done
+         (with-graph [graphs.view/look] (signed-in) done
+           (fn [body]
+             (.click (first (all body "input[aria-label=green]")))
+             (-> (tick)
+                 (.then (fn []
+                          (is (= [:patch "/graphs/k7m2" {:color "green"}] (last (request))))
+                          (set!* (first (all body "input[maxlength]")) "Readers")))
+                 (.then (fn []
+                          (.dispatchEvent (first (all body "input[maxlength]")) (js/FocusEvent. "focusout" #js {:bubbles true}))
+                          (tick)))
+                 (.then #(is (= [:patch "/graphs/k7m2" {:name "Readers"}] (last (request))))))))))
 
 
 (deftest what-an-admin-sees
