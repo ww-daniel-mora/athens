@@ -44,7 +44,7 @@
   invalid, which would silently let a forged/expired bearer request ride
   on an unrelated ambient cookie), otherwise the session cookie. A token is one of
   Athens, or one of the OIDC provider for the account that is connected to it: see
-  `access-token/reader` for `read-access-token`, which can be nil. Returns
+  `athens.lib.oidc.core/read-access-token` for `read-access-token`, which can be nil. Returns
   nil if neither resolves to a live, active account."
   [store read-access-token request]
   (if-let [token (bearer-token request)]

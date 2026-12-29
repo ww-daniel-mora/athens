@@ -1,31 +1,22 @@
 (ns athens.self-hosted.components.oidc
-  "The OIDC provider that people can sign in with. `:provider` finds it when someone
-  needs it, and is nil when :oidc isn't in the configuration. See docs/OIDC_DESIGN.md.
+  "The OIDC provider that people can sign in with. See docs/OIDC_DESIGN.md. Each of these
+  is nil when :oidc isn't in the configuration:
 
-  `:read-access-token` checks what a program got from the provider to use Athens, as
-  `access-token/reader` says. It is nil when `:oidc` has no `:resource`."
+  - `:provider` returns the provider's `:profile` for the ring library, or nil while it
+    does not answer.
+  - `:who-signed-in` is `athens.lib.oidc.core/who-signed-in` for this provider.
+
+  `:read-access-token` is `athens.lib.oidc.core/read-access-token` for this provider. It is
+  nil when `:oidc` has no `:resource`."
   (:require
-    [athens.lib.logging.core    :as log]
-    [athens.self-hosted.access-token :as access-token]
-    [clojure.data.json          :as json]
-    [com.stuartsierra.component :as component]
-    [org.httpkit.client         :as http]))
-
-
-(defn- fetch-discovery
-  "The provider's own description of itself, or nil when it does not answer."
-  [issuer]
-  (let [{:keys [status body error]} @(http/get (str issuer "/.well-known/openid-configuration")
-                                               {:as :text :timeout 5000})]
-    (if (= 200 status)
-      (json/read-str body :key-fn keyword)
-      (log/warn "The OIDC provider did not answer." {:issuer issuer :status status :error (some-> error class .getName)}))))
+    [athens.lib.oidc.core       :as oidc]
+    [com.stuartsierra.component :as component]))
 
 
 (defn- build-profile
-  [{:keys [client-id client-secret scopes]} discovery]
-  {:authorize-uri    (:authorization_endpoint discovery)
-   :access-token-uri (:token_endpoint discovery)
+  [{:keys [client-id client-secret scopes]} {:keys [authorization-endpoint token-endpoint]}]
+  {:authorize-uri    authorization-endpoint
+   :access-token-uri token-endpoint
    :client-id        client-id
    :client-secret    client-secret
    :scopes           (or scopes ["openid" "email" "profile"])
@@ -35,52 +26,34 @@
    :pkce?            true})
 
 
-(defn- finds-provider
-  "A function that gives the provider's profile for the library and its
-  `:userinfo-endpoint`, or nil while it does not answer. It is asked until it answers once."
-  [{:keys [issuer] :as oidc-config}]
-  (let [found (atom nil)]
-    (fn []
-      (or @found
-          (when-let [discovery (fetch-discovery issuer)]
-            (reset! found {:profile           (build-profile oidc-config discovery)
-                           :userinfo-endpoint (:userinfo_endpoint discovery)
-                           :jwks-uri          (:jwks_uri discovery)}))))))
-
-
-(defn- reads-access-tokens
+(defn- finds-profile
+  "A function that gives `:profile`, or nil while the provider does not answer."
   [oidc-config provider]
-  (when (:resource oidc-config)
-    (let [reader (atom nil)]
-      (fn [text]
-        ;; The provider is not asked about tokens of Athens, which are no JWTs.
-        (when-some [token (access-token/parse text)]
-          ((or @reader
-               (if-some [jwks-uri (:jwks-uri (provider))]
-                 (reset! reader (access-token/reader oidc-config (access-token/keys-at jwks-uri)))
-                 (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered}))))
-           token))))))
+  (fn []
+    (when-some [endpoints (oidc/endpoints provider)]
+      {:profile (build-profile oidc-config endpoints)})))
 
 
 ;; Athens starts without the provider: people who are signed in, and passwords, do not
 ;; need it.
 (defrecord Oidc
-  [config provider read-access-token]
+  [config provider who-signed-in read-access-token]
 
   component/Lifecycle
 
   (start
     [component]
     (let [oidc-config (-> config :config :oidc)
-          provider    (some-> oidc-config finds-provider)]
+          found       (some-> oidc-config oidc/provider)]
       (assoc component
-             :provider          provider
-             :read-access-token (reads-access-tokens oidc-config provider))))
+             :provider          (when found (finds-profile oidc-config found))
+             :who-signed-in     (when found (partial oidc/who-signed-in found))
+             :read-access-token (when (:resource oidc-config) (partial oidc/read-access-token found)))))
 
 
   (stop
     [component]
-    (assoc component :provider nil :read-access-token nil)))
+    (assoc component :provider nil :who-signed-in nil :read-access-token nil)))
 
 
 (defn new-oidc

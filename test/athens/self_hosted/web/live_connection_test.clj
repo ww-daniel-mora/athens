@@ -6,6 +6,7 @@
     [athens.common-events.graph.atomic            :as atomic-graph-ops]
     [athens.common-events.graph.composite         :as composite-ops]
     [athens.features.records.core                 :as records]
+    [athens.lib.secrets.core                      :as secrets]
     [athens.self-hosted.auth                      :as auth]
     [athens.self-hosted.changes                   :as changes]
     [athens.self-hosted.clients                   :as clients]
@@ -487,10 +488,10 @@
     (is (string? (login "bob"))))
   (testing "takes as long for an email without an account"
     (let [hashes (atom [])
-          verify secure-store/valid-password?]
-      (with-redefs [secure-store/valid-password? (fn [password stored-hash]
-                                                   (swap! hashes conj stored-hash)
-                                                   (verify password stored-hash))]
+          verify secrets/password?]
+      (with-redefs [secrets/password? (fn [password stored-hash]
+                                        (swap! hashes conj stored-hash)
+                                        (verify password stored-hash))]
         (is (nil? (secure-store/authenticate-password *store* "nobody@example.com" "some password")))
         (is (= 1 (count @hashes)))
         (is (re-find #"^argon2id" (str (first @hashes))) "a real hash is checked")))))

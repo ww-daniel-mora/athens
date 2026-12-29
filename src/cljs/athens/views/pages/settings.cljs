@@ -366,8 +366,12 @@
 
 
 (defn- invite-state
-  [{:invite/keys [consumed-at revoked-at]}]
-  (cond consumed-at :consumed revoked-at :revoked :else :pending))
+  [{:invite/keys [consumed-at revoked-at expires-at]}]
+  (cond
+    consumed-at :consumed
+    revoked-at  :revoked
+    (<= (js/Date.parse expires-at) (js/Date.now)) :expired
+    :else       :pending))
 
 
 (defn- invite-row
@@ -380,7 +384,7 @@
      [:> Text {:flexShrink 0 :color "foreground.secondary"} (name state)]
      (when email-delivery-status
        [:> Text {:flexShrink 0 :color "foreground.secondary"} (name email-delivery-status)])
-     (when (= state :pending)
+     (when (#{:pending :expired} state)
        [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/revoke-invite! uid])} "Revoke"])
      (when (and (= kind :email) (not= state :consumed))
        [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [:auth/resend-invite! uid])} "Resend"])]))

@@ -29,11 +29,8 @@
 
 
 (defn- expected-error-response
-  "SecureStore and InvitationMailer are two independent exception
-  taxonomies (:secure-store/error vs :invitation-mailer/error, see
-  invitation_mailer.clj's own protocol) - both surface as a real RFC 9457
-  problem here rather than only the former, or callers below would need
-  their own duplicate catch for mailer-specific failures."
+  "The answer for a refusal, as `errors/from-secure-store-exception` gives it, and for
+  an error of the InvitationMailer. Returns nil for any other exception."
   [^ExceptionInfo ex]
   (or (errors/from-secure-store-exception ex)
       (when-let [category (:invitation-mailer/error (ex-data ex))]
