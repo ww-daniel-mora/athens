@@ -1,6 +1,7 @@
 (ns ^:no-doc athens.features.pages.impl.route
   (:require
     ["/components/Page/Page"      :refer [PageNotFound]]
+    [athens.common.utils           :as common.utils]
     [athens.features.graph.core    :as graph]
     [athens.features.pages.impl.block-page :as block-page]
     [athens.features.pages.impl.node-page  :as node-page]
@@ -14,8 +15,10 @@
   (let [title (rf/subscribe [:current-route/page-title])]
     (if (graph/page-uid @title)
       [node-page/page @title {:pt "1.75rem"}]
-      [:> PageNotFound {:title @title
-                        :onClickHome #(router/navigate :pages)}])))
+      [:> PageNotFound {:title         @title
+                        :onCreate      #(rf/dispatch [:page/new {:title     @title
+                                                                 :block-uid (common.utils/gen-block-uid)}])
+                        :onSeeAllPages #(router/navigate :pages)}])))
 
 
 (defn page
@@ -27,4 +30,4 @@
       title [node-page/page title {:pt "1.75rem"}]
       string [block-page/page @uid]
       (graph/loading? :heading @uid) [loading/lines :heading @uid]
-      :else [:> PageNotFound {:onClickHome #(router/navigate :pages)}])))
+      :else [:> PageNotFound {:onSeeAllPages #(router/navigate :pages)}])))
