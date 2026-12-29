@@ -106,6 +106,27 @@ test.describe('on a wide screen', () => {
         }
     });
 
+    test('what links to a page is beside it where there is room, and never over it', async ({ page }) => {
+        const places = async () => {
+            const [body, links] = [await box(page, 'main .node-page h1.page-title'), await box(page, 'main .page-footer')];
+            return links.x >= body.x + body.width ? 'beside' : links.y >= body.y + body.height ? 'below' : 'over';
+        };
+        await page.setViewportSize({ width: 1440, height: 800 });
+        await openWith(page, 'folio');
+        await expect.poll(places).toBe('beside');
+        await button(page, 'Show right sidebar').click();
+        await expect.poll(places).toBe('below');
+        await button(page, 'Close right sidebar').click();
+        await expect.poll(places).toBe('beside');
+        await page.setViewportSize({ width: 800, height: 800 });
+        await expect.poll(places).toBe('below');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(800);
+
+        await page.setViewportSize({ width: 1440, height: 800 });
+        await openWith(page, 'nameplate');
+        await expect.poll(places).toBe('below');
+    });
+
     test('a theme from a file can mix places', async ({ page }) => {
         await bootWithFeatures(page, features);
         await openSettings(page);

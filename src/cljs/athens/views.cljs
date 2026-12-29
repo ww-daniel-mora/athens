@@ -155,7 +155,8 @@
                                         ;; Reserves the gutter the rail
                                         ;; positions itself into - see
                                         ;; MainContent.tsx's own comment.
-                                        :railWidth (comments/rail-width)}
+                                        :railWidth (comments/rail-width)
+                                        :references (name (:references (themes/layout)))}
                         (if (page-history/title)
                           [page-history.view/page]
                           [pages/view])

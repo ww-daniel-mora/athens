@@ -51,6 +51,9 @@ for, and a theme gives its value.
   the properties in `src/js/components/theme/themeFile.ts`. The menus are made of
   parts, such as **Find** and the shortcuts, and a theme says which place each has on a
   wide screen: left, top, second, bottom or menu. A phone has one order for all themes.
+- **An open book.** Folio has the references beside the page where there is room for two
+  columns. `Page` does this with a container query, so the comments and the right sidebar
+  count too.
 - **Nothing gets lost.** A theme cannot take a part away. What it puts behind the
   button is one click away, and **Dictate** is always in sight.
 - **A part is written once.** `athens.views.menu-parts` has each part in three shapes: a

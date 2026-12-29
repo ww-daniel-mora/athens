@@ -113,6 +113,7 @@ Text on a filled button in the color of a link or a sign has the color of `--ath
 | `--athens-block-gap` | The space between blocks | Length |
 | `--athens-page-width` | The width at which a page stops growing | Length or `none` |
 | `--athens-page-margin` | Where a narrow page stands: `0` at the start, `auto` in the middle | `0` or `auto` |
+| `--athens-page-fold` | What is between the page and the references beside it, such as the shadow of a fold | Gradient or `none` |
 | `--athens-font-menu` | The typeface of the menus | List of typefaces |
 | `--athens-menu-size` | The size of the text in the left menu | Length, best in `rem` |
 | `--athens-title-size` | The size of page titles. A title gets smaller where it has no room. | Length, best in `rem` |
@@ -172,6 +173,7 @@ the same place in both modes.
 | `--athens-place-account` | The menu at your name | All |
 | `--athens-place-tools` | Who is on the page, **Comments**, and **Sidebar** | `top`, `second`, `bottom` |
 | `--athens-place-dictate` | **Dictate** | `top`, `second`, `bottom` |
+| `--athens-place-references` | What links to the page | `below`, `beside` |
 
 The places are:
 
@@ -182,6 +184,8 @@ The places are:
 | `second` | The line under it | The same. Shortcuts are tabs. |
 | `bottom` | A bar at the bottom | An icon over a word. **Dictate** is the largest. |
 | `menu` | The menu behind the **Menu** button | A row |
+
+With `below`, the linked and unlinked references are under the page. With `beside` they are at the right of it, as in an open book, where there is room for both.
 
 While any part is at the left, the parts with `menu` are there too, and there is no **Menu** button. The name of the
 graph alone does not make a left menu.
