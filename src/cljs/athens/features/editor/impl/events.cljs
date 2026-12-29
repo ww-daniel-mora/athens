@@ -173,7 +173,7 @@
 
 (defn- asset-address
   [hash]
-  (str (graph-address/here) "/api/v1/assets/" hash))
+  (str (graph-address/current-root) "/api/v1/assets/" hash))
 
 
 (reg-event-fx

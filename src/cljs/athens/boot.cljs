@@ -21,7 +21,7 @@
   "Where the server has the graph that is open."
   []
   (let [loc js/window.location]
-    (str (.-protocol loc) "//" (.-host loc) (graph-address/here))))
+    (str (.-protocol loc) "//" (.-host loc) (graph-address/current-root))))
 
 
 (defn- self-hosted-web-default-db

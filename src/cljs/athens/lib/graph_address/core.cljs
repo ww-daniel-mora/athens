@@ -13,7 +13,7 @@
       ""))
 
 
-(defn here
+(defn current-root
   "Returns the `root` of the page that the browser shows."
   []
   (root (.. js/window -location -pathname)))

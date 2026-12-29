@@ -31,7 +31,7 @@
 (defn- request
   [{:keys [method path query body file] :or {method :get}}]
   (http/request (cond-> {:method            method
-                         :url               (str (graph-address/here) "/api/v1" path)
+                         :url               (str (graph-address/current-root) "/api/v1" path)
                          :with-credentials? true
                          ;; A form on another site cannot set this. The server
                          ;; refuses changes without it.
