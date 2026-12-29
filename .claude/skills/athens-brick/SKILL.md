@@ -283,3 +283,4 @@ Read these. Each one was a real miss.
 | A brick that only draws got a public function in `core` that nobody needed, because the check asked for one | A brick may have only a `view`. Then `core` is a docstring that says what the brick is and where it draws |
 | Five forms kept their error under one key, so a message showed at the wrong form | Each card keeps its own error, and its test checks under which keys the message is |
 | A test refused one request of a card, and the others could lose their `:on-failure` unseen | Refuse each request of a card once in its test |
+| A promise said "nothing shows when the server does not answer", so a service that was out of reach looked like one that found nothing | Send a failure and an empty answer to different handlers, and assert what the user sees after each |
