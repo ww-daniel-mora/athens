@@ -15,6 +15,8 @@
     [clojure.data.json :as json]
     [clojure.string    :as string])
   (:import
+    (clojure.lang
+      ExceptionInfo)
     (java.io
       File)
     (java.net
@@ -184,3 +186,30 @@
                                      [(HttpRequest$BodyPublishers/ofString start)
                                       (HttpRequest$BodyPublishers/ofFile (.toPath file))
                                       (HttpRequest$BodyPublishers/ofString (str "\r\n--" boundary "--\r\n"))])))))))
+
+
+(def ^:private look-timeout-ms 3000)
+
+
+(defn state
+  "Tells within about three seconds how a service meets a small request. It asks for the
+  list of models, so that no model has to work or to be loaded for it. Never throws for
+  what the service does. Returns one of these:
+
+  - `:answers`: the service is there. It may not have the model, or may not be able to
+    do its work.
+  - `:refuses-key`: the service is there, and does not take the key or the lack of one.
+  - `:no-answer`: the service is away, too slow or broken.
+  - `:off`: `service` is nil."
+  [service]
+  (if (nil? service)
+    :off
+    (try
+      (let [quick  (update service :timeout-ms min look-timeout-ms)
+            status (.statusCode ^HttpResponse (send! quick (.build (.GET (request-to service "/models")))))]
+        (cond
+          (#{401 403} status) :refuses-key
+          (<= 500 status)     :no-answer
+          ;; Many servers of one model have no list and say 404.
+          :else               :answers))
+      (catch ExceptionInfo _ :no-answer))))
