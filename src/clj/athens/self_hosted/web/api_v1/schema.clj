@@ -466,6 +466,10 @@
 
 ;; The server
 
+(def ^:private ai-service-state
+  [:enum "answers" "refusesKey" "noAnswer" "off"])
+
+
 (def instance
   (named "Instance"
          [:map
@@ -479,7 +483,12 @@
            [:map
             [:datascript {:description "The graph in memory."} :boolean]
             [:opLog {:description "The history of the graph, in Fluree."} :boolean]
-            [:secureStore {:description "Accounts and tokens."} :boolean]]]]))
+            [:secureStore {:description "Accounts and tokens."} :boolean]]]
+          [:aiServices {:description "How each service that runs a model meets a small request from this server: `answers`, `refusesKey` for its key or the lack of one, `noAnswer`, or `off` when none is set up. `answers` does not show that its model works. Without them the rest of Athens works."}
+           [:map
+            [:languageModel ai-service-state]
+            [:transcription ai-service-state]
+            [:embeddings {:description "For the search by meaning."} ai-service-state]]]]))
 
 
 (def asset-created
