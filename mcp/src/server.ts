@@ -53,14 +53,31 @@ const answer = async (text: Promise<string>): Promise<CallToolResult> => {
     }
 };
 
-/** The one of the two that is given. */
+/** Refuses a page next to a block, in words that an agent can follow without another guess. */
+const onlyBlock = (page: unknown, block: string | undefined) => {
+    if (page !== undefined && block !== undefined) {
+        throw wrong(`The uid of a block is enough, without its page. Send the same with \`block\`: "${block}" and no page.`);
+    }
+};
+
+/** Checks that one of the two is given. */
 const either = (page: string | undefined, block: string | undefined) => {
+    onlyBlock(page, block);
     if ((page === undefined) === (block === undefined)) throw wrong('Give either `page` or `block`.');
+};
+
+/** For what is refused because there is no page `title`: says so when that is the uid of a block. */
+const orBlock = (athens: Athens, title: string) => async (error: unknown): Promise<never> => {
+    if (error instanceof Refused && error.status === 404) {
+        const block = await body(athens.GET('/api/v1/blocks/{uid}', { params: { path: { uid: title } } })).catch(() => undefined);
+        if (block !== undefined) throw new Refused(404, `"${title}" is the uid of a block and not the title of a page. Give it as \`block\`.`);
+    }
+    throw error;
 };
 
 /** Throws when there is no such page. Asks for the title as it is: in a path, one like ".." gets lost. */
 const checkPage = (athens: Athens, title: string) =>
-    body(athens.GET('/api/v1/blocks', { params: { query: { near: title, limit: 1 } } }));
+    body(athens.GET('/api/v1/blocks', { params: { query: { near: title, limit: 1 } } })).catch(orBlock(athens, title));
 
 /** Throws for a title that looks like that of a day and is not. */
 const checkDay = (title: string) => {
@@ -139,6 +156,7 @@ const addReadingTools = (server: McpServer, graphs: Graphs) => {
         annotations: reads,
     }, ({ graph, page, pages, block, depth, change, limit, cursor }) => answer((async () => {
         const athens = await graphs.open(graph);
+        onlyBlock(page ?? pages, block);
         if ([page, pages, block].filter(given => given !== undefined).length !== 1) throw wrong('Give one of `page`, `pages` and `block`.');
         if (page === undefined && change !== undefined) throw wrong('`change` goes with `page`.');
         const lines = (found: Schemas['FoundBlock'][]) => outline(found.map(({ depth: level = 0, childCount, ...found }) => ({
@@ -149,7 +167,8 @@ const addReadingTools = (server: McpServer, graphs: Graphs) => {
         })));
         const query = { near: page ?? pages, nearBlock: block, depth, at: change, limit, cursor };
         const blocks = athens.GET('/api/v1/blocks', { params: { query } });
-        if (pages === undefined) return part(cursor, blocks, 'The page is empty.', lines);
+        if (page !== undefined) return part(cursor, blocks, 'The page is empty.', lines).catch(orBlock(athens, page));
+        if (pages === undefined) return part(cursor, blocks, 'Nothing is there.', lines);
 
         const text = await part(cursor, blocks, '', found =>
             [...Map.groupBy(found, ({ page }) => page.title)].map(([title, blocks]) => `# ${title}\n${lines(blocks)}`).join('\n\n'));

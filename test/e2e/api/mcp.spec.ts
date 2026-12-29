@@ -158,6 +158,16 @@ test('an agent reads and writes a graph', async ({ page, agent }) => {
     await expect(exactBlock(page, 'Changed')).toBeVisible();
     expect(await refused('edit', { block: between, was: 'Between', text: 'Lost' })).toBe('Not saved. The block has another text now:\nChanged');
 
+    // What an agent gets wrong easily, it learns to put right from the answer.
+    const both = `Send the same with \`block\`: "${between}" and no page.`;
+    const uidAsPage = `"${between}" is the uid of a block and not the title of a page. Give it as \`block\`.`;
+    expect(await refused('read', { page: title, block: between })).toContain(both);
+    expect(await refused('read', { pages: [title], block: between })).toContain(both);
+    expect(await refused('what_links_here', { page: title, block: between })).toContain(both);
+    expect(await refused('read', { page: between })).toBe(uidAsPage);
+    expect(await refused('what_links_here', { page: between })).toBe(uidAsPage);
+    expect(await refused('read', {})).toContain('Give one of');
+
     expect(await use('what_links_here', { page: other })).toContain(`in: ${title} > Before`);
     expect(await use('what_links_here', { page: title })).toBe('Nothing links here.');
     expect(await refused('what_links_here', { page: unique('None') })).toContain('No page titled');
