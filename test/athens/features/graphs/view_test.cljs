@@ -157,11 +157,18 @@
                           (is (not (.-disabled (first (named body "button" "Delete for good")))) "it can be tried again"))))))))
 
 
-(deftest a-member-cannot-delete-the-graph
+(deftest only-an-owner-can-delete-the-graph
   (async done
-         (with-graph [graphs.view/look] (signed-in (assoc ada :user/uid "bo") {}) done
+         (with-graph [graphs.view/look] (signed-in) done
            (fn [body]
-             (-> (tick)
-                 (.then (fn []
-                          (is (str/includes? (text body) "Book Club"))
-                          (is (empty? (named body "button" "Delete this graph"))))))))))
+             (let [shows! (fn [graph]
+                            (rf/dispatch (graphs/load))
+                            (-> (tick)
+                                (.then #(tell! "/graphs" [graph]))
+                                (.then #(named body "button" "Delete this graph"))))]
+               (-> (shows! book)
+                   (.then #(is (= 1 (count %))))
+                   (.then #(shows! (assoc book :role "member")))
+                   (.then (fn [buttons]
+                            (is (str/includes? (text body) "Book Club"))
+                            (is (empty? buttons))))))))))
