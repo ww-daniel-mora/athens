@@ -1,0 +1,142 @@
+{{- with include "athens.flureeServer" . }}
+{{- /* Without this, an upgrade that forgets fluree.url would open Athens on an empty graph. */}}
+{{- if and $.Release.IsUpgrade (lookup "apps/v1" "Deployment" $.Release.Namespace (include "athens.fullname" $)) }}
+{{- if not (or (lookup "apps/v1" "StatefulSet" $.Release.Namespace .) (lookup "v1" "PersistentVolumeClaim" $.Release.Namespace (printf "data-%s-0" .))) }}
+{{- fail "fluree.url is empty, but this release has no Fluree server of its own: set fluree.url to the server that has the graph" }}
+{{- end }}
+{{- end }}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ . }}
+  labels:
+    helm.sh/chart: {{ include "athens.chart" $ }}
+    {{- include "athens.flureeSelectorLabels" $ | nindent 4 }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service }}
+spec:
+  replicas: 1
+  serviceName: {{ . }}
+  selector:
+    matchLabels:
+      {{- include "athens.flureeSelectorLabels" $ | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "athens.flureeSelectorLabels" $ | nindent 8 }}
+    {{- with $.Values.fluree.server }}
+    spec:
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      automountServiceAccountToken: false
+      # Kubernetes sets a variable for each Service, and Fluree reads its settings from FLUREE_*.
+      enableServiceLinks: false
+      securityContext:
+        {{- toYaml .podSecurityContext | nindent 8 }}
+      containers:
+        - name: fluree
+          image: "{{ .image.repository }}:{{ .image.tag }}"
+          imagePullPolicy: {{ .image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          command: [sh, -ec]
+          args:
+            # Fluree trusts tokens by the public key of who signed them.
+            - |
+              issuer="$(fluree token create --all --output json --private-key @/var/run/secrets/fluree/private-key | sed -n 's/^  "issuer": "\(.*\)",$/\1/p')"
+              test -n "$issuer"
+              export FLUREE_DATA_AUTH_TRUSTED_ISSUERS="$issuer" FLUREE_EVENTS_AUTH_TRUSTED_ISSUERS="$issuer" FLUREE_ADMIN_AUTH_TRUSTED_ISSUERS="$issuer"
+              exec /usr/local/bin/fluree-entrypoint.sh
+          env:
+            - name: FLUREE_DATA_AUTH_MODE
+              value: required
+            - name: FLUREE_EVENTS_AUTH_MODE
+              value: required
+            - name: FLUREE_ADMIN_AUTH_MODE
+              value: required
+            - name: FLUREE_INDEXING_ENABLED
+              value: "true"
+            - name: FLUREE_REINDEX_MIN_BYTES
+              value: "5000000"
+            - name: FLUREE_REINDEX_MAX_BYTES
+              value: "50000000"
+            - name: FLUREE_CACHE_MAX_MB
+              value: {{ .cacheMaxMb | int64 | quote }}
+          ports:
+            - name: http
+              containerPort: 8090
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 10
+          resources:
+            {{- toYaml .resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/fluree
+            - name: private-key
+              mountPath: /var/run/secrets/fluree
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: private-key
+          secret:
+            secretName: {{ include "athens.flureeSecretName" $ }}
+            items:
+              - key: {{ .privateKeyKey }}
+                path: private-key
+        - name: tmp
+          emptyDir: {}
+        {{- if not .persistence.enabled }}
+        - name: data
+          emptyDir: {}
+        {{- end }}
+      {{- with .nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if .persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        {{- with .persistence.storageClassName }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .persistence.size }}
+  {{- end }}
+  {{- end }}
+{{- end }}

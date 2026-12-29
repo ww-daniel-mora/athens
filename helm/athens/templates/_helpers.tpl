@@ -157,6 +157,35 @@ The embedding service that the chart runs, or nothing when another one is used.
 {{- end }}
 
 {{/*
+The Fluree server that the chart runs, or nothing when another one is used.
+*/}}
+{{- define "athens.flureeServer" -}}
+{{- if and .Values.fluree.server.enabled (not .Values.fluree.url) (not .Values.configEdn) -}}
+{{ include "athens.fullname" . | trunc 45 | trimSuffix "-" }}-fluree
+{{- end -}}
+{{- end }}
+
+{{- define "athens.flureeSelectorLabels" -}}
+app.kubernetes.io/name: {{ include "athens.name" . | trunc 56 | trimSuffix "-" }}-fluree
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{/*
+The secret with the private key that Fluree trusts. Athens signs its token with it.
+*/}}
+{{- define "athens.flureeSecretName" -}}
+{{- .Values.fluree.server.existingSecret | default (include "athens.flureeServer" .) }}
+{{- end }}
+
+{{- define "athens.flureeUrl" -}}
+{{- if include "athens.flureeServer" . }}
+{{- printf "http://%s:8090" (include "athens.flureeServer" .) }}
+{{- else }}
+{{- required "fluree.url is required when fluree.server.enabled is false" .Values.fluree.url }}
+{{- end }}
+{{- end }}
+
+{{/*
 CONFIG_EDN, merged by the server over its built-in defaults. Credentials are
 never part of it; they are passed as environment variables from Secrets.
 */}}
@@ -164,7 +193,7 @@ never part of it; they are passed as environment variables from Secrets.
 {{- if .Values.configEdn -}}
 {{ .Values.configEdn }}
 {{- else -}}
-{:http {:port {{ .Values.service.port }}} :fluree {:url {{ required "fluree.url is required" .Values.fluree.url | quote }} :ledger {{ .Values.fluree.ledger | quote }}}
+{:http {:port {{ .Values.service.port }}} :fluree {:url {{ include "athens.flureeUrl" . | quote }} :ledger {{ .Values.fluree.ledger | quote }}}
 {{- if eq .Values.assets.backend "s3" }} :assets {:backend :s3 :s3 {:endpoint {{ .Values.assets.s3.endpoint | quote }} :region {{ .Values.assets.s3.region | quote }} :bucket {{ .Values.assets.s3.bucket | quote }}}}{{ end }}
 {{- with include "athens.transcriptionUrl" . }} :transcription {:url {{ . | quote }} :model {{ include "athens.transcriptionModel" $ | quote }} :timeout-ms {{ int64 $.Values.transcription.timeoutMs }}}{{ end }}
 {{- with include "athens.languageModelUrl" . }} :language-model {:url {{ . | quote }} :model {{ include "athens.languageModelModel" $ | quote }} :timeout-ms {{ int64 $.Values.languageModel.timeoutMs }} :text-cleanup? {{ $.Values.languageModel.textCleanup }} :page-suggestions? {{ $.Values.languageModel.pageSuggestions }}}{{ end }}

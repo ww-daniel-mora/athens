@@ -1,3 +1,4 @@
+# Athens with a Fluree server of its own, which CI starts.
 fluree:
   url: http://fluree.default:8090
 metrics:

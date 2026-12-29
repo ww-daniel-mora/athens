@@ -91,6 +91,21 @@
            (select-keys (:embeddings (started-config {:config-edn {:embeddings {:url "http://e/v1"}}})) [:url :dimensions])))))
 
 
+(deftest fluree-token
+  (let [file (doto (java.io.File/createTempFile "token" nil) .deleteOnExit)
+        path (str file)
+        token #(get-in (started-config %) [:fluree :token])]
+    (spit file "from-file")
+    (testing "comes from the file that the environment names"
+      (is (= "from-file" (token {:fluree-token-file path}))))
+    (testing "the environment comes before the file"
+      (is (= "from-env" (token {:fluree-token-file path :fluree-token "from-env"}))))
+    (testing "is missing when neither is set"
+      (is (nil? (token {:fluree-token "" :fluree-token-file ""}))))
+    (testing "a file that is not there stops the start"
+      (is (thrown? java.io.FileNotFoundException (token {:fluree-token-file (str path "-none")}))))))
+
+
 (deftest bootstrap-token
   (testing "comes from the environment"
     (is (= "from-env" (:bootstrap-token (started-config {:athens-bootstrap-token "from-env"})))))
