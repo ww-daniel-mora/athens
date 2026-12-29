@@ -263,7 +263,7 @@
           (is (= {"ann" :owner "bob" :member} (roles store "ann" uid)) "and leaves the roles alone"))
         (testing "is refused for another word, and for whoever is not in the graph"
           (is (= :invalid-agent-access (refused #(graph-access/let-agents! store "bob" uid "all"))))
-          (is (= :invalid-agent-access (refused #(graph-access/let-agents! store "bob" uid nil))))
+          (is (= :invalid-agent-access (refused #(graph-access/let-agents! store "bob" uid ""))))
           (is (= :not-found (refused #(graph-access/let-agents! store "root" uid :read)))))
         (testing "is nothing to ask about for no graph and for an account that was taken away"
           (is (nil? (graph-access/agent-access store "nothing" "ann")))

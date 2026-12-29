@@ -8,12 +8,20 @@ button on the repository's Security tab, not in a public issue.
 ## What is protected
 
 One Athens server holds one or more graphs. The boundary is the graph: whoever
-is in it can read and edit all of it, and nobody else can tell that it is there,
-an administrator included. Someone who leaves a graph, or whose account is
-revoked, loses access at once, including connections that are already open.
+is in it can read and edit all of it, and nobody else can open it, an
+administrator included. An administrator sees which graphs there are, who owns
+them and how many blocks they hold. To anyone else the answer is the same as for
+a graph that never existed. Someone who is taken out of a graph, or whose account
+is revoked, loses access at once, including connections that are already open.
 
-Every account is in the first graph. Any other starts with only its maker in it.
-Access tokens, and so AI agents, reach only the first graph.
+A graph starts with only its maker in it. Its owners add and remove people. An
+administrator can name an owner only for a graph that has none, and only someone
+who is in it already. An owner adds a person by the email address of their
+account, and so can find out whether an address has an account.
+
+An access token, and so an AI agent, reaches a graph only as far as its owner
+lets it there: not at all, to read, or to read and write. A new graph starts with
+not at all. A token never does more than it was made for.
 
 The boundary is in Athens. Whoever runs the server can read its files and its
 database, and so every graph.

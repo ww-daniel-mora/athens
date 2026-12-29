@@ -1,12 +1,21 @@
 (ns ^:no-doc athens.features.graphs.view
   "The graph's name in the toolbar with the menu to go to another one, the form for a
-  graph, and what shows in place of a graph that is closed. Only the page frame uses this."
+  graph, what shows in place of a graph that is closed, and the card for an admin. Only
+  the page frame uses this."
   (:require
     ["/components/Empty/Empty" :refer [Empty EmptyMessage EmptyTitle]]
+    ["/components/Graphs/GraphAgents" :refer [GraphAgents]]
     ["/components/Graphs/GraphForm" :refer [GraphForm]]
+    ["/components/Graphs/GraphPeople" :refer [GraphPeople]]
     ["/components/Graphs/GraphSwitcher" :refer [GraphSwitcher]]
-    ["@chakra-ui/react" :refer [Button Center]]
-    [athens.features.graphs.core :as graphs]))
+    ["/components/Graphs/GraphTile" :refer [GraphTile]]
+    ["@chakra-ui/react" :refer [Box Button Center Flex NativeSelectField NativeSelectRoot Text]]
+    [athens.features.graphs.core :as graphs]
+    [athens.features.graphs.impl.sharing :as sharing]
+    [athens.lib.settings-card.core :as settings-card]
+    [athens.util :as util]
+    [clojure.string :as str]
+    [re-frame.core :refer [dispatch subscribe]]))
 
 
 (defn switcher
@@ -16,31 +25,103 @@
     (when here
       [:> GraphSwitcher
        {:graphs     (clj->js (map #(select-keys % [:uid :name :color :people :address :here?]) all))
+        :onLook     #(dispatch (graphs/load))
         :onOpen     graphs/open!
         :onNew      #(graphs/show-form! :new)
         :onSettings #(graphs/show-form! (:uid here))}])))
 
 
+(defn- people
+  [{:keys [uid role everyone]}]
+  [:> GraphPeople
+   {:people   (clj->js everyone)
+    :isOwner  (= :owner role)
+    :error    @(subscribe [::sharing/error])
+    :invite   (clj->js (dissoc @(subscribe [::sharing/invite]) :graph))
+    :onAdd    #(dispatch [::sharing/add-person uid %])
+    :onInvite #(dispatch [::sharing/invite])
+    :onCopy   (fn [url]
+                (util/copy-to-clipboard! url)
+                (util/toast #js {:status "info" :position "top-right" :title "Invitation link copied"}))
+    :onRole   #(dispatch [::sharing/change-role uid %1 %2])
+    :onRemove #(dispatch [::sharing/remove-person uid %])
+    :onLeave  #(dispatch [::sharing/leave uid])
+    :onForget #(dispatch [::sharing/forget])}])
+
+
 (defn form
   []
   (let [about (graphs/form)
-        {:keys [role names color] graph-name :name} (when (map? about) about)]
+        {:keys [uid role agents color] graph-name :name :as graph} (when (map? about) about)]
     [:> GraphForm
      {:open     (some? about)
       :isNew    (= :new about)
       :name     (or graph-name "")
       :color    (name (or color (first graphs/colors)))
       :colors   (clj->js graphs/colors)
-      :people   (clj->js (vec names))
       :readOnly (= :member role)
       :onSave   (fn [new-name new-color] (graphs/save! {:name new-name :color new-color}))
-      :onClose  #(graphs/show-form! nil)}]))
+      :onClose  #(graphs/show-form! nil)}
+     (when graph
+       [people graph])
+     (when graph
+       [:> GraphAgents {:access   (name agents)
+                        :onChange #(dispatch [::sharing/let-agents uid %])}])]))
+
+
+(defn- closed-page
+  [title message button on-click]
+  [:> Center {:height "var(--app-height)"}
+   [:> Empty
+    [:> EmptyTitle title]
+    [:> EmptyMessage message]
+    [:> Button {:mt 4 :onClick on-click} button]]])
 
 
 (defn closed
   []
-  [:> Center {:height "var(--app-height)"}
-   [:> Empty
-    [:> EmptyTitle "This graph is not open to you"]
-    [:> EmptyMessage "It is not there, or you are not in it."]
-    [:> Button {:mt 4 :onClick #(graphs/open! "/")} "Go to your graphs"]]])
+  (if (empty? (graphs/all))
+    [closed-page "You are not in a graph" "Make one of your own, or ask an owner to add you to theirs."
+     "New graph" #(graphs/show-form! :new)]
+    [closed-page "This graph is not open to you" "It is not there, or you are not in it."
+     "Go to your graphs" #(graphs/open! "/")]))
+
+
+;; For an admin
+
+(defn- choose-owner
+  [{:keys [uid] graph-name :name}]
+  [:> NativeSelectRoot {:width "11rem" :flexShrink 0}
+   [:> NativeSelectField {:aria-label (str "Owner of " graph-name)
+                          :value      ""
+                          :onChange   #(dispatch [::sharing/name-owner uid (.. % -target -value)])}
+    [:option {:value "" :disabled true} "Choose an owner"]
+    (for [{:user/keys [uid display-name]} @(subscribe [::sharing/accounts])]
+      ^{:key uid} [:option {:value uid} display-name])]])
+
+
+(defn- graph-row
+  [{:keys [color owners blocks] graph-name :name :as graph}]
+  [:> Flex {:align "center" :gap 3 :py 1 :wrap "wrap"}
+   [:> GraphTile {:name graph-name :color (name color)}]
+   [:> Box {:flex "1 1 8rem" :minWidth 0}
+    [:> Text {:truncate true} graph-name]
+    [:> Text {:fontSize "sm" :color "foreground.secondary" :truncate true}
+     (str (if (seq owners) (str/join ", " owners) "No owner")
+          (when blocks (str " · " (.toLocaleString blocks) (if (= 1 blocks) " block" " blocks"))))]]
+   (when (empty? owners)
+     [choose-owner graph])])
+
+
+(defn card
+  "Draws the graphs of the server in Settings, for an admin: their names, owners and sizes."
+  []
+  (dispatch [::sharing/load-every])
+  (fn []
+    (let [every @(subscribe [::sharing/every])
+          error @(subscribe [::sharing/every-error])]
+      [settings-card/card {:title  "Graphs on this server"
+                           :glance (when every (str (count every) (if (= 1 (count every)) " graph" " graphs")))
+                           :help   "An admin sees which graphs there are, not what is in them. Whoever runs the machine can still read its disk. A graph without an owner can get one: someone who is in it."}
+       (when error [:> Text {:color "error"} error])
+       (into [:> Box] (map (fn [graph] ^{:key (:uid graph)} [graph-row graph]) every))])))

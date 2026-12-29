@@ -65,7 +65,7 @@ exists. For the others, the last column says where that code is.
 | `features/my_tokens/` | your API tokens in Settings | in place |
 | `features/server_settings/` | the switches for the parts of Athens and its status, in Settings | in place |
 | `features/graph/` | reading the graph in the browser | in place |
-| `features/graphs/` | the graphs that someone is in: making one, naming it, and going from one to another | in place |
+| `features/graphs/` | the graphs that someone is in: making one, its name, its people and agents, going from one to another, and what an admin sees | in place |
 | `features/people/` | people and their names: who is signed in, everyone, the page of a person and the link to it | in place |
 | `lib/` | what several features use, each a library of its own: dates, undo, going from field to field in a sentence (`stepper`), one piece of work at a time for an id (`in_flight`), the answer for an error (`problem`), `text`, `settings_card` (the shape of a card in Settings), `links` (how a link is written), `embeds` (the uid of a block inside an embed), `editor_elements` (the textareas that edit blocks and pages), `text_field` (a textarea that grows with its text, and what is typed and selected in it), `mentions`, `logging`, `graph_address` (which graph an address is of) (all in place), parser, graph access, screen size and pointer | `screen`, `parser`, `db`, `self_hosted`, `util` |
 
@@ -81,7 +81,7 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |
 | `src/clj/athens/features/accounts/` | a library: the accounts of the people who can sign in | in place |
 | `src/clj/athens/features/api_tokens/` | a library: the tokens with which a program acts for an account | in place |
-| `src/clj/athens/features/graph_access/` | a library: which graphs there are, and who is in them | in place |
+| `src/clj/athens/features/graph_access/` | a library: which graphs there are, who is in them, and what agents may do there | in place |
 | `src/clj/athens/features/membership/` | a library: the first account, invites, and taking an account away | in place |
 | `src/clj/athens/features/instance_settings/` | a library: which parts of Athens are switched on | in place |
 | `src/clj/athens/features/sign_in/` | a library: who is asking, with sessions, tokens, passwords and the setup token | in place |

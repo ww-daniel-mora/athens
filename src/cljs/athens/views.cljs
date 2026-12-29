@@ -159,5 +159,6 @@
                        [settings/page {:profile login.view/profile
                                        :tokens  my-tokens.view/card
                                        :members members.view/card
+                                       :graphs  graphs.view/card
                                        :parts   server-settings.view/parts-card
                                        :status  server-settings.view/status-card}])])]]]]]])))

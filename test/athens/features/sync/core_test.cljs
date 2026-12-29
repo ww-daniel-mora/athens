@@ -11,6 +11,7 @@
     [athens.events]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
+    [athens.features.graphs.core          :as graphs]
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.records.core         :as records]
     [athens.features.session.core         :as session]
@@ -258,7 +259,6 @@
                (rf/reg-event-fx :stage/success-db-load (fn [_ _] (swap! seen conj :graph-received) nil))
                (rf/reg-event-fx :stage/fail-db-load (fn [_ _] (swap! seen conj :load-failed) nil))
                (rf/reg-event-fx :athens.features.login.impl.events/check-again (fn [_ [_ then]] (swap! seen conj [:verify then]) nil))
-               (rf/reg-event-fx :athens.features.login.impl.events/ended (fn [_ _] (swap! seen conj :login) nil))
                (rf/reg-event-fx :athens.features.people.impl.events/loaded (fn [_ [_ users]] (swap! seen conj [:users users]) nil))
                (rf/reg-event-fx :alert/js (fn [_ [_ text]] (swap! seen conj [:alert text]) nil))
                (rf/reg-event-fx :navigate (fn [_ [_ to]] (swap! seen conj [:navigate to]) nil))
@@ -309,8 +309,8 @@
                    (.then #(do ((:open! (socket)))
                                (say! (common-events/build-event-rejected (:event/id (last (sent :presence/hello))) "No" {}))
                                (soon)))
-                   (.then #(do (testing "the login hears that the server does not take it"
-                                 (is (= [:login] @seen)))
+                   (.then #(do (testing "the login hears that the server does not take it, and asks about the graphs after"
+                                 (is (= [[:verify (graphs/load)]] @seen)))
                                (reset! seen [])
                                (swap! net assoc :healthy? false)
                                (rf/dispatch (sync/connect server))

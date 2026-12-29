@@ -19,6 +19,8 @@ export interface Graph {
 
 export interface GraphSwitcherProps {
   graphs: Graph[];
+  /** Called when the menu opens. */
+  onLook: () => void;
   onOpen: (address: string) => void;
   onNew: () => void;
   onSettings: () => void;
@@ -28,13 +30,13 @@ export interface GraphSwitcherProps {
  * The name of the open graph, and a menu with all of them. It knows nothing of where it stands. On a narrow screen the
  * menu is a sheet on the bottom edge.
  */
-export const GraphSwitcher = ({ graphs, onOpen, onNew, onSettings }: GraphSwitcherProps) => {
+export const GraphSwitcher = ({ graphs, onLook, onOpen, onNew, onSettings }: GraphSwitcherProps) => {
   const [open, setOpen] = React.useState(false);
   useBackCloses(open, () => setOpen(false));
   const here = graphs.find(graph => graph['here?'])!;
 
   return (
-    <Menu.Root lazyMount unmountOnExit open={open} onOpenChange={details => setOpen(details.open)} positioning={{ placement: 'bottom-start' }}>
+    <Menu.Root lazyMount unmountOnExit open={open} onOpenChange={details => { setOpen(details.open); if (details.open) onLook(); }} positioning={{ placement: 'bottom-start' }}>
       <Menu.Trigger asChild>
         <Button
           className="graph-switcher"

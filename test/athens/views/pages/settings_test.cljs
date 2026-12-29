@@ -12,12 +12,12 @@
 
 
 (def ^:private cards
-  (into {} (map (fn [k] [k (card-of (name k))])) [:profile :tokens :members :parts :status]))
+  (into {} (map (fn [k] [k (card-of (name k))])) [:profile :tokens :members :graphs :parts :status]))
 
 
 (defn- headings
   [el]
-  (filterv #{"profile" "tokens" "members" "parts" "status" "Graphs" "Browser preferences" "Notifications"}
+  (filterv #{"profile" "tokens" "members" "graphs" "parts" "status" "Graphs" "Browser preferences" "Notifications"}
            (map stage/text (stage/all el "p, h2"))))
 
 
@@ -30,7 +30,7 @@
                [settings/page cards]
                (fn [el]
                  (testing "are yours first, then those of the administration, for an admin"
-                   (is (= ["profile" "tokens" "Graphs" "Browser preferences" "Notifications" "members" "parts" "status"]
+                   (is (= ["profile" "tokens" "Graphs" "Browser preferences" "Notifications" "members" "graphs" "parts" "status"]
                           (headings el))))
                  (stage/tick)))))))
 

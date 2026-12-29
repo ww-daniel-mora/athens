@@ -46,6 +46,9 @@ account insertion, and consumption commit or roll back together. A link
 claimant supplies an email. An email claimant must match the bound email; OIDC
 claims additionally require the provider's verified-email assertion.
 
+An invitation can be for one graph that its maker owns. The new account is then in that
+graph only, and otherwise in the first one.
+
 SMTP delivery uses classified, request-local exponential retries. A permanent
 or exhausted transport failure marks the invitation failed and revoked.
 Unexpected application exceptions remain exceptional and leave a visible
@@ -79,6 +82,9 @@ reaction mutations compare scalar attribution to the live authenticated UID.
 identity-shaped graph-operation arguments. `SECRET_SURFACE.edn` fails CI if an
 account- or credential-shaped field enters the graph schema or operation
 arguments without an explicit non-secret classification.
+
+Who is in a graph, and what agents may do there, is in the SecureStore. The live role is
+looked up for every request and every event, as [ADR 26](adr/0026-owners-decide-who-and-what-is-in-a-graph.md) says.
 
 ## In the browser
 

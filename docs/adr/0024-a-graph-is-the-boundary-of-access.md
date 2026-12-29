@@ -4,7 +4,8 @@ Date: 2026-12-29
 
 ## Status
 
-Accepted.
+Accepted. [ADR 26](0026-owners-decide-who-and-what-is-in-a-graph.md) replaces what it says about access
+tokens, administrators, and who is in the first graph.
 
 ## Context
 

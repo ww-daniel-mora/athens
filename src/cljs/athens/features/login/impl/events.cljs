@@ -92,15 +92,17 @@
      :dispatch [:loading/unset]}))
 
 
-(sync/on-change! :login-invalid (constantly [[::ended]]))
-
-
 (rf/reg-event-fx
   ::check-again
   (fn [_ [_ then]]
     {:api {:path       "/auth/session"
            :on-success [::still-signed-in then]
            :on-failure [::ended]}}))
+
+
+;; The server also refuses a connection to a graph that someone was taken out of. The list
+;; of graphs says so then.
+(sync/on-change! :login-invalid (fn [_] [[::check-again (graphs/load)]]))
 
 
 (rf/reg-event-fx

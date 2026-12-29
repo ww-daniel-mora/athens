@@ -125,9 +125,9 @@
 
 (defn page
   "Draws Settings. `cards` holds the cards that features draw, which the page frame
-  gives: `:profile`, `:tokens`, `:members`, `:parts` and `:status`. The last three are on
+  gives: `:profile`, `:tokens`, `:members`, `:graphs`, `:parts` and `:status`. The last four are on
   the page for an admin only."
-  [{:keys [profile tokens members parts status]}]
+  [{:keys [profile tokens members graphs parts status]}]
   (let [admin? (session/admin?)
         open?  @(subscribe [:settings/open?])]
     [:> SettingsShell
@@ -147,5 +147,6 @@
                         (r/as-element
                           [:<>
                            [members]
+                           [graphs]
                            [parts]
                            [status]]))}]))

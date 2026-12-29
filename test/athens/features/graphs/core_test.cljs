@@ -14,18 +14,20 @@
 
 
 (def ^:private notes
-  {:uid "first" :name "Athens" :color "blue" :role "member" :address "/"
-   :people [{:uid "me" :displayName "Daniel"} {:uid "a" :displayName "Ann"} {:uid "b" :displayName "Bo"}]})
+  {:uid "first" :name "Athens" :color "blue" :role "member" :address "/" :agentAccess "write"
+   :people [{:uid "me" :displayName "Daniel" :role "member"}
+            {:uid "a" :displayName "Ann" :role "owner"}
+            {:uid "b" :displayName "Bo" :role "member"}]})
 
 
 (def ^:private book
-  {:uid "k7m2" :name "Book Club" :color "red" :role "owner" :address "/g/k7m2/"
-   :people [{:uid "me" :displayName "Daniel"} {:uid "a" :displayName "Ann"}]})
+  {:uid "k7m2" :name "Book Club" :color "red" :role "owner" :address "/g/k7m2/" :agentAccess "none"
+   :people [{:uid "me" :displayName "Daniel" :role "owner"} {:uid "a" :displayName "Ann" :role "member"}]})
 
 
 (def ^:private diary
-  {:uid "d1" :name "Diary" :color "teal" :role "owner" :address "/g/d1/"
-   :people [{:uid "me" :displayName "Daniel"}]})
+  {:uid "d1" :name "Diary" :color "teal" :role "owner" :address "/g/d1/" :agentAccess "read"
+   :people [{:uid "me" :displayName "Daniel" :role "owner"}]})
 
 
 (rf/reg-event-db ::start (fn [_ _] (session/account-changed {} {:user/uid "me"})))
@@ -70,7 +72,14 @@
       #(is (= [["Athens" :blue :member "3 people" false]
                ["Book Club" :red :owner "You and Ann" true]
                ["Diary" :teal :owner "Only you" false]]
-              (map (juxt :name :color :role :people :here?) (graphs/all)))))))
+              (map (juxt :name :color :role :people :here?) (graphs/all))))))
+  (testing "says what everyone is in a graph, and what your agents may do"
+    (with-graphs "/g/k7m2/" [notes book]
+      (fn []
+        (is (= [:write :none] (map :agents (graphs/all))))
+        (is (= [{:uid "me" :name "Daniel" :role :owner :me? true}
+                {:uid "a" :name "Ann" :role :member :me? false}]
+               (:everyone (second (graphs/all)))))))))
 
 
 (deftest the-color-of-the-page
@@ -83,7 +92,17 @@
 (deftest a-closed-graph
   (testing "is one that is not in the list"
     (with-graphs "/g/gone/" [notes book] #(is (true? (graphs/closed?))))
-    (with-graphs "/g/k7m2/" [notes book] #(is (false? (graphs/closed?))))))
+    (with-graphs "/g/k7m2/" [notes book] #(is (false? (graphs/closed?)))))
+  (testing "is the first one for someone who is in none"
+    (with-graphs "/" [] #(is (true? (graphs/closed?)))))
+  (testing "is not the first one for someone who is in another: the browser goes there"
+    (let [gone-to (atom nil)]
+      (with-graphs "/" nil
+        (fn []
+          (rf/reg-fx :athens.features.graphs.impl.known/replace-address! #(reset! gone-to %))
+          (answer! [book diary])
+          (is (false? (graphs/closed?)))
+          (is (= "/g/k7m2/" @gone-to)))))))
 
 
 (deftest matching

@@ -5,10 +5,11 @@
   A graph is a map:
 
   - `:uid`, `:name`, and `:color`, a keyword of `colors`.
-  - `:role`: `:owner`, who can change the name and the color, or `:member`.
+  - `:role`: `:owner`, who can change the name, the color and who is in it, or `:member`.
+  - `:agents`: what your own agents may do in it, `:none`, `:read` or `:write`.
   - `:address`: where the browser opens it.
   - `:people`: words for who is in it, such as `Only you`.
-  - `:names`: the names of everyone in it.
+  - `:everyone`: a map with `:uid`, `:name`, `:role` and `:me?` for each person in it.
   - `:here?`: whether it is the one that is open.
 
   The color of the open graph is on the page as the CSS property `--graph-color`.
@@ -19,10 +20,8 @@
     ["/components/utils/overlayHistory" :refer [leavePage]]
     [athens.features.dictation.core :as dictation]
     [athens.features.graphs.impl.device :as device]
-    [athens.features.session.core   :as session]
-    [athens.lib.graph-address.core  :as graph-address]
-    [athens.lib.logging.core        :as log]
-    [athens.lib.wire.core           :as wire]
+    [athens.features.graphs.impl.known  :as known]
+    [athens.features.graphs.impl.sharing :as sharing]
     [athens.router                  :as router]
     [clojure.string                 :as str]
     [re-frame.core                  :as rf]))
@@ -33,50 +32,11 @@
   [:blue :purple :green :red :teal :brown])
 
 
-(defn- here
-  []
-  (str (graph-address/current-root) "/"))
-
-
-(defn- words-for
-  [others]
-  (case (count others)
-    0 "Only you"
-    1 (str "You and " (first others))
-    (str (inc (count others)) " people")))
-
-
-(defn- read-graph
-  [my-uid address-here json]
-  (let [{:keys [people address] :as graph} (wire/internal json)]
-    (-> (select-keys graph [:uid :name :address])
-        (assoc :color  (keyword (:color graph))
-               :role   (keyword (:role graph))
-               :people (words-for (keep #(when (not= my-uid (:uid %)) (:display-name %)) people))
-               :names  (mapv :display-name people)
-               :here?  (= address-here address)))))
-
-
 (defn load
   "Returns the event that asks the server for the graphs of the person who is signed in.
   Without an answer, the list stays as it was."
   []
-  [::load])
-
-
-(rf/reg-event-fx
-  ::load
-  (fn [{:keys [db]} _]
-    (let [my-uid (:user/uid (session/me db))]
-      {:api {:path       "/graphs"
-             :all?       true
-             :read       #(read-graph my-uid (here) %)
-             :on-success [::loaded]
-             :on-failure [::load-failed]}})))
-
-
-(rf/reg-fx ::remember! device/remember!)
-(rf/reg-fx ::show-color! device/show-color!)
+  [::known/load])
 
 
 (rf/reg-fx
@@ -92,24 +52,6 @@
                       (.assign js/location address)))))))
 
 
-(rf/reg-event-fx
-  ::loaded
-  (fn [{:keys [db]} [_ graphs]]
-    (let [here (some #(when (:here? %) %) graphs)]
-      {:db           (assoc db ::all graphs)
-       ::show-color! (:color here)
-       ;; Whoever is not in this graph starts with the first one next time.
-       ::remember!   {:last (:address here "/")}})))
-
-
-(rf/reg-event-fx
-  ::load-failed
-  (fn [_ [_ {:keys [status]}]]
-    (log/warn "The list of graphs did not come:" status)
-    nil))
-
-
-(rf/reg-sub ::all (fn [db _] (::all db)))
 (rf/reg-sub ::form (fn [db _] (::form db)))
 
 
@@ -117,16 +59,16 @@
   "Returns the graphs that the person who is signed in is in, the oldest first. Nil before
   the server has said. A view that calls this updates when the answer changes."
   []
-  @(rf/subscribe [::all]))
+  @(rf/subscribe [::known/all]))
 
 
 (defn closed?
   "Checks whether the open address is of a graph that is not there, or that the person who
-  is signed in is not in. The server does not say which. False before it has said anything.
-  A view that calls this updates when the answer changes."
+  is signed in is not in. The server does not say which. False before it has said anything,
+  and at the bare address of the server for someone who is in another graph, as the browser
+  goes there. A view that calls this updates when the answer changes."
   []
-  (let [graphs (all)]
-    (and (some? graphs) (not-any? :here? graphs))))
+  @(rf/subscribe [::known/closed?]))
 
 
 (defn matching
@@ -143,7 +85,7 @@
   ::open
   (fn [{:keys [db]} [_ address]]
     (cond
-      (= address (here))
+      (= address (known/here))
       nil
 
       ;; The recording is in the page that would go.
@@ -153,9 +95,9 @@
                         :description "Finish or cancel it, then go to the other graph."})}
 
       :else
-      {::remember! {:last address
-                    :page [(here) (when (#{:page :page-by-title} (router/current-route-name-value db))
-                                    (router/current-route-uid-compat-value db))]}
+      {::known/remember! {:last address
+                          :page [(known/here) (when (#{:page :page-by-title} (router/current-route-name-value db))
+                                                (router/current-route-uid-compat-value db))]}
        ::go!       (device/way-back address)})))
 
 
@@ -192,7 +134,11 @@
       (some #(when (= about (:uid %)) %) (all)))))
 
 
-(rf/reg-event-db ::show-form (fn [db [_ about]] (assoc db ::form about)))
+(rf/reg-event-fx
+  ::show-form
+  (fn [{:keys [db]} [_ about]]
+    {:db       (assoc db ::form about)
+     :dispatch [::sharing/forget]}))
 
 
 (defn show-form!
@@ -206,12 +152,11 @@
   ::save
   (fn [{:keys [db]} [_ values]]
     (let [about (::form db)
-          new?  (= :new about)
-          my-uid (:user/uid (session/me db))]
+          new?  (= :new about)]
       {:api {:method     (if new? :post :patch)
              :path       (if new? "/graphs" (str "/graphs/" about))
              :body       (select-keys values [:name :color])
-             :read       #(read-graph my-uid (here) %)
+             :read       (known/reader db)
              :on-success [(if new? ::made ::changed)]
              :on-failure [::refused]}})))
 
@@ -219,17 +164,15 @@
 (rf/reg-event-fx
   ::made
   (fn [{:keys [db]} [_ {:keys [address] :as graph}]]
-    {:db (-> db (assoc ::form nil) (update ::all (fnil conj []) graph))
+    {:db (-> db (assoc ::form nil) (update ::known/all (fnil conj []) graph))
      :fx [[:dispatch [::open address]]]}))
 
 
 (rf/reg-event-fx
   ::changed
-  (fn [{:keys [db]} [_ {:keys [uid color here?] :as graph}]]
-    (cond-> {:db (-> db
-                     (assoc ::form nil)
-                     (update ::all (partial mapv #(if (= uid (:uid %)) graph %))))}
-      here? (assoc ::show-color! color))))
+  (fn [{:keys [db]} [_ graph]]
+    {:db       (assoc db ::form nil)
+     :dispatch [::known/changed graph]}))
 
 
 (rf/reg-event-fx
