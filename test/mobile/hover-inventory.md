@@ -30,9 +30,11 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `revealOnHover` | A thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |
 | `src/cljs/athens/features/pages/impl/graph.cljs` | `onNodeHover` | Highlights the nodes linked to the hovered node | reveals information | tap the node, which highlights them and shows its title; a second tap opens the page |
 | `src/js/components/AccountMenu/PeopleOnPage.tsx` | `tooltip` | The name of a person who is on the page | reveals information | hold the button; the account menu lists everyone by name |
+| `src/js/components/AppToolbar/AppToolbar.tsx` | `_hover` | Makes the Dictate button lighter | styling only | |
 | `src/js/components/AppToolbar/AppToolbar.tsx` | `tooltip` | The name of a toolbar button, with its keys | reveals information | hold the button; the word is beside the icon where the line has room |
 | `src/js/components/Block/Container.tsx` | `:hover` | Shows the vertical indent guide of an open block (also on focus within) | styling only | |
 | `src/js/components/Reactions/Reactions.tsx` | `tooltip` | Names who reacted; tapping the chip toggles your own reaction | reveals information | hold the chip |
+| `src/js/components/ThemePicker/ThemePicker.tsx` | `_hover` | Darkens the edge of a theme | styling only | |
 | `src/js/components/Block/Taskbox.tsx` | `:hover` | Previews the check icon on an unselected status menu item | styling only | |
 | `src/js/components/Block/Taskbox.tsx` | `_hover` | Removes the status button's hover background | styling only | |
 | `src/js/components/Comments/CommentChip.tsx` | `_hover` | Background highlight | styling only | |

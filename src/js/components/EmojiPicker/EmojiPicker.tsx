@@ -14,7 +14,7 @@ import {
 import { PlusIcon } from '@/Icons/Icons'
 import { useBackCloses } from '@/hooks/useBackCloses';
 import { sheetPopoverContent, sheetPopoverPositioner } from '@/utils/bottomSheet';
-import { rawSemanticColors, rawSemanticShadows } from '../theme/rawSemanticTokens';
+import { semanticTokensV2Shape } from '../theme/rawSemanticTokens';
 
 // Workaround for https://github.com/nolanlawson/emoji-picker-element/issues/220
 // Without this, the console gets spammed with uncaught errors when editing blocks.
@@ -33,28 +33,17 @@ interface EmojiPickerProps {
   onEmojiSelected: (event) => void;
 }
 
-const colorForMode = (mode, token) => mode === 'light' ? token.default : token._dark;
+// The picker is a web component. It takes custom properties, and no tokens of Chakra.
+const { colors } = semanticTokensV2Shape;
 
 export const EmojiPicker = ({ onEmojiSelected }: EmojiPickerProps) => {
   const ref = React.useRef(null)
-  // v3 has no useColorMode()/useTheme() (see AppToolbar.tsx and theme.js for the same removal) -
-  // colors/shadows read straight from the raw {default, _dark} theme data (unaffected by the
-  // v3 token-shape rewrite, see theme.js's rawSemanticColors/rawSemanticShadows) since this
-  // <emoji-picker> web component sets its own CSS custom properties and never goes through
-  // Chakra's style-prop system. Not reactive to a live theme toggle without a remount, unlike
-  // the old useColorMode()-based version - an accepted minor gap given how rarely that matters
-  // in practice (the picker is closed, not visible, during a theme toggle).
-  const colorMode = (typeof document !== 'undefined' && document.body.classList.contains('dark')) ? 'dark' : 'light';
-
   React.useEffect(() => {
     ref.current.addEventListener('emoji-click', event => {
       onEmojiSelected(event)
     })
     ref.current.skinToneEmoji = '👍'
   }, [])
-
-  const colors = rawSemanticColors;
-  const shadows = rawSemanticShadows;
 
   return <Box
     borderRadius="md"
@@ -64,37 +53,37 @@ export const EmojiPicker = ({ onEmojiSelected }: EmojiPickerProps) => {
       // Below md the picker is a sheet as wide as the screen.
       mdDown: { width: "100%", "& emoji-picker": { width: "100%" } },
       "& emoji-picker": {
-        "--background": colorForMode(colorMode, colors["background.attic"]), // Background of the entire <emoji-picker>
+        "--background": colors["background.attic"].default, // Background of the entire <emoji-picker>
 
-        "--border-color": colorForMode(colorMode, colors["separator.divider"]),
+        "--border-color": colors["separator.divider"].default,
         "--border-size": "1px", // Width of border used in most of the picker
 
-        "--button-active-background": colorForMode(colorMode, colors["interaction.surface.active"]), // Background of an active button
-        "--button-hover-background": colorForMode(colorMode, colors["interaction.surface.hover"]), // Background of a hovered button
+        "--button-active-background": colors["interaction.surface.active"].default, // Background of an active button
+        "--button-hover-background": colors["interaction.surface.hover"].default, // Background of a hovered button
 
         "--category-emoji-padding": "var(--emoji-padding)", // Vertical / horizontal padding on category emoji, if you want it to be different from--emoji - padding
         "--category-emoji-size": "var(--emoji-size)", // Width / height of category emoji, if you want it to be different from--emoji - size
-        "--category-font-color": colorForMode(colorMode, colors["foreground.secondary"]),	// Font color of custom emoji category headings
+        "--category-font-color": colors["foreground.secondary"].default,	// Font color of custom emoji category headings
         "--category-font-size": "1rem", // Font size of custom emoji category headings
 
         "--emoji-padding": "0.5rem", // Vertical and horizontal padding on emoji
         "--emoji-size": "1.375rem", // Width and height of all emoji
 
-        "--indicator-color": colorForMode(colorMode, colors["link"]),	// Color of the nav indicator
+        "--indicator-color": colors["link"].default,	// Color of the nav indicator
         "--indicator-height": "3px", // Height of the nav indicator
 
-        "--input-border-color": colorForMode(colorMode, colors["separator.divider"]),
+        "--input-border-color": colors["separator.divider"].default,
         "--input-border-radius": "0.5rem",
         "--input-border-size": "1px",
-        "--input-font-color": colorForMode(colorMode, colors["foreground.primary"]),
+        "--input-font-color": colors["foreground.primary"].default,
         "--input-font-size": "1rem",
         "--input-line-height": "1.5",
         "--input-padding": "0.25rem",
-        "--input-placeholder-color": colorForMode(colorMode, colors["foreground.secondary"]),
+        "--input-placeholder-color": colors["foreground.secondary"].default,
 
         "--num-columns": "8", // How many columns to display in the emoji grid
 
-        "--outline-color": colorForMode(colorMode, shadows["focus"]),	// Focus outline color
+        "--outline-color": "var(--athens-focus)",	// Focus outline color
         "--outline-size": "2px", // Focus outline width
 
         "--skintone-border-radius": "1rem" // Border radius of the skintone dropdown

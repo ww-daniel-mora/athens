@@ -170,8 +170,7 @@ test('the page for a lost server has the theme that was chosen in Athens', async
             await expect(unreachable(page)).toBeVisible();
             expect(await bar.getAttribute('content')).toBe(color);
             const floor = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-            const hex = floor.match(/\d+/g)!.map(n => Number(n).toString(16).padStart(2, '0')).join('');
-            expect(`#${hex}`.toUpperCase()).toBe(color!.toUpperCase());
+            expect(floor).toBe(color);
             proxy.away = undefined;
             await expect(page.locator('body')).toHaveClass(/is-theme-/, { timeout: 30_000 });
         }

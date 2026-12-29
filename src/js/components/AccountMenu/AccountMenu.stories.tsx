@@ -43,7 +43,7 @@ export const Alone = meta.story({
     await open();
     await expect(screen.getByTestId('account-menu')).toHaveTextContent('Nobody else is here');
     await expect(screen.getByRole('menuitem', { name: 'Report a problem' })).toHaveAttribute('href', 'https://example.com/problem');
-    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Dark theme/ }));
+    await userEvent.click(screen.getByRole('menuitemcheckbox', { name: /Dark mode/ }));
     await expect(actions.onToggleTheme).toHaveBeenCalled();
   },
 });

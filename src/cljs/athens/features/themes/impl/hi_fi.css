@@ -1,0 +1,65 @@
+/* Hi-Fi: the metal, the bevels and the green display of a desktop music player from 1998.
+   It shows how far a theme can go: textures and edges, and letters of its own for the menus. */
+
+:root {
+  --athens-name: "Hi-Fi";
+
+  --athens-page: #0b0f0b;
+  --athens-page-image: repeating-linear-gradient(0deg, rgb(255 255 255 / 2.5%) 0 1px, transparent 1px 3px);
+  --athens-menu: #34374b;
+  --athens-menu-image: linear-gradient(90deg, #464a63, #34374b 30%, #292c3d);
+  --athens-line: #34374b;
+  --athens-line-at-top: #34374b;
+  --athens-line-image: linear-gradient(180deg, #4d516b, #34374b 45%, #292c3d);
+  --athens-card: #171c17;
+  --athens-raised: #202720;
+  --athens-sunken: #060906;
+  --athens-popup: #171c17;
+
+  --athens-text: #6bf06b;
+  --athens-text-quiet: #46b346;
+  --athens-text-faint: #28552a;
+  --athens-link: #ffc83d;
+  --athens-menu-text: #eceefa;
+  --athens-menu-text-quiet: #bdc2dc;
+  --athens-line-text: #eceefa;
+  --athens-line-text-quiet: #d3d6ea;
+
+  --athens-divider: rgb(130 200 130 / 25%);
+  --athens-border: rgb(130 200 130 / 40%);
+  --athens-menu-edge: inset 1px 1px #7b80a0, inset -2px 0 #171925;
+  --athens-popup-shadow: 0 0 0 1px #171925, 0 0 0 3px #4d516b, 0 0 0 4px #171925;
+  --athens-dialog-shadow: 0 0 0 1px #171925, 0 0 0 4px #4d516b, 0 0 0 5px #171925;
+
+  --athens-fill: rgb(170 180 220 / 10%);
+  --athens-hover: rgb(170 180 220 / 18%);
+  --athens-press: rgb(170 180 220 / 28%);
+  --athens-button-image: linear-gradient(180deg, rgb(255 255 255 / 16%), transparent 50%, rgb(0 0 0 / 18%));
+  --athens-button-shadow: inset 1px 1px rgb(255 255 255 / 35%), inset -1px -1px rgb(0 0 0 / 55%);
+  --athens-current: #0b0f0b;
+  --athens-current-text: #6bf06b;
+  --athens-current-shadow: inset 1px 1px #171925, inset -1px -1px #666b8a;
+  --athens-current-corner: 0;
+  --athens-current-end: 0.625rem;
+  --athens-current-curve: 0px;
+  --athens-accent: #7d5a10;
+  --athens-accent-text: #fff;
+  --athens-focus: #ffc83d;
+
+  --athens-badge: #ffc83d;
+  --athens-alert: #ff7a5c;
+  --athens-highlight: #ffc83d;
+  --athens-error: #ff8a6e;
+  --athens-warning: #ffc83d;
+  --athens-success: #6bf06b;
+  --athens-info: #8fc7ff;
+
+  --athens-font: Verdana, "DejaVu Sans", system-ui, sans-serif;
+  --athens-font-title: "Courier New", "Liberation Mono", ui-monospace, monospace;
+  --athens-title-weight: 700;
+  --athens-title-spacing: -0.03em;
+  --athens-title-variation: normal;
+  --athens-corner-small: 0;
+  --athens-corner: 0;
+  --athens-corner-large: 0;
+}

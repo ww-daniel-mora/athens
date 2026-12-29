@@ -65,7 +65,7 @@ export const SettingsShell = ({ open, onOpenChange, isAdmin, userPanel, adminPan
               <Tabs.Trigger value="user">User settings</Tabs.Trigger>
               {isAdmin && (
                 <Tabs.Trigger value="admin" display="flex" alignItems="center" gap="1.5">
-                  <Box as="span" width="0.375rem" height="0.375rem" borderRadius="full" bg="gold" />
+                  <Box as="span" width="0.375rem" height="0.375rem" borderRadius="full" bg="badge" />
                   Administration
                 </Tabs.Trigger>
               )}

@@ -2,6 +2,7 @@
   "What this device keeps about graphs, and shows of them. It keeps addresses and uids,
   which say nothing about what is written."
   (:require
+    ["/components/theme/themeColor" :refer [setThemeColor]]
     [athens.util :as util]))
 
 
@@ -40,4 +41,6 @@
   (let [style (.. js/document -documentElement -style)]
     (if color
       (.setProperty style "--graph-color" (str "var(--chakra-colors-graph\\." (name color) ")"))
-      (.removeProperty style "--graph-color"))))
+      (.removeProperty style "--graph-color")))
+  ;; The menus of a theme can have it, and the browser's bars have the color of the menus.
+  (setThemeColor))

@@ -7,10 +7,12 @@
  ^:no-doc athens.features.pages.impl.graph
   (:require
    ["/components/Icons/Icons" :refer [ChevronDownIcon]]
+   ["/components/theme/themeColor" :refer [colorNow]]
    ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
    ["@chakra-ui/react" :refer [Box Flex VStack HStack Field Input CollapsibleRoot CollapsibleTrigger CollapsibleContent]]
    ["react-force-graph-2d$default" :as ForceGraph2D]
    [athens.features.graph.core :as graph]
+   [athens.features.themes.core :as themes]
    [athens.lib.dates.core :as dates]
    [athens.lib.wire.core :as wire]
    [athens.router :as router]
@@ -21,23 +23,13 @@
    [reagent.core :as r]))
 
 
-(defn- css-color
-  "Resolved value of a Chakra color token (a CSS custom property). The graph
-  draws to a canvas, which cannot use var(), so it reads the computed value."
-  [token fallback]
-  (let [v (-> (js/getComputedStyle js/document.documentElement)
-              (.getPropertyValue (str "--chakra-colors-" token))
-              .trim)]
-    (if (seq v) v fallback)))
-
-
-(defn- graph-theme
-  "Canvas colours from the semantic tokens, so the graph follows the palette
-  in both themes. Fallbacks apply only before the theme stylesheet exists."
-  [dark?]
-  {:graph-node-normal (css-color "foreground-secondary" (if dark? "hsla(0, 0%, 100%, 0.57)" "#909090"))
-   :graph-node-hlt    (css-color "brand" "#0071DB")
-   :graph-link-normal (css-color "separator-divider" (if dark? "#ffffff11" "#cfcfcf"))})
+(defn- graph-colors
+  "Colors for the canvas, which cannot use the properties of a theme itself. `_look` is
+  what they follow: a view that reads it draws again when it changes."
+  [_look]
+  {:graph-node-normal (colorNow "var(--athens-text-quiet)")
+   :graph-node-hlt    (colorNow "var(--athens-link)")
+   :graph-link-normal (colorNow "var(--athens-divider)")})
 
 
 ;; -------------------------------------------------------------------
@@ -417,7 +409,7 @@
                                                             (or (contains? filtered-nodes-set (get link-obj "source"))
                                                                 (contains? filtered-nodes-set (get link-obj "target"))))))
 
-               theme                            (graph-theme dark?)
+               theme                            (graph-colors [dark? (themes/chosen)])
                linked-to                        (fn [^js node]
                                                   ;; Read at the time of the event, which is
                                                   ;; outside any render.

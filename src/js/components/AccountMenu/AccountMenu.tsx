@@ -104,7 +104,7 @@ export const AccountMenu = (props: AccountMenuProps) => {
               ps="3"
             >
               <ContrastIcon />
-              Dark theme
+              Dark mode
               <Text as="span" aria-hidden marginStart="auto" ps={4} color="foreground.secondary">
                 {isThemeDark ? 'On' : 'Off'}
               </Text>

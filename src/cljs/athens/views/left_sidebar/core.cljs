@@ -21,6 +21,7 @@
   []
   (fn [is-active? label icon on-click]
     [:> Button {:data-active     (when is-active? true)
+                :layerStyle      "menuRow"
                 :textAlign       "start"
                 :justifyContent  "flex-start"
                 :variant         "ghost"
@@ -46,7 +47,7 @@
                   :as ButtonGroup
                   :size "sm"
                   :align "stretch"
-                  :px 2.5}
+                  :px "var(--menu-gutter)"}
        [:> Button {:onClick on-athena
                    :variant "outline"
                    :justifyContent "start"}
@@ -71,7 +72,7 @@
                 :align "stretch"
                 :position "sticky"
                 :bottom 0
-                :bg "background.upper"
+                :bg "background.menu"
                 :flexDirection "column"
                 :flex "0 0 auto"
                 :mt "auto"

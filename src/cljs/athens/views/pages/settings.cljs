@@ -1,6 +1,7 @@
 (ns athens.views.pages.settings
   (:require
     ["/components/SettingsShell/SettingsShell" :refer [SettingsShell]]
+    ["/components/ThemePicker/ThemePicker" :refer [ThemePicker]]
     ["/components/utils/ProfileColorPicker" :refer [ProfileColorPicker]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
@@ -13,6 +14,7 @@
     [athens.features.graphs.core :as graphs]
     [athens.features.install.core :as install]
     [athens.features.notifications.core :as notifications]
+    [athens.features.themes.core :as themes]
     [athens.self-hosted.presence.events]
     [athens.subs]
     [athens.util :as util]
@@ -45,7 +47,14 @@
   :settings/reset
   (fn [{:keys [db]} _]
     {:db (assoc db :athens/persist default-athens-persist)
+     ::reset-theme nil
      :dispatch [:boot]}))
+
+
+(rf/reg-fx
+  ::reset-theme
+  (fn [_]
+    (themes/reset-choice!)))
 
 
 (rf/reg-event-db
@@ -92,7 +101,15 @@
        [:> (.-Root Field)
         [:> SimpleSwitch {:isChecked @dark?
                           :onChange #(dispatch [:theme/toggle])}
-         "Dark theme"]]])))
+         "Dark mode"]]
+       [:> ThemePicker
+        {:themes   (for [{:keys [id name own?]} (themes/themes)]
+                     {:id id :name name :isOwn own? :style (themes/style id (boolean @dark?))})
+         :chosen   (themes/chosen)
+         :onChoose themes/choose!
+         :onAdd    themes/add!
+         :onRemove themes/remove!
+         :cssOf    themes/css}]])))
 
 
 (defn- install-comp
@@ -117,7 +134,7 @@
 
 
 (defn notifications-comp
-  "How loudly this device tells you. Personal, like Dark theme above,
+  "How loudly this device tells you. Personal, like Dark mode above,
   unlike the notifications themselves."
   []
   (let [{:keys [types channels]} (notifications/preferences)
@@ -495,7 +512,7 @@
 (defn reset-settings-comp
   [reset-fn]
   [settings-card {:title "Reset browser preferences"
-                  :help "Restores theme and other local display preferences on this browser to their defaults. Your account, graph content, tokens, and membership are untouched — this never deletes or affects anything on the server."}
+                  :help "Restores the theme and other local display preferences on this browser to their defaults. Your account, graph content, tokens, and membership are untouched — this never deletes or affects anything on the server."}
    [:> Button {:onClick reset-fn}
     "Reset to defaults"]])
 

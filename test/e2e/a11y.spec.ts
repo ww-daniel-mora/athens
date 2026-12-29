@@ -1,34 +1,13 @@
 import { expect, Page } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
 import { bootWithFeatures, createPage, isNarrow, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
 import { openSettings } from './state-utils';
+import { blockingViolations } from './accessibility';
 
 // Automatic accessibility sweep over the app's shared chrome and every
 // top-level surface, in both themes. axe-core can only see a subset of real
 // problems, so this is a floor, not a substitute for the keyboard and
 // screen-reader pass in the design-loop checklist.
-//
-// Only serious/critical violations fail the run. axe's moderate "region" /
-// "landmark-one-main" / "page-has-heading-one" findings are page-structure
-// advice that Athens's outliner shell doesn't satisfy.
-
-const blockingViolations = async (page: Page) => {
-    // Colours mid-fade (theme change, dialog entrance) are not what anyone
-    // reads; measure once every finite animation and transition is over.
-    await page.waitForFunction(() => document.getAnimations().every(a =>
-        a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity));
-    const results = await new AxeBuilder({ page })
-        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-        .analyze();
-    return results.violations
-        .filter(v => v.impact === 'serious' || v.impact === 'critical')
-        .map(v => ({
-            rule: v.id,
-            impact: v.impact,
-            targets: v.nodes.slice(0, 3).map(n => n.target.join(' ')),
-        }));
-};
 
 const toggleDarkTheme = async (page: Page) => {
     await page.keyboard.press('Alt+t');
