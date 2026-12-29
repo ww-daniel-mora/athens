@@ -154,7 +154,7 @@
 (defn routes
   [store invitation-mailer datascript op-log config]
   ["/admin"
-   actor/session-only
+   (merge actor/session-only actor/of-account)
    ["/users"
     {:get {:openapi    {:operationId "listAccounts"}
            :tags       ["People"]

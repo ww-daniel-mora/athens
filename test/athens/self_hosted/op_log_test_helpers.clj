@@ -5,6 +5,7 @@
     [athens.common-events.graph.atomic :as atomic-graph-ops]
     [athens.common-events.graph.ops    :as graph-ops]
     [athens.self-hosted.op-log         :as op-log]
+    [athens.self-hosted.secure-store   :as secure-store]
     [datascript.core                   :as d]))
 
 
@@ -16,9 +17,11 @@
 
 
 (defn new-op-log
-  "Stands in for the OpLog component: an empty log."
-  []
-  {:connection (op-log/create! (new-ledger) (constantly nil))})
+  "Stands in for the OpLog component: an empty log, of the first graph or another."
+  ([]
+   (new-op-log secure-store/first-graph))
+  ([graph]
+   {:connection (assoc (op-log/create! (new-ledger) (constantly nil)) :graph graph)}))
 
 
 (defn events

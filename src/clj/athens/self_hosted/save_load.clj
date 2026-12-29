@@ -87,24 +87,26 @@
 
 (def ^:private options
   [["-f" "--file FILE" "The text file to write or read"]
+   ["-l" "--ledger LEDGER" "The ledger of another graph than the first, as it is in the graphs table of the account store"]
    ["-h" "--help"]])
 
 
 (defn -main
-  "Works on the ledger that the server uses, with the server's configuration."
+  "Works on the ledger of the first graph, or on another one, with the server's
+  configuration."
   [& args]
-  (let [{:keys [summary errors arguments] {:keys [file help]} :options} (cli/parse-opts args options)
+  (let [{:keys [summary errors arguments] {:keys [file ledger help]} :options} (cli/parse-opts args options)
         command ({"save" save! "load" load!} (first arguments))]
     (if (or help errors (nil? command) (nil? file))
       (do
         (run! println errors)
-        (println "Usage: athens-cli save|load --file FILE")
+        (println "Usage: athens-cli save|load --file FILE [--ledger LEDGER]")
         (println "save works while Athens runs. load makes a new ledger, before Athens starts with it.")
         (println summary)
         (System/exit (if help 0 1)))
       (let [{:keys [config]} (component/start (config/new-config))]
         (try
-          (println (first arguments) (command (:fluree config) file) "events")
+          (println (first arguments) (command (cond-> (:fluree config) ledger (assoc :ledger ledger)) file) "events")
           (shutdown-agents)
           (catch Exception ex
             (binding [*out* *err*]

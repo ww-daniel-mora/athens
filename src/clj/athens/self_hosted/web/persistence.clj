@@ -72,14 +72,15 @@
   100)
 
 
-(def ^:private counter (atom 0))
+;; How many events each log had since its last snapshot.
+(defonce ^:private counts (atom {}))
 
 
 (defn throttled-save!
-  "Saves at every `frequency`th call. Returns whether it did."
+  "Saves at every `frequency`th call for a log. Returns whether it did."
   [folder log-id conn {:event/keys [id]}]
-  (when (>= (swap! counter inc) frequency)
+  (when (>= (get (swap! counts update log-id (fnil inc 0)) log-id) frequency)
     ;; First, so that a save that fails is not tried again at every event.
-    (reset! counter 0)
+    (swap! counts dissoc log-id)
     (save! folder log-id @conn id)
     true))

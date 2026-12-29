@@ -67,7 +67,8 @@
   [service]
   (let [places (ai-job/places 4)]
     ["/rewrites"
-     {:post {:openapi     {:operationId "rewrite"}
+     {:of-account true
+      :post {:openapi     {:operationId "rewrite"}
              :tags        ["Writing"]
              :summary     "Write a text again, better or shorter"
              :description "Changes nothing in the graph. Whether there is a language model is part of the session."

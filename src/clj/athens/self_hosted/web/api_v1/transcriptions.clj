@@ -61,7 +61,8 @@
   "`service` is the speech service, or nil when there is none."
   [service]
   ["/transcriptions"
-   {:post {:openapi     {:operationId "transcribe"
+   {:of-account true
+    :post {:openapi     {:operationId "transcribe"
                          :requestBody {:required true
                                        :content  {"multipart/form-data"
                                                   {:schema {:type       "object"
