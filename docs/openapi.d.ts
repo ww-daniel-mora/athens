@@ -324,7 +324,7 @@ export interface paths {
          * Find blocks, or read those around a page or a block
          * @description Without a filter this is every block, and with several those that fit all of them, the newest first, or with `like` the closest first.
          *
-         *     With a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.
+         *     With a centre, which is `near` or `nearBlock`, it is what is around that, the nearest first. Several pages can be the centre: they come first, in the order in which you name them. All that is under a page or a block is what has a `distance` of 0. Each block comes once and says what it is under with `parent`. In one tree it comes after that, so you can put the tree together again. Where `childCount` is more than what you got, `depth` or a filter left something out.
          */
         get: operations["listBlocks"];
         put?: never;
@@ -2536,17 +2536,17 @@ export interface operations {
                 editedBefore?: string & (string & unknown);
                 /** @description Blocks that mean something close to this text, also in other words, the closest first. Goes with the filters, not with a centre. What is not close enough is left out, and without a filter the list ends after 1000 blocks. */
                 like?: string;
-                /** @description The title of a page: only what is around it. */
-                near?: string;
+                /** @description The title of a page: only what is around it. Send it again for each of several pages, at most 50. */
+                near?: string | string[];
                 /** @description The uid of a block: only what is around it, and the block itself. Or the uid of a page, which it keeps when it gets another title. */
                 nearBlock?: string;
-                /** @description With a centre: how many links away, in any direction. 0, the centre with all that is under it, when you leave it out. */
+                /** @description With a centre: how many links away from the nearest one, in any direction. 0, the centre with all that is under it, when you leave it out. */
                 distance?: number;
                 /** @description With a centre: how many levels to go down. All of them when you leave it out. */
                 depth?: number;
                 /** @description With a centre: `reading` goes down into each block before the next one, as a page is read, and is what you get when you leave it out. `nearest` has the highest blocks first. */
                 order?: "reading" | "nearest";
-                /** @description With a page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times. */
+                /** @description With one page as the centre: the page as it was after this change, a `seq` of its history. Without `distance` and what blocks are found by, and with null for the times. */
                 at?: number;
             };
             header?: never;
@@ -3264,9 +3264,9 @@ export interface operations {
                 limit?: number;
                 /** @description The `nextCursor` of the answer before this one. */
                 cursor?: string;
-                /** @description The title of a page: only what is around it. */
-                near?: string;
-                /** @description With `near`: only links between pages that are so many links away from it, in any direction. 1 when you leave it out. */
+                /** @description The title of a page: only what is around it. Send it again for each of several pages, at most 50. */
+                near?: string | string[];
+                /** @description With `near`: only links between pages that are so many links away from one of these, in any direction. 1 when you leave it out. */
                 distance?: number;
             };
             header?: never;
@@ -3495,9 +3495,9 @@ export interface operations {
                 cursor?: string;
                 /** @description Text that is in the title, in upper or lower case. */
                 text?: string;
-                /** @description The title of a page: only what is around it. */
-                near?: string;
-                /** @description With `near`: how many links away, in any direction. 1 when you leave it out. */
+                /** @description The title of a page: only what is around it. Send it again for each of several pages, at most 50. */
+                near?: string | string[];
+                /** @description With `near`: how many links away from the nearest of these pages, in any direction. 1 when you leave it out. */
                 distance?: number;
             };
             header?: never;

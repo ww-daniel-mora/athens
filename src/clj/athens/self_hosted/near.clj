@@ -1,10 +1,10 @@
 (ns athens.self-hosted.near
-  "The blocks around a centre, as one flat list: `blocks` is all of it. A page or a block
-  with all that is under it is the same question, asked for a distance of 0.
+  "The blocks around one or more centres, as one flat list: `blocks` is all of it. A page or
+  a block with all that is under it is the same question, asked for a distance of 0.
 
-  The space is made of trees. The first is that of the centre. The others are the pages
-  that are some links away from it, the nearest first, and those that are as far in the
-  order of their uids."
+  The space is made of trees. The first are those of the centres, in the order in which they
+  are asked for. The others are the pages that are some links away from them, the nearest
+  first, and those that are as far in the order of their uids."
   (:require
     [athens.common-db         :as common-db]
     [athens.self-hosted.links :as links]
@@ -245,11 +245,11 @@
 
 (defn- breadth-first
   "All that is in some trees that are as far away: first what is highest in them. After a
-  place, which has the `:uid` of its tree, or from the start."
+  place, which has the `:rank` of its tree, or from the start."
   [db tops may-hold? after]
-  (let [before? (fn [{:keys [depth uid path]}]
+  (let [before? (fn [{:keys [depth rank path]}]
                   (when after
-                    (let [order (or (first (remove zero? [(compare depth (:depth after)) (compare uid (:uid after))]))
+                    (let [order (or (first (remove zero? [(compare depth (:depth after)) (compare rank (:rank after))]))
                                     (compare-paths path (:path after)))]
                       (or (neg? order) (and (zero? order) (not (:gap? after)))))))]
     (->> (iterate (fn [level] (mapcat #(under db %) (filter may-hold? level))) tops)
@@ -259,11 +259,11 @@
 
 
 (defn blocks
-  "Up to `n` blocks around the page or block `centre`, an entity id, from the start or
-  after a `place`. A block is `{:e .. :top .. :depth .. :distance ..}`: its entity id and
-  that of the top of its tree, how many levels it is below that, and how many links that is
-  from the centre. A block that is the centre is the first one, with a depth of 0. A page
-  is no block.
+  "Up to `n` blocks around the pages or blocks `centres`, a list of different entity ids of
+  which none is under another, from the start or after a `place`. A block is
+  `{:e .. :top .. :depth .. :distance ..}`: its entity id and that of the top of its tree,
+  how many levels it is below that, and how many links that is from the nearest centre. A
+  block that is a centre comes first in its tree, with a depth of 0. A page is no block.
 
   - `:distance`: how many links away the farthest are, 0 when left out.
   - `:depth`: how many levels to go down. All of them when left out.
@@ -271,34 +271,41 @@
     each distance the highest blocks of all trees first.
   - `:fits?`: says of an entity id whether to have that block. What it holds is asked for
     itself."
-  [db centre {:keys [distance depth order fits?] :or {distance 0 order :reading fits? any?}} after n]
+  [db centres {:keys [distance depth order fits?] :or {distance 0 order :reading fits? any?}} after n]
   (let [[after-distance _ after-uid] after
-        top       (fn [distance e]
-                    {:e e :top e :uid (uid-of db e) :distance distance :depth 0 :path []})
+        centre?   (set centres)
+        ;; `:rank` is the place of a tree among those that are as far away.
+        top       (fn [distance rank e]
+                    {:e e :top e :rank rank :distance distance :depth 0 :path []})
+        tops-at   (fn [distance pages]
+                    (if (zero? distance)
+                      (map-indexed #(top 0 %1 %2) centres)
+                      (sort-by :rank (map #(top distance (uid-of db %) %) pages))))
         place-now (fn [tops]
-                    ;; Its tree can be gone. Then what comes after that is next.
-                    (if-some [{:keys [e]} (first (filter #(= after-uid (:uid %)) tops))]
-                      (assoc (place-now db e after) :uid after-uid)
-                      {:depth (second after) :uid after-uid :path []}))
+                    ;; Its tree can be gone. Then what comes after that is next. No centre
+                    ;; is gone, as whoever asks names them each time.
+                    (if-some [{:keys [e rank]} (first (filter #(= after-uid (uid-of db (:e %))) tops))]
+                      (assoc (place-now db e after) :rank rank)
+                      {:depth (second after) :rank (if (zero? after-distance) -1 after-uid) :path []}))
         ;; A page near a block can be the one that the block is on.
         may-hold? (fn [{:keys [e distance] thing-depth :depth}]
                     (and (or (nil? depth) (< thing-depth depth))
-                         (or (zero? distance) (not= e centre))))
+                         (or (zero? distance) (not (centre? e)))))
         read      (fn [[distance pages]]
-                    (let [tops  (sort-by :uid (map #(top distance %) pages))
+                    (let [tops  (tops-at distance pages)
                           after (when (= distance after-distance) (place-now tops))]
                       (if (= order :nearest)
                         (breadth-first db tops may-hold? after)
                         ;; Not a transducer, which would read all of a tree for one block.
-                        (mapcat (fn [{:keys [uid] :as top}]
-                                  (depth-first db top may-hold? (when (= uid (:uid after)) after)))
-                                (drop-while #(and after (neg? (compare (:uid %) after-uid))) tops)))))]
+                        (mapcat (fn [{:keys [rank] :as top}]
+                                  (depth-first db top may-hold? (when (= rank (:rank after)) after)))
+                                (drop-while #(and after (neg? (compare (:rank %) (:rank after)))) tops)))))]
     (into []
           (comp (map-indexed vector)
                 (drop-while (fn [[distance _]] (and after (< distance after-distance))))
                 (mapcat read)
-                (remove (fn [{:keys [e distance]}] (and (pos? distance) (= e centre))))
+                (remove (fn [{:keys [e distance]}] (and (pos? distance) (centre? e))))
                 (filter (fn [{:keys [e]}] (and (common-db/block? db e) (fits? e))))
                 (take n)
                 (map #(select-keys % [:e :top :depth :distance])))
-          (links/near db centre distance))))
+          (links/near db centres distance))))
