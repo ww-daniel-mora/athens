@@ -559,7 +559,7 @@
             other  (invite "first")]
         (membership/accept! store used (claim "used@example.com"))
         (testing "is whole"
-          (with-redefs [athens.features.membership.impl.queries/revoke-invites-to-graph! broken]
+          (with-redefs [athens.features.membership.core/now broken]
             (is (thrown? Exception (membership/delete-graph! store "root" uid))))
           (is (some? (graph-access/ledger store uid "root"))))
         (testing "is refused as `graph-access/delete!` does, and then changes no invite"

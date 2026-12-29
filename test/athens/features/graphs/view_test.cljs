@@ -140,3 +140,28 @@
                                         (is (= [:put "/admin/graphs/b/owner" {:user "u-ada9"}] (last (request))))
                                         (refuse! "/admin/graphs/b/owner" "This person is not in the graph.")))
                                (.then #(is (str/includes? (text el) "This person is not in the graph."))))))))))
+
+
+(deftest deleting-the-graph
+  (async done
+         (with-graph [graphs.view/look] (signed-in) done
+           (fn [body]
+             (-> (click! body "Delete this graph")
+                 (.then #(set!* (last (all body "input:not([type=radio])")) "Book Club"))
+                 (.then #(click! body "Delete for good"))
+                 (.then (fn []
+                          (is (= [:delete "/graphs/k7m2"] (take 2 (last (request)))))
+                          (refuse! "/graphs/k7m2" "Not now.")))
+                 (.then (fn []
+                          (is (= ["Not now."] (map text (all body "[role=alert]"))))
+                          (is (not (.-disabled (first (named body "button" "Delete for good")))) "it can be tried again"))))))))
+
+
+(deftest a-member-cannot-delete-the-graph
+  (async done
+         (with-graph [graphs.view/look] (signed-in (assoc ada :user/uid "bo") {}) done
+           (fn [body]
+             (-> (tick)
+                 (.then (fn []
+                          (is (str/includes? (text body) "Book Club"))
+                          (is (empty? (named body "button" "Delete this graph"))))))))))

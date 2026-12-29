@@ -5,6 +5,7 @@
   (:require
     ["/components/Empty/Empty" :refer [Empty EmptyMessage EmptyTitle]]
     ["/components/Graphs/GraphAgents" :refer [GraphAgents]]
+    ["/components/Graphs/GraphDeletion" :refer [GraphDeletion]]
     ["/components/Graphs/GraphForm" :refer [GraphForm]]
     ["/components/Graphs/GraphLook" :refer [GraphLook]]
     ["/components/Graphs/GraphPeople" :refer [GraphPeople]]
@@ -52,16 +53,27 @@
 ;; The open graph in Settings
 
 (defn look
-  "Draws the name and the color of the open graph in Settings."
+  "Draws the name and the color of the open graph in Settings, and for its owner how to
+  delete it. The first graph, at the bare address of the server, cannot be deleted."
   []
-  (when-some [{:keys [uid color role] graph-name :name} (graphs/here)]
-    [settings-card/card {}
-     [:> GraphLook {:name    graph-name
-                    :color   (name color)
-                    :colors  (clj->js graphs/colors)
-                    :isOwner (= :owner role)
-                    :onName  #(graphs/change! uid {:name %})
-                    :onColor #(graphs/change! uid {:color %})}]]))
+  (dispatch [::sharing/forget])
+  (fn []
+    (when-some [{:keys [uid color role address everyone] graph-name :name} (graphs/here)]
+      [:<>
+       [settings-card/card {}
+        [:> GraphLook {:name    graph-name
+                       :color   (name color)
+                       :colors  (clj->js graphs/colors)
+                       :isOwner (= :owner role)
+                       :onName  #(graphs/change! uid {:name %})
+                       :onColor #(graphs/change! uid {:color %})}]]
+       (when (and (= :owner role) (not= "/" address))
+         [settings-card/card {}
+          [:> GraphDeletion {:name       graph-name
+                             :others     (count (remove :me? everyone))
+                             :isDeleting (boolean @(subscribe [::sharing/deleting?]))
+                             :error      @(subscribe [::sharing/error])
+                             :onDelete   #(dispatch [::sharing/delete uid])}]])])))
 
 
 (defn people
