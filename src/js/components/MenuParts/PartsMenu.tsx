@@ -7,7 +7,7 @@ export interface PartsMenuProps extends PartButtonProps {
   children: React.ReactNode;
 }
 
-/** A button that opens parts of the menus. Going to a page closes them. */
+/** A button that opens parts of the menus. Going to a page closes them, and so does choosing from a menu in them. */
 export const PartsMenu = ({ children, ...button }: PartsMenuProps) => {
   const [open, setOpen] = React.useState(false);
   const { currentRouteKey } = React.useContext(LayoutContext);
@@ -27,6 +27,8 @@ export const PartsMenu = ({ children, ...button }: PartsMenuProps) => {
           <PopoverContent
             className="chakra-theme menu-letters menu-surface parts-menu"
             aria-label={button.word}
+            // Also from a menu of a part, which is elsewhere in the document but not in React.
+            onClick={event => (event.target as Element).closest('[role="menuitem"]') && setOpen(false)}
             width="max-content"
             background="var(--athens-menu-image), var(--athens-menu)"
             color="var(--athens-menu-text)"

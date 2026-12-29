@@ -48,7 +48,12 @@ export const openLeftSidebar = async (page: Page) => {
 // Opens the menu at the person's name, at the foot of the left sidebar.
 export const openAccountMenu = async (page: Page) => {
     await openLeftSidebar(page);
-    await page.getByTestId('account-menu').click();
+    const account = page.getByTestId('account-menu');
+    // A theme can have it behind a button of its own.
+    const menu = page.locator('.parts-bar, .toolbar').getByRole('button', { name: 'Menu', exact: true });
+    await expect(account.or(menu).first()).toBeVisible();
+    if (!await account.isVisible()) await menu.click();
+    await account.click();
     await expect(page.getByRole('menuitem', { name: 'Help' })).toBeVisible();
 };
 
