@@ -321,7 +321,7 @@
     (let [handle  #'web/valid-event-handler
           channel :anonymous-channel
           refused (fn [event]
-                    (let [result (handle nil nil nil nil channel
+                    (let [result (handle nil nil nil channel
                                          (clients/get-client-username channel) nil
                                          (assoc event :event/id (random-uuid)))]
                       (is (= :rejected (:event/status result)) (pr-str (:event/type event)))

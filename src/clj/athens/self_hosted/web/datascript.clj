@@ -250,10 +250,10 @@
 (defn- after-commit!
   "What follows once an event is in the log and in the graph. A failure here
   must not reach the sender as a rejection: the event did happen."
-  [conn config log pre-tx-db tx-data seq {:event/keys [id op] :as event}]
+  [{:keys [conn place]} log pre-tx-db tx-data seq {:event/keys [id op] :as event}]
   (try
     (changes/publish! log {:id id :seq seq :before pre-tx-db :after @conn :tx-data tx-data})
-    (when-some [store (persistence/store (:config config))]
+    (when-some [store (:snapshots place)]
       (when (persistence/throttled-save! store (op-log/id log) conn event)
         (log/info "Persisted DataScript db as of event id" id)))
     (let [new-pages  (count (graph-ops/ops->new-page-titles op))
@@ -270,11 +270,11 @@
 (defn- follow-log!
   "Applies and broadcasts what is in the log and not in the graph: an event whose
   append got no answer."
-  [conn config log]
+  [{:keys [conn] :as datascript} log]
   (op-log/follow! log (fn [{:keys [seq event] :as entry}]
                         (let [before  @conn
                               tx-data (replay/apply-entry! conn entry)]
-                          (after-commit! conn config log before tx-data seq event)))))
+                          (after-commit! datascript log before tx-data seq event)))))
 
 
 (defn- check-size
@@ -297,7 +297,7 @@
 
 (defn- commit!
   "Logs, applies and broadcasts an event. Returns its sequence number."
-  [conn config log {:event/keys [id op] :as event} texts-read]
+  [{:keys [conn] :as datascript} log {:event/keys [id op] :as event} texts-read]
   (check-size event)
   (check-texts @conn texts-read)
   (let [before               @conn
@@ -313,17 +313,17 @@
     ;; Nothing in between: the log is one ahead of the graph here.
     (d/reset-conn! conn db)
     (metrics/observe! :athens/op-log-append-duration-seconds (/ (- end-ns start-ns) 1e9))
-    (after-commit! conn config log before tx-data seq event)
+    (after-commit! datascript log before tx-data seq event)
     seq))
 
 
 (defn- answer
   "Brings the graph up to date with the log, and commits the event, unless the log
   has it or the sender may not."
-  [conn config log {:event/keys [id op user-uid] :as event} texts-read]
+  [{:keys [conn] :as datascript} log {:event/keys [id op user-uid] :as event} texts-read]
   (let [{logged :seq newest :last} (op-log/look-up log id)]
     (when (< (op-log/position log) newest)
-      (follow-log! conn config log))
+      (follow-log! datascript log))
     (cond
       logged
       (common-events/build-event-accepted id logged)
@@ -332,13 +332,14 @@
       (common-events/build-event-rejected id "Not authorized to modify this" {:auth-error :not-authorized})
 
       :else
-      (let [seq (commit! conn config log event texts-read)]
+      (let [seq (commit! datascript log event texts-read)]
         (metrics/inc! :athens/event-processed-total {:status "accepted"})
         (common-events/build-event-accepted id seq)))))
 
 
 (defn exec!
-  "Checks, logs, applies and broadcasts one event as a single step. The lock
+  "Checks, logs, applies and broadcasts one event as a single step, in the graph that
+  `datascript` and `op-log` are the parts of. Its snapshots go where that graph keeps them. The lock
   covers all of it, so every client receives what the events changed in the order of
   the log. An event that is already in
   the log, sent again after a lost connection, is accepted and changes nothing.
@@ -349,7 +350,7 @@
 
   `texts-read` has pairs of a block's uid and the text that the sender read there. When
   a block has another text by now, the event is rejected. The log does not keep them."
-  [{:keys [conn]} {log :connection} config {:event/keys [id op] :as event} & [texts-read]]
+  [datascript {log :connection} {:event/keys [id op] :as event} & [texts-read]]
   (op-log/alone log (fn []
                       (let [start-ns (System/nanoTime)
                             reject   (fn [ex message data]
@@ -358,12 +359,12 @@
                                        (common-events/build-event-rejected id message data))]
                         (try
                           (try
-                            (answer conn config log event texts-read)
+                            (answer datascript log event texts-read)
                             (catch ExceptionInfo ex
                               ;; Another server was first. The second time follows it.
                               (when-not (= :op-log/conflict (:type (ex-data ex)))
                                 (throw ex))
-                              (answer conn config log event texts-read)))
+                              (answer datascript log event texts-read)))
                           (catch ExceptionInfo ex
                             (case (:type (ex-data ex))
                               (:fluree/unanswered :op-log/conflict)
@@ -398,7 +399,7 @@
 
   authorized? is NOT checked here - exec! checks it for every write path
   (this one and REST/admin/auth/OIDC alike), so it isn't duplicated here."
-  [datascript op-log config secure-store channel http-session {:event/keys [id op] :as event}]
+  [datascript op-log secure-store channel http-session {:event/keys [id op] :as event}]
   (let [username           (:username (clients/get-client-session channel))
         {:op/keys [type]}  op
         session-user       (auth/active-member secure-store (:graph (:connection op-log)) http-session)
@@ -420,4 +421,4 @@
                                           {:unsuported-type type})
 
       :else
-      (exec! datascript op-log config event))))
+      (exec! datascript op-log event))))

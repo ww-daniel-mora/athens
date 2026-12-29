@@ -63,7 +63,7 @@
   - :presence/hello, :graph/read and :op/atomic need it, to resolve a trusted
   identity live against the db instead of a client-supplied or cached
   one, see web.presence/hello-handler and web.datascript/atomic-op-handler."
-  [datascript op-log config secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
+  [datascript op-log secure-store channel username http-session {:event/keys [id type presence-id] :as data}]
   (cond
     ;; A channel is registered only by an accepted :presence/hello, which
     ;; checks the HTTP session against the SecureStore. Until then nothing
@@ -95,7 +95,7 @@
                       (graph-read/handler datascript op-log secure-store channel http-session data)
 
                       (= :op/atomic type)
-                      (datascript/atomic-op-handler datascript op-log config secure-store channel http-session data)
+                      (datascript/atomic-op-handler datascript op-log secure-store channel http-session data)
 
                       :else
                       (do
@@ -109,7 +109,7 @@
 
 
 (defn- make-receive-handler
-  [datascript op-log config secure-store http-session]
+  [datascript op-log secure-store http-session]
   (fn receive-handler
     [channel msg]
     (let [username (clients/get-client-username channel)
@@ -155,7 +155,7 @@
             (let [{:event/keys [status]
                    :as         result} (tracing/with-span "receive event" {:athens.event/id   (str id)
                                                                            :athens.event/type (str (common-events/find-event-or-atomic-op-type data))}
-                                                          (valid-event-handler datascript op-log config secure-store channel username http-session data))]
+                                                          (valid-event-handler datascript op-log secure-store channel username http-session data))]
               (log/debug "username:" username ", event-id:" id ", processed with status:" status)
               ;; acknowledge
               (clients/send! channel result))))
@@ -184,13 +184,13 @@
   its :session (populated by wrap-session, see make-handler) is captured
   once per connection and closed over by the receive-handler, so
   :presence/hello can trust it instead of the client-supplied identity."
-  [datascript op-log config secure-store]
+  [datascript op-log secure-store]
   (fn websocket-handler
     [request]
     (if (same-origin? request)
       (http/as-channel request
                        {:on-close   close-handler
-                        :on-receive (make-receive-handler datascript op-log config secure-store (:session request))})
+                        :on-receive (make-receive-handler datascript op-log secure-store (:session request))})
       {:status 403 :body {:error "This origin may not connect."}})))
 
 
@@ -208,10 +208,10 @@
 
 
 (defn- make-ws-route
-  [datascript op-log config secure-store]
+  [datascript op-log secure-store]
   (compojure/routes
     (compojure/GET "/ws" []
-                   (make-websocket-handler datascript op-log config secure-store))))
+                   (make-websocket-handler datascript op-log secure-store))))
 
 
 (defn- make-health-check-route
@@ -439,7 +439,7 @@
                           (graphs/count-blocks @(:conn datascript))
                           (graphs/blocks-in graphs uid ledger)))
         graph-handler (fn [{:keys [datascript op-log meaning]}]
-                        {:ws  (make-ws-route datascript op-log config secure-store)
+                        {:ws  (make-ws-route datascript op-log secure-store)
                          :api (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer
                                                    {:read-access-token (:read-access-token oidc)
                                                     :meaning           (:meaning meaning)

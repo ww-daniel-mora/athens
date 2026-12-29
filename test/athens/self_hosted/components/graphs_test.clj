@@ -3,13 +3,16 @@
     [athens.common-db                       :as common-db]
     [athens.common-events                   :as common-events]
     [athens.common-events.graph.atomic      :as atomic-graph-ops]
+    [athens.features.meaning.core           :as meaning]
     [athens.self-hosted.components.config   :as config]
     [athens.self-hosted.components.graphs   :as graphs]
     [athens.self-hosted.components.metrics  :as metrics]
+    [athens.self-hosted.op-log              :as op-log]
     [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
     [athens.self-hosted.web.datascript      :as web.datascript]
     [athens.self-hosted.web.persistence     :as persistence]
     [clojure.java.io                        :as io]
+    [clojure.string                         :as string]
     [clojure.test                           :refer [deftest is testing]]
     [com.stuartsierra.component             :as component]
     [iapetos.core                           :as prometheus])
@@ -24,11 +27,11 @@
   "Calls `f` with the started graphs of an installation and its started metrics. They
   start as in `athens.self-hosted.core`, with a real `Configuration`, on the ledger and
   the folder of the test."
-  [fluree folder f & [in-memory?]]
+  [fluree folder f & [other-settings]]
   (let [system (component/start
                  (component/system-map
                    :config  (assoc (config/new-config)
-                                   :config {:fluree fluree :datascript {:persist-base-path folder} :in-memory? in-memory?})
+                                   :config (merge {:fluree fluree :datascript {:persist-base-path folder}} other-settings))
                    :metrics (metrics/new-metrics)
                    :graphs  (component/using (graphs/new-graphs) [:config :metrics])))]
     (try
@@ -43,7 +46,7 @@
 
 (defn- write-page!
   [{:keys [datascript op-log]} title]
-  (:event/status (web.datascript/exec! datascript op-log {}
+  (:event/status (web.datascript/exec! datascript op-log
                                        (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op title)))))
 
 
@@ -85,22 +88,56 @@
                       (mapv #(get-in % [:op-log :connection :ledger])
                             [(:first-graph graphs)
                              (graphs/open! graphs "one" (str (:ledger fluree) "-graph-one") identity)]))
-                    true))
+                    {:in-memory? true}))
         used    (into (ledgers) (ledgers))]
     (is (= 4 (count (distinct used))))
     (is (not-any? #{(:ledger fluree) (str (:ledger fluree) "-graph-one")} used))))
 
 
 (deftest each-graph-has-a-folder-for-its-snapshots
-  (let [fluree (op-log-helpers/new-ledger)
-        folder (temporary-folder)]
-    (with-redefs [persistence/frequency 0]
+  (let [fluree    (op-log-helpers/new-ledger)
+        folder    (temporary-folder)
+        one-of    #(graphs/open! % "one" (str (:ledger fluree) "-graph-one") identity)
+        snapshots (fn []
+                    (for [path [folder (str folder "/graph-one")]]
+                      (into #{} (comp (filter #(.isFile ^java.io.File %)) (map #(.getName ^java.io.File %)))
+                            (.listFiles (io/file path)))))
+        of-log?   (fn [graph names]
+                    (and (= 1 (count names))
+                         (string/starts-with? (first names) (str (op-log/id (get-in graph [:op-log :connection]))))))]
+    (with-redefs [persistence/frequency 3]
       (with-graphs fluree folder
         (fn [graphs _]
-          (graphs/open! graphs "one" (str (:ledger fluree) "-graph-one") identity))))
-    (is (= [1 1]
-           (map (fn [path] (count (filter #(.isFile ^java.io.File %) (.listFiles (io/file path)))))
-                [folder (str folder "/graph-one")])))))
+          (let [parts [(:first-graph graphs) (one-of graphs)]]
+            (testing "with only its own in it, whichever was written to last"
+              (doseq [order [parts (reverse parts)]
+                      graph order
+                      _     (range 3)]
+                (is (= :accepted (write-page! graph (str "Page " (random-uuid))))))
+              (is (every? true? (map of-log? parts (snapshots)))))))))
+    (testing "also those that are made when it opens"
+      (run! io/delete-file (filter #(.isFile ^java.io.File %) (file-seq (io/file folder))))
+      (with-redefs [persistence/frequency 0]
+        (with-graphs fluree folder
+          (fn [graphs _]
+            (is (every? true? (map of-log? [(:first-graph graphs) (one-of graphs)] (snapshots))))))))))
+
+
+(deftest a-graph-that-cannot-be-used-is-stopped-and-opens-at-the-next-try
+  (let [fluree  (op-log-helpers/new-ledger)
+        ledger  (str (:ledger fluree) "-graph-one")
+        stop!   meaning/stop!
+        stopped (atom [])
+        parts   (atom nil)]
+    (with-graphs fluree nil
+      (fn [graphs _]
+        (with-redefs [meaning/stop! (fn [search] (swap! stopped conj search) (stop! search))]
+          (is (thrown-with-msg? Exception #"no use"
+                (graphs/open! graphs "one" ledger (fn [given] (reset! parts given) (throw (Exception. "no use"))))))
+          (is (= [(get-in @parts [:meaning :meaning])] @stopped)))
+        (is (= :accepted (write-page! (graphs/open! graphs "one" ledger identity) "Of one"))))
+      ;; Nothing answers there. The search is on all the same.
+      {:embeddings {:url "http://127.0.0.1:9/v1" :model "m"}})))
 
 
 (deftest a-ledger-is-open-for-one-graph-only

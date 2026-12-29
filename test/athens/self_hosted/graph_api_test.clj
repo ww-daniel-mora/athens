@@ -16,10 +16,6 @@
       FileAttribute)))
 
 
-(def ^:private in-memory-config
-  {:config {:in-memory? true}})
-
-
 (defn- test-asset-store
   []
   (web.assets/make-store
@@ -30,7 +26,7 @@
 
 (defn- new-api
   [conn]
-  (graph-api/new-graph-api {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) nil))
+  (graph-api/new-graph-api {:conn conn} (op-log-helpers/new-op-log) (test-asset-store) nil))
 
 
 (deftest submit-op!-allows-content-ops-for-any-active-account

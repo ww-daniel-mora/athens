@@ -73,7 +73,7 @@
 (deftest edits-are-traced-without-their-text
   (let [conn   (common-db/create-conn)
         op-log (op-log-helpers/new-op-log)
-        exec!  #(web.datascript/exec! {:conn conn} op-log {:config {:in-memory? true}}
+        exec!  #(web.datascript/exec! {:conn conn} op-log
                                       {:event/id (random-uuid) :event/type :op/atomic :event/op %})]
     (testing "accepted"
       (is (= :accepted (:event/status (exec! (atomic-graph-ops/make-page-new-op secret)))))

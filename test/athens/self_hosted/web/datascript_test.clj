@@ -20,10 +20,6 @@
     [org.httpkit.server                   :as http]))
 
 
-(def ^:private in-memory-config
-  {:config {:in-memory? true}})
-
-
 (def ^:dynamic *secure-store* nil)
 
 
@@ -70,7 +66,7 @@
 
 (defn- dispatch!
   [datascript channel http-session op]
-  (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+  (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) *secure-store*
                                     channel http-session (make-atomic-op-event op)))
 
 
@@ -81,7 +77,7 @@
           http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
           op           (atomic-graph-ops/make-page-new-op "Test Page")
           event        (make-atomic-op-event op)
-          result       (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+          result       (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) *secure-store*
                                                          nil http-session event)]
       (try
         (is (= :accepted (:event/status result)))
@@ -97,7 +93,7 @@
           datascript   {:conn conn}
           http-session (add-account+session! conn "author-uid" "a@example.com" "Author")
           event        (make-atomic-op-event {:op/type :not-a-real-op :op/atomic? true})
-          result       (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+          result       (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) *secure-store*
                                                          nil http-session event)]
       (try
         (is (= :rejected (:event/status result)))
@@ -115,12 +111,12 @@
           datascript {:conn conn}
           op         (atomic-graph-ops/make-page-new-op "Test Page")]
       (testing "nil session"
-        (let [result (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+        (let [result (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) *secure-store*
                                                        nil nil (make-atomic-op-event op))]
           (is (= :rejected (:event/status result)))
           (is (= :not-authenticated (get-in result [:reject/data :auth-error])))))
       (testing "session naming an account that doesn't exist"
-        (let [result (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+        (let [result (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) *secure-store*
                                                        nil {:user/uid "no-such-uid"}
                                                        (make-atomic-op-event op))]
           (is (= :rejected (:event/status result)))
@@ -146,7 +142,7 @@
         (swap! clients/clients assoc channel {:username "Someone Else" :user/uid "someone-else-uid" :user/role :member})
         (let [op         (atomic-graph-ops/make-page-new-op "Cache Disagreement Page")
               event      (make-atomic-op-event op)
-              result     (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+              result     (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) *secure-store*
                                                            channel http-session event)
               page-eid   (common-db/e-by-av @conn :node/title "Cache Disagreement Page")
               event-eid  (:db/id (:block/create (d/entity @conn page-eid)))
@@ -177,7 +173,7 @@
           user-uid     "some-user-uid"
           http-session (add-account+session! conn user-uid "u@example.com" "Real Name")]
       (try
-        (let [result   (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) in-memory-config *secure-store*
+        (let [result   (web.datascript/atomic-op-handler datascript (op-log-helpers/new-op-log) *secure-store*
                                                          channel http-session event)
               page-eid (common-db/e-by-av @conn :node/title "Test Page")
               event-eid (:db/id (:block/create (d/entity @conn page-eid)))
@@ -306,7 +302,7 @@
           (let [rest-evt (-> (graph-ops/build-block-save-op @conn comment-uid "hijacked via rest")
                              common-events/build-atomic-event
                              (common-events/add-user-uid "bob-uid"))
-                result   (web.datascript/exec! datascript (op-log-helpers/new-op-log) in-memory-config rest-evt)]
+                result   (web.datascript/exec! datascript (op-log-helpers/new-op-log) rest-evt)]
             (is (= :rejected (:event/status result)))
             (is (= "hello" (:block/string (d/entity @conn [:block/uid comment-uid])))
                 "the comment's content is untouched")))
@@ -444,7 +440,7 @@
     (with-redefs [op-log/append! (fn [log id event changes]
                                    (before-append!)
                                    (append! log id event changes))]
-      {:status (:event/status (web.datascript/exec! {:conn conn} {:connection log} {} event))
+      {:status (:event/status (web.datascript/exec! {:conn conn} {:connection log} event))
        :logged (into [] (map :id) (op-log/entries log 0))})))
 
 
@@ -471,7 +467,7 @@
 (deftest event-that-arrives-twice-is-applied-once
   (let [conn   (seeded-conn)
         op-log (op-log-helpers/new-op-log)
-        exec!  #(:event/status (web.datascript/exec! {:conn conn} op-log {} %))
+        exec!  #(:event/status (web.datascript/exec! {:conn conn} op-log %))
         first-edit  (common-events/build-atomic-event (atomic-graph-ops/make-block-save-op "b1" "first"))
         second-edit (common-events/build-atomic-event (atomic-graph-ops/make-block-save-op "b1" "second"))]
     (is (= [:accepted :accepted :accepted] (mapv exec! [first-edit second-edit first-edit])))
@@ -493,7 +489,7 @@
         op-log  (op-log-helpers/new-op-log)
         event   #(common-events/build-atomic-event %)
         page    #(event (atomic-graph-ops/make-page-new-op %))
-        exec!   #(web.datascript/exec! {:conn conn} op-log {} %)
+        exec!   #(web.datascript/exec! {:conn conn} op-log %)
         gone    (ex-info "Fluree did not answer" {:type :fluree/unanswered})
         update! fluree/update!
         ;; Stored, but not answered.
@@ -529,7 +525,7 @@
         op-log (op-log-helpers/new-op-log)
         log    (:connection op-log)
         page   #(common-events/build-atomic-event (atomic-graph-ops/make-page-new-op %))
-        exec!  #(web.datascript/exec! {:conn conn} op-log {} %)
+        exec!  #(web.datascript/exec! {:conn conn} op-log %)
         put!   (fn [sparql] (fluree/update! log sparql))]
     (run! (comp exec! page) ["A" "B"])
     (testing "one that is behind the graph"
@@ -545,7 +541,7 @@
 (deftest an-event-that-others-are-always-ahead-of-is-not-rejected
   (with-redefs [op-log/append! (fn [& _] (throw (ex-info "The log has gone on" {:type :op-log/conflict})))]
     (is (= :fluree/unanswered
-           (type-of #(web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) {}
+           (type-of #(web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
                                            (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "A"))))))))
 
 
@@ -584,7 +580,7 @@
 (deftest an-event-too-deep-to-apply-is-answered
   (with-redefs [common-db/with-upkeep (fn deeper [db tx] (inc (deeper db tx)))]
     (let [event (common-events/build-atomic-event (atomic-graph-ops/make-page-new-op "A"))]
-      (is (= :rejected (:event/status (web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) {} event)))))))
+      (is (= :rejected (:event/status (web.datascript/exec! {:conn (common-db/create-conn)} (op-log-helpers/new-op-log) event)))))))
 
 
 (deftest failing-composite-op-leaves-graph-and-log-untouched
@@ -608,13 +604,13 @@
       (with-redefs [fluree/update! (fn [& _] (throw (ex-info "This change is too large" {:type :fluree/too-large})))]
         (is (= [:rejected "This change is too large"]
                ((juxt :event/status :reject/reason)
-                (web.datascript/exec! {:conn (common-db/create-conn)} op-log {} event))))))))
+                (web.datascript/exec! {:conn (common-db/create-conn)} op-log event))))))))
 
 
 (deftest a-made-up-event-cannot-harm-the-server
   (let [conn   (seeded-conn)
         op-log (op-log-helpers/new-op-log)
-        answer #(deref (future (web.datascript/exec! {:conn conn} op-log {} %)) 10000 :stuck)
+        answer #(deref (future (web.datascript/exec! {:conn conn} op-log %)) 10000 :stuck)
         event  common-events/build-atomic-event
         under  #(atomic-graph-ops/make-block-new-op %1 {:block/uid %2 :relation {:page/title "key"}})
         page   (event (atomic-graph-ops/make-page-new-op "P"))]
@@ -633,7 +629,7 @@
 
 (deftest a-change-that-others-could-not-receive-is-refused
   (let [op-log (op-log-helpers/new-op-log)
-        exec!  #(web.datascript/exec! {:conn (common-db/create-conn)} op-log {} (common-events/build-atomic-event %))
+        exec!  #(web.datascript/exec! {:conn (common-db/create-conn)} op-log (common-events/build-atomic-event %))
         deep   (nth (iterate (fn [x] {:op/trigger x}) {}) 1100)]
     (doseq [[what op] {"over 1 MB"      (atomic-graph-ops/make-page-new-op (apply str (repeat 1100000 "x")))
                        "nested too deep" (assoc (atomic-graph-ops/make-page-new-op "P") :op/trigger deep)}]

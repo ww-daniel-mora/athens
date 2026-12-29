@@ -47,8 +47,19 @@
                        :datascript (component/using (datascript/new-datascript) [:place :op-log])
                        :meaning    (component/using (meaning/new-meaning) [:place :op-log :datascript])))
     (catch Exception ex
+      (some-> (:system (ex-data ex)) component/stop)
       ;; Its data has the place, with every secret. The cause says what is wrong.
       (throw (or (ex-cause ex) ex)))))
+
+
+(defn- use-or-stop
+  "What `(use-graph system)` gives. A graph that cannot be used does not stay open unseen."
+  [use-graph system]
+  (try
+    (use-graph system)
+    (catch Exception ex
+      (component/stop system)
+      (throw ex))))
 
 
 (defn- with-opening
@@ -65,7 +76,7 @@
     :else
     (assoc opened graph {:ledger  (:ledger fluree)
                          :opening (delay (let [system (start-graph place)]
-                                           {:system system :used (use-graph system)}))})))
+                                           {:system system :used (use-or-stop use-graph system)}))})))
 
 
 (defn open!

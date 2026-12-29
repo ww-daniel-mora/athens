@@ -169,7 +169,7 @@
 
 
 (defrecord DatascriptGraphApi
-  [datascript op-log config asset-store meaning versions]
+  [datascript op-log asset-store meaning versions]
 
   GraphApi
 
@@ -200,7 +200,7 @@
           (when-not (schema/valid-event? evt)
             (throw (ex-info "Invalid event" {:event   evt
                                              :explain (schema/explain-event evt)})))
-          (web.datascript/exec! datascript op-log config evt texts-read)))))
+          (web.datascript/exec! datascript op-log evt texts-read)))))
 
 
   (read-page
@@ -331,5 +331,5 @@
 
 (defn new-graph-api
   "`meaning` is what `athens.features.meaning.core/follow!` gives, or nil."
-  [datascript op-log config asset-store meaning]
-  (->DatascriptGraphApi datascript op-log config asset-store meaning (atom ())))
+  [datascript op-log asset-store meaning]
+  (->DatascriptGraphApi datascript op-log asset-store meaning (atom ())))
