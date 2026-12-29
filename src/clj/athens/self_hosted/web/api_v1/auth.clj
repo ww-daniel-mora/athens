@@ -13,6 +13,7 @@
   (:require
     [athens.common-events                            :as common-events]
     [athens.lib.problem.core                         :as problem]
+    [athens.lib.secrets.core                         :as secrets]
     [athens.self-hosted.auth                         :as auth]
     [athens.self-hosted.clients                      :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
@@ -179,7 +180,7 @@
         (auth/any-users? store)
         (problem/forbidden "An account already exists - bootstrap is only available on a fresh instance.")
 
-        (not (auth/constant-time-eq? (some-> bootstrap-token str/trim) (expected-bootstrap-token config)))
+        (not (secrets/same? (some-> bootstrap-token str/trim) (expected-bootstrap-token config)))
         (problem/forbidden "This is not the setup token. Copy it again, without the shell prompt that may follow it.")
 
         :else

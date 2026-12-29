@@ -10,6 +10,7 @@
     [athens.self-hosted.auth          :as auth]
     [athens.self-hosted.clients       :as clients]
     [athens.self-hosted.secure-store  :as secure-store]
+    [athens.self-hosted.web.errors    :as errors]
     [athens.self-hosted.web.session   :as session]
     [clojure.data.json                :as json]
     [clojure.string                   :as str]
@@ -86,7 +87,7 @@
                    (secure-store/connect-oidc! store (:user/uid user) {:issuer issuer :subject sub})
                    "connected"
                    (catch ExceptionInfo ex
-                     (if (= :conflict (:secure-store/error (ex-data ex)))
+                     (if (= :conflict (errors/refusal-kind ex))
                        "identity-taken"
                        (throw ex)))))
       (go-to-app (some-> user auth/session-for) "connect-expired"))))
@@ -99,7 +100,7 @@
       (go-to-app (auth/session-for user))
       (go-to-app nil "not-invited"))
     (catch ExceptionInfo ex
-      (if (:secure-store/error (ex-data ex))
+      (if (errors/refusal-kind ex)
         (go-to-app nil "not-invited")
         (throw ex)))))
 

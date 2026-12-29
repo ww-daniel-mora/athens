@@ -5,26 +5,21 @@
   handlers may call these domain operations, but never the datasource or the
   private HugSQL namespace directly."
   (:require
+    [athens.lib.secrets.core                 :as secrets]
     [athens.self-hosted.secure-store.queries :as queries]
-    [buddy.hashers                          :as hashers]
     [clojure.edn                            :as edn]
     [clojure.string                         :as str]
     [next.jdbc                              :as jdbc])
   (:import
-    (java.security
-      MessageDigest
-      SecureRandom)
     (java.time
       Duration
       Instant)
     (java.util
-      Base64
       Locale)
     (org.sqlite
       SQLiteException)))
 
 
-(def ^:private password-hash-opts {:alg :argon2id})
 (def ^:private api-token-prefix "athens_pat_")
 (def ^:private invite-token-prefix "athens_inv_")
 
@@ -82,56 +77,6 @@
     (when-not (#{:admin :member} role)
       (fail! :invalid-role "Role must be admin or member."))
     role))
-
-
-(defn hash-password
-  "Derive an Argon2id hash for a human-chosen password. Raw passwords are
-  accepted only at this domain boundary and are never persisted."
-  [raw-password]
-  (when-not (<= 8 (count raw-password) 256)
-    (fail! :invalid-password "A password needs 8 to 256 characters."))
-  (hashers/derive raw-password password-hash-opts))
-
-
-(defn valid-password?
-  [raw-password stored-hash]
-  (and (string? raw-password)
-       (string? stored-hash)
-       (:valid (hashers/verify raw-password stored-hash))))
-
-
-(defn hash-token
-  "Hash a high-entropy invitation or API token for indexed lookup. SHA-256 is
-  appropriate here because tokens contain 256 random bits; unlike passwords,
-  they have no small human-chosen input space that requires a slow KDF."
-  [raw-token]
-  (when (str/blank? raw-token)
-    (fail! :invalid-token "An invitation or API token is required."))
-  (->> (.getBytes ^String raw-token "UTF-8")
-       (.digest (MessageDigest/getInstance "SHA-256"))
-       (map #(format "%02x" (bit-and 0xff %)))
-       (apply str)))
-
-
-(defn- random-token
-  [prefix]
-  (let [bytes (byte-array 32)]
-    (.nextBytes (SecureRandom.) bytes)
-    (str prefix (.encodeToString (.withoutPadding (Base64/getUrlEncoder)) bytes))))
-
-
-(defn generate-api-token
-  "Generate a recognizable 256-bit bearer token. The raw value is returned
-  once at creation; only hash-token's result is stored."
-  []
-  (random-token api-token-prefix))
-
-
-(defn generate-invite-token
-  "Generate a 256-bit one-time invitation token. The raw value exists only in
-  the create/delivery request; only hash-token's result is stored."
-  []
-  (random-token invite-token-prefix))
 
 
 (defn api-token-display-prefix
@@ -279,7 +224,7 @@
                                    :display_name     (require-display-name display-name)
                                    :role             "admin"
                                    :auth_method      "password"
-                                   :password_hash    (hash-password password)
+                                   :password_hash    (secrets/hash-password password)
                                    :oidc_issuer      nil
                                    :oidc_subject     nil
                                    :now              timestamp})
@@ -289,7 +234,7 @@
 (def ^:private absent-account-hash
   "Verified against when there is no such account, so that the time an answer
   takes does not tell which emails have one."
-  (delay (hash-password (random-token ""))))
+  (delay (secrets/hash-password (secrets/new-token ""))))
 
 
 (defn authenticate-password
@@ -301,11 +246,9 @@
                          (throw ex))))
         candidate? (and (= :active (:user/status account))
                         (= :password (:user/auth-method account)))
-        ;; Hashing is slow on purpose; an endless password must not be slower.
-        password   (when (<= (count password) 256) password)
-        valid?     (valid-password? password (if candidate?
-                                               (:user/password-hash account)
-                                               @absent-account-hash))]
+        valid?     (secrets/password? password (if candidate?
+                                                 (:user/password-hash account)
+                                                 @absent-account-hash))]
     (when (and candidate? valid?)
       account)))
 
@@ -408,7 +351,7 @@
         expires-at (.plusSeconds created-at (* 86400 (long (:invite-ttl-days store))))]
     {:invite_uid           (uid)
      :reserved_user_uid    (uid)
-     :token_hash           (hash-token raw-token)
+     :token_hash           (secrets/hash-token raw-token)
      :kind                 (name kind)
      :email                (some-> email str/trim)
      :email_normalized     (when email (normalize-email email))
@@ -421,7 +364,7 @@
 
 (defn- insert-new-invite!
   [store tx actor-uid kind email role]
-  (let [raw-token (generate-invite-token)
+  (let [raw-token (secrets/new-token invite-token-prefix)
         values    (new-invite-values store actor-uid kind email role raw-token)]
     (queries/insert-invite! tx values)
     {:invite    (->invite (queries/invite-by-uid tx {:invite_uid (:invite_uid values)}))
@@ -508,14 +451,14 @@
     (jdbc/with-transaction [tx (:datasource store)]
                            (let [timestamp (now)
                                  invite    (queries/claim-invite!
-                                             tx {:token_hash (hash-token raw-token) :now timestamp})]
+                                             tx {:token_hash (secrets/hash-token raw-token) :now timestamp})]
                              (when-not invite
                                (fail! :invite-unavailable "Invitation is invalid, expired, or already used."))
                              (insert-claimed-account!
                                tx invite {:email email
                                           :display-name display-name
                                           :auth-method "password"
-                                          :password-hash (hash-password password)
+                                          :password-hash (secrets/hash-password password)
                                           :oidc-issuer nil
                                           :oidc-subject nil}
                                timestamp)))))
@@ -549,7 +492,7 @@
     (jdbc/with-transaction [tx (:datasource store)]
                            (let [timestamp (now)
                                  invite    (queries/claim-invite!
-                                             tx {:token_hash (hash-token raw-token) :now timestamp})]
+                                             tx {:token_hash (secrets/hash-token raw-token) :now timestamp})]
                              (when-not invite
                                (fail! :invite-unavailable "Invitation is invalid, expired, or already used."))
                              (insert-claimed-account!
@@ -586,14 +529,14 @@
   [store user-uid {:keys [display-name access]}]
   (jdbc/with-transaction [tx (:datasource store)]
                          (require-active! tx user-uid)
-                         (let [raw-token (generate-api-token)
+                         (let [raw-token (secrets/new-token api-token-prefix)
                                token-uid (uid)
                                prefix    (api-token-display-prefix raw-token)
                                display-name (some-> display-name str/trim not-empty)
                                created-at (now)]
                            (queries/insert-api-token!
                              tx {:token_uid token-uid
-                                 :token_hash (hash-token raw-token)
+                                 :token_hash (secrets/hash-token raw-token)
                                  :user_uid user-uid
                                  :display_prefix prefix
                                  :display_name display-name
@@ -614,7 +557,7 @@
   [store raw-token]
   (when (and (string? raw-token) (not (str/blank? raw-token)))
     (when-some [row (queries/active-api-token-account
-                      (:datasource store) {:token_hash (hash-token raw-token)})]
+                      (:datasource store) {:token_hash (secrets/hash-token raw-token)})]
       (assoc (->account row) :token/access (keyword (:access row))))))
 
 
@@ -691,7 +634,7 @@
   [store raw-token]
   (when-not (str/blank? raw-token)
     (some-> (queries/session-by-token-hash (:datasource store)
-                                           {:token_hash (hash-token raw-token) :now (now)})
+                                           {:token_hash (secrets/hash-token raw-token) :now (now)})
             :data
             edn/read-string)))
 
@@ -699,10 +642,10 @@
 (defn create-session!
   "Returns the raw token, which is not stored."
   [store data]
-  (let [raw-token (random-token "")]
+  (let [raw-token (secrets/new-token "")]
     (jdbc/with-transaction [tx (:datasource store)]
                            (queries/delete-expired-sessions! tx {:now (now)})
-                           (queries/insert-session! tx {:token_hash (hash-token raw-token)
+                           (queries/insert-session! tx {:token_hash (secrets/hash-token raw-token)
                                                         :data       (pr-str data)
                                                         :expires_at (str (.plus (Instant/now) session-lifetime))}))
     raw-token))
@@ -712,7 +655,7 @@
   "Returns false when the session no longer exists."
   [store raw-token data]
   (affected? (queries/update-session! (:datasource store)
-                                      {:token_hash (hash-token raw-token)
+                                      {:token_hash (secrets/hash-token raw-token)
                                        :data       (pr-str data)
                                        :now        (now)})))
 
@@ -720,4 +663,4 @@
 (defn delete-session!
   [store raw-token]
   (when-not (str/blank? raw-token)
-    (queries/delete-session! (:datasource store) {:token_hash (hash-token raw-token)})))
+    (queries/delete-session! (:datasource store) {:token_hash (secrets/hash-token raw-token)})))

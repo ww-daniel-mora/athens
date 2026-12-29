@@ -124,6 +124,15 @@
         (is (= :password (:user/auth-method (secure-store/account-by-uid store uid))))))))
 
 
+(deftest a-blank-invite-token-invites-nobody
+  (helpers/with-store
+    (fn [store]
+      (helpers/bootstrap-admin! store)
+      (doseq [token ["" "  "]]
+        (is (= "not-invited" (outcome (return-from-provider store {:oidc/invite-token token} "subject-1")))
+            (pr-str token))))))
+
+
 (deftest an-identity-belongs-to-one-account
   (helpers/with-store
     (fn [store]

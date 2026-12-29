@@ -4,6 +4,7 @@
     [athens.common-events.schema           :as schema]
     [athens.lib.logging.core               :as log]
     [athens.lib.problem.core               :as problem]
+    [athens.lib.secrets.core               :as secrets]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.metrics :as metrics]
@@ -303,8 +304,7 @@
   (wrap-instrumentation) stays on the main handler below, since RED
   metrics for the app's own traffic are worth collecting regardless of
   whether the scrape endpoint is enabled at all. Bearer-auth-gated when
-  `token` is non-nil, reusing auth/constant-time-eq? rather than a
-  second timing-safe-comparison implementation."
+  `token` is non-nil."
   [registry token]
   (let [not-found (fn [_request] {:status 404 :body "Not found"})
         exposed   (iapetos.ring/wrap-metrics-expose not-found registry {:path "/metrics"})]
@@ -313,7 +313,7 @@
         (let [auth-header (get-in request [:headers "authorization"])
               provided    (when (and auth-header (.startsWith ^String auth-header "Bearer "))
                             (subs auth-header 7))]
-          (if (auth/constant-time-eq? provided token)
+          (if (secrets/same? provided token)
             (exposed request)
             {:status 401 :body {:error "A valid Bearer token is required (Authorization: Bearer <token>)."}})))
       exposed)))

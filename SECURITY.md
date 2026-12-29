@@ -40,7 +40,8 @@ check with the rule.
    on the same data. *Checked by* `web/live_connection_test.clj`.
 5. **Store a hash where a hash will do.** Passwords are Argon2id. Session,
    invitation and access tokens are random and stored as SHA-256. *Checked by*
-   `secure_store_test.clj`, `web/live_connection_test.clj`.
+   `lib/secrets/core_test.clj`, `secure_store_test.clj`,
+   `web/live_connection_test.clj`.
 6. **Logs, metrics and traces hold no graph text and no secrets.** Log ids,
    types and counts. People who read logs are not necessarily people with an
    account. *Checked by* `config_test.clj`, `core_test.clj`, `tracing_test.clj`.
