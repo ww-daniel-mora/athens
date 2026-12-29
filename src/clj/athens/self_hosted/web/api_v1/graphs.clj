@@ -2,7 +2,7 @@
   "The graphs that someone is in, and making and changing one. What is in a graph has the
   same routes in each: see `athens.self-hosted.web.graph-address`."
   (:require
-    [athens.self-hosted.secure-store          :as secure-store]
+    [athens.features.graph-access.core        :as graph-access]
     [athens.self-hosted.web.api-v1.actor      :as actor]
     [athens.self-hosted.web.api-v1.collection :as collection]
     [athens.self-hosted.web.api-v1.schema     :as v1-schema]
@@ -26,7 +26,7 @@
                          {:list-name       "graphs"
                           :position        position
                           :position-schema [:tuple :string :string]
-                          :fetch           (collection/sorted position (mapv shown (secure-store/graphs-of store (:user/uid actor))))}))))
+                          :fetch           (collection/sorted position (mapv shown (graph-access/mine store (:user/uid actor))))}))))
 
 
 (defn- answer
@@ -55,11 +55,11 @@
             :parameters  {:body v1-schema/graph-create-body}
             :responses   {201 {:body v1-schema/graph}}
             :handler     (fn [{:keys [actor parameters]}]
-                           (answer 201 #(secure-store/create-graph! store (:user/uid actor) ledger (:body parameters))))}}]
+                           (answer 201 #(graph-access/make! store (:user/uid actor) ledger (:body parameters))))}}]
    ["/:uid"
     {:patch {:openapi     {:operationId "updateGraph"}
              :summary     "Change the name or the color of a graph. For an owner of it"
              :parameters  {:path v1-schema/uid-path :body v1-schema/graph-update-body}
              :responses   (merge {200 {:body v1-schema/graph}} (v1-schema/problems 404))
              :handler     (fn [{:keys [actor parameters]}]
-                            (answer 200 #(secure-store/update-graph! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))))}}]])
+                            (answer 200 #(graph-access/change! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))))}}]])

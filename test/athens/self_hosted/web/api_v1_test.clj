@@ -1,26 +1,26 @@
 (ns athens.self-hosted.web.api-v1-test
   (:require
-    [athens.common-db                  :as common-db]
-    [athens.common-events.graph.schema :as graph-schema]
-    [athens.common.utils               :as common.utils]
-    [athens.features.accounts.core :as accounts]
-    [athens.features.api-tokens.core :as api-tokens]
-    [athens.features.meaning.core      :as meaning]
-    [athens.self-hosted.auth-surface   :as auth-surface]
+    [athens.common-db                                :as common-db]
+    [athens.common-events.graph.schema               :as graph-schema]
+    [athens.common.utils                             :as common.utils]
+    [athens.features.accounts.core                   :as accounts]
+    [athens.features.api-tokens.core                 :as api-tokens]
+    [athens.features.meaning.core                    :as meaning]
+    [athens.features.membership.core                 :as membership]
+    [athens.self-hosted.auth-surface                 :as auth-surface]
     [athens.self-hosted.components.invitation-mailer :as mailer]
-    [athens.self-hosted.history        :as history]
-    [athens.self-hosted.op-log-test-helpers :as op-log-helpers]
-    [athens.self-hosted.secure-store   :as secure-store]
-    [athens.self-hosted.secure-store-test-helpers :as helpers]
-    [athens.self-hosted.web.api-v1     :as api-v1]
-    [athens.self-hosted.web.api-v1.reference :as reference]
-    [athens.self-hosted.web.api-v1.schema :as v1-schema]
-    [athens.self-hosted.web.assets     :as web.assets]
-    [clojure.set                       :as set]
-    [clojure.string                    :as string]
-    [clojure.test                      :as t :refer [deftest is testing]]
-    [datascript.core                   :as d]
-    [malli.core                        :as m])
+    [athens.self-hosted.history                      :as history]
+    [athens.self-hosted.op-log-test-helpers          :as op-log-helpers]
+    [athens.self-hosted.secure-store-test-helpers    :as helpers]
+    [athens.self-hosted.web.api-v1                   :as api-v1]
+    [athens.self-hosted.web.api-v1.reference         :as reference]
+    [athens.self-hosted.web.api-v1.schema            :as v1-schema]
+    [athens.self-hosted.web.assets                   :as web.assets]
+    [clojure.set                                     :as set]
+    [clojure.string                                  :as string]
+    [clojure.test                                    :as t :refer [deftest is testing]]
+    [datascript.core                                 :as d]
+    [malli.core                                      :as m])
   (:import
     (java.nio.file
       Files)
@@ -739,9 +739,9 @@
   (let [conn    (common-db/create-conn)
         handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
         admin   (helpers/bootstrap-admin! *secure-store*)
-        invite  (secure-store/create-link-invite! *secure-store* (:user/uid admin) :member)
+        invite  (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member})
         result  (request! handler :post "/api/v1/auth/complete-invite"
-                          {:body-params {:inviteToken (:raw-token invite)
+                          {:body-params {:inviteToken (:invite/token invite)
                                          :email "member@example.com"
                                          :displayName "Member"
                                          :password "a sufficiently long password"}})]
@@ -812,12 +812,42 @@
                                        (test-asset-store) *secure-store* mailer)
         response  (request! handler :post "/api/v1/admin/invites"
                             {:session admin :body-params {:kind "email" :email "failed@example.com" :role "member"}})
-        invites   (secure-store/list-invites *secure-store* "admin-uid")
+        invites   (membership/invites *secure-store* "admin-uid")
         failed    (some #(when (= "failed@example.com" (:invite/email %)) %) invites)]
     (is (= 503 (:status response)))
     (is (not (re-find (re-pattern @raw-token) (pr-str response))))
     (is (= :failed (:invite/email-delivery-status failed)))
+    (is (= [3 "network-transient"] ((juxt :invite/email-delivery-attempts :invite/email-last-error-code) failed)))
+    (is (= ["urn:athens:problem:delivery-failed" "Invitation email delivery failed; the invitation was revoked."]
+           ((juxt :type :detail) (:body response))))
     (is (some? (:invite/revoked-at failed)))))
+
+
+(deftest v1-admin-resend-and-another-error-of-the-mailer
+  (let [conn      (common-db/create-conn)
+        admin     (new-session! conn "admin-uid" :admin)
+        broken?   (atom false)
+        mailer    (fake-mailer
+                    (fn [_invite _token]
+                      (if @broken?
+                        (throw (ex-info "SMTP is set up wrong" {:invitation-mailer/error :invalid-config}))
+                        {:attempts 2})))
+        handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                       (test-asset-store) *secure-store* mailer)
+        sent      (request! handler :post "/api/v1/admin/invites"
+                            {:session admin :body-params {:kind "email" :email "again@example.com" :role "member"}})
+        resend!   #(request! handler :post (str "/api/v1/admin/invites/" (get-in % [:body :uid]) "/resend")
+                             {:session admin})
+        again     (resend! sent)]
+    (is (= [201 "sent" 2] [(:status again) (get-in again [:body :emailDeliveryStatus]) (get-in again [:body :emailDeliveryAttempts])]))
+    (reset! broken? true)
+    (testing "an error that is not one of delivery leaves the invite pending"
+      (let [response (resend! again)]
+        (is (= 503 (:status response)))
+        (is (= "urn:athens:problem:invalid-config" (get-in response [:body :type])))
+        (is (= [nil :pending]
+               ((juxt :invite/revoked-at :invite/email-delivery-status)
+                (first (membership/invites *secure-store* "admin-uid")))))))))
 
 
 (deftest v1-admin-role-and-revoke-round-trip

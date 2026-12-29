@@ -345,8 +345,8 @@
 
 (defn- user-row
   "self? hides Revoke and disables the role select entirely for the
-  current actor's own row - the backend (secure-store/revoke-account!
-  and update-role!) rejects self-targeting unconditionally too, this
+  current actor's own row - the backend (membership/remove!
+  and accounts/change!) rejects self-targeting unconditionally too, this
   just keeps the UI from offering a button that always fails."
   [{:user/keys [uid email display-name role status]} self?]
   [:> Box {:key uid}

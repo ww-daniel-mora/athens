@@ -77,6 +77,8 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |
 | `src/clj/athens/features/accounts/` | a library: the accounts of the people who can sign in | in place |
 | `src/clj/athens/features/api_tokens/` | a library: the tokens with which a program acts for an account | in place |
+| `src/clj/athens/features/graph_access/` | a library: which graphs there are, and who is in them | in place |
+| `src/clj/athens/features/membership/` | a library: the first account, invites, and taking an account away | in place |
 | `src/clj/athens/lib/sqlite/` | a library: running statements on a SQLite file and refusing conflicts | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
 | `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text | in place |

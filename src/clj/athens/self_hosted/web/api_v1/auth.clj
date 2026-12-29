@@ -11,7 +11,8 @@
   domain functions - no authentication logic is duplicated, mirrors
   web/auth.clj's behavior under the new root."
   (:require
-    [athens.features.accounts.core  :as accounts]
+    [athens.features.accounts.core                   :as accounts]
+    [athens.features.membership.core                 :as membership]
     [athens.lib.problem.core                         :as problem]
     [athens.lib.secrets.core                         :as secrets]
     [athens.self-hosted.auth                         :as auth]
@@ -115,7 +116,7 @@
   (fn [{:keys [parameters]}]
     (let [{:keys [invite-token email display-name password]} (:body parameters)]
       (try
-        (let [user (secure-store/consume-password-invite!
+        (let [user (membership/accept!
                      store invite-token {:email email :display-name display-name :password password})]
           (directory/welcome! store (:user/uid user))
           (signed-in 201 user))
@@ -174,7 +175,7 @@
         (try
           (signed-in
             201
-            (secure-store/bootstrap-admin!
+            (membership/first-admin!
               store {:email email :password password :display-name display-name}))
           (catch ExceptionInfo ex
             (or (errors/from-secure-store-exception ex) (throw ex))))))))

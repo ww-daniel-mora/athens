@@ -5,9 +5,15 @@ status, credentials, invitations, personal access tokens, email-delivery
 state, and the graphs with the people in each. The default file is
 `/srv/athens/secure-store/athens.sqlite`.
 
-In the code, accounts are `athens.features.accounts.core` and API tokens
-`athens.features.api-tokens.core`. `athens.self-hosted.secure-store` has the
-rest. All three use this one file.
+In the code, these libraries share the one file:
+
+- `athens.features.accounts.core`: accounts
+- `athens.features.api-tokens.core`: API tokens
+- `athens.features.graph-access.core`: the graphs and the people in each
+- `athens.features.membership.core`: the first account, invitations, and taking
+  an account away
+
+`athens.self-hosted.secure-store` has the rest: instance features and sessions.
 
 ## Startup and migrations
 
@@ -62,7 +68,8 @@ must never contain addresses, UIDs, token material, hashes, prefixes, or URLs.
 
 Invitations expire after seven days by default (`:secure-store
 :invite-ttl-days`). A link invitation returns its raw URL once. An email
-invitation never returns the URL. A failed send revokes the token. If the
+invitation never returns the URL. A failed send revokes the token. An invitation
+still works when its maker is removed or becomes a member. If the
 process dies while a send is pending, an administrator uses resend, which
 revokes the old row and creates a new token.
 

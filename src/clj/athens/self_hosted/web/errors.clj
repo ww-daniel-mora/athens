@@ -71,7 +71,8 @@
    :self-target            409
    :wrong-invite-kind      400
    :admin-required         403
-   :owner-required         403})
+   :owner-required         403
+   :delivery-failed        503})
 
 
 (defn from-secure-store-exception

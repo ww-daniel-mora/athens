@@ -128,13 +128,13 @@
  {:method :get  :path "/api/v1/admin/users"                 :auth :dual-auth
   :justification "Every account - admin only, but that check is accounts/require-admin! (called with the LIVE actor-uid inside the transaction of accounts/all), not a route-level gate here - see api-v1.admin's namespace docstring. The session of an account that is no admin gets a 403 with :admin-required from the first domain call. Every token gets a 403 before that, from actor/wrap-access."}
  {:method :get  :path "/api/v1/admin/invites"                :auth :dual-auth
-  :justification "Every invite, without its token - admin only: list-invites calls require-admin! against the live actor-uid in its own transaction."}
+  :justification "Every invite, without its token - admin only: membership/invites calls require-admin! against the live actor-uid in its own transaction."}
  {:method :post :path "/api/v1/admin/invites"                :auth :dual-auth
-  :justification "Dispatches on :kind to create-link-invite!/create-email-invite!, both of which call require-admin! themselves - matches web/admin.clj's own dispatch handler exactly. The one canonical invite-creation route (docs/adr/0005) - the old direct link/email bypass routes were removed, not just renamed."}
+  :justification "Dispatches on :kind to membership/invite!, which calls require-admin! itself for either kind - matches web/admin.clj's own dispatch handler exactly. The one canonical invite-creation route (docs/adr/0005) - the old direct link/email bypass routes were removed, not just renamed."}
  {:method :delete :path "/api/v1/admin/invites/:uid"         :auth :dual-auth
-  :justification "revoke-invite! calls require-admin! against the live actor-uid before touching the target invite - matches web/admin.clj's existing route."}
+  :justification "membership/revoke-invite! calls require-admin! against the live actor-uid before touching the target invite - matches web/admin.clj's existing route."}
  {:method :post :path "/api/v1/admin/invites/:uid/resend"    :auth :dual-auth
-  :justification "resend-email-invite! calls require-admin! against the live actor-uid before touching the target invite - matches web/admin.clj's existing route. Kept as a POST action route (docs/adr/0005): it revokes and recreates atomically, a compound operation with no single-resource verb."}
+  :justification "membership/resend! calls require-admin! against the live actor-uid before touching the target invite - matches web/admin.clj's existing route. Kept as a POST action route (docs/adr/0005): it revokes and recreates atomically, a compound operation with no single-resource verb."}
  {:method :get  :path "/api/v1/admin/instance"                :auth :dual-auth
   :justification "Admin-only instance facts (OIDC/SMTP configured, assets backend, metrics enabled, DB/ledger health) - none of the values themselves are sensitive, gated because they're operational detail no non-admin needs. accounts/require-admin! is called first, against the live actor-uid, before any fact is read - see api-v1.admin's instance-status-handler."}
  {:method :patch :path "/api/v1/admin/features"               :auth :dual-auth
@@ -147,11 +147,11 @@
  {:method :post :path "/api/v1/graphs"                       :auth :dual-auth
   :justification "Makes a graph with the caller as its only member. Any active account may, with the session cookie only."}
  {:method :patch :path "/api/v1/graphs/:uid"                 :auth :dual-auth
-  :justification "Name and color, for an owner of the graph only: secure-store/update-graph! reads the membership in its own transaction. Someone who is not in the graph gets the 404 of a graph that is not there, a member who is no owner a 403."}
+  :justification "Name and color, for an owner of the graph only: graph-access/change! reads the membership in its own transaction. Someone who is not in the graph gets the 404 of a graph that is not there, a member who is no owner a 403."}
  {:method :patch :path "/api/v1/users/:uid"                  :auth :dual-auth
   :justification "The one canonical account-mutation route (docs/adr/0005), replacing the old /users/profile self-service route and /admin/users/:uid/role. update-profile!/update-role! each still call require-admin!/require-active! themselves; the one check that's new here (not inherited from those functions) is in the handler itself: a non-admin naming a :uid other than their own for a display-name change is rejected before any domain call, since PATCH takes an arbitrary target uid where the old self-only POST never did."}
  {:method :delete :path "/api/v1/users/:uid"                 :auth :dual-auth
-  :justification "revoke-account! calls require-admin! against the live actor-uid, revokes every one of the target's API tokens in the same transaction, and separately guards the last-active-admin case - matches web/admin.clj's former route, now under the account resource's one canonical location (docs/adr/0005)."}
+  :justification "membership/remove! calls require-admin! against the live actor-uid, revokes every one of the target's API tokens in the same transaction, and separately guards the last-active-admin case - matches web/admin.clj's former route, now under the account resource's one canonical location (docs/adr/0005)."}
 
  {:method :post :path "/api/v1/assets"                       :auth :dual-auth
   :justification "Uploads a file - any active account, no role gate, matching how ordinary content ops already work (web/assets.clj's original wrap-require-user had the same no-role-gate shape). The metadata op now goes through graph-api/submit-op! (the same path /ops uses), so op-type-role-authorized? and the asset-blob-exists guard apply for free - see api-v1.assets' namespace docstring."}

@@ -8,11 +8,11 @@
   discipline). Every /api/v1 route authenticates through this one function,
   not a locally hand-copied wrap-require-user."
   (:require
-    [athens.features.accounts.core  :as accounts]
+    [athens.features.accounts.core         :as accounts]
+    [athens.features.graph-access.core     :as graph-access]
     [athens.lib.problem.core               :as problem]
     [athens.self-hosted.auth               :as auth]
     [athens.self-hosted.components.metrics :as metrics]
-    [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.web.api-v1.schema  :as v1-schema]))
 
 
@@ -69,8 +69,8 @@
               (when-not of-account
                 (fn [handler store graph]
                   (fn [{:keys [actor] :as request}]
-                    (if (and (or (= secure-store/first-graph graph) (nil? (bearer-token request)))
-                             (secure-store/member? store graph (:user/uid actor)))
+                    (if (and (or (= graph-access/first-graph graph) (nil? (bearer-token request)))
+                             (graph-access/in? store graph (:user/uid actor)))
                       (handler request)
                       (problem/not-found "There is no such graph."))))))})
 

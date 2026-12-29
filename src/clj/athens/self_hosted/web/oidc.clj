@@ -5,17 +5,17 @@
   The address they are sent to says what happened in `oidc`; athens.events.auth in the
   client reads it."
   (:require
-    [athens.features.accounts.core  :as accounts]
-    [athens.lib.logging.core          :as log]
-    [athens.self-hosted.auth          :as auth]
-    [athens.self-hosted.directory     :as directory]
-    [athens.self-hosted.secure-store  :as secure-store]
-    [athens.self-hosted.web.errors    :as errors]
-    [athens.self-hosted.web.session   :as session]
-    [clojure.string                   :as str]
-    [compojure.core                   :as compojure]
-    [ring.middleware.oauth2           :as oauth2]
-    [ring.util.response               :as resp])
+    [athens.features.accounts.core   :as accounts]
+    [athens.features.membership.core :as membership]
+    [athens.lib.logging.core         :as log]
+    [athens.self-hosted.auth         :as auth]
+    [athens.self-hosted.directory    :as directory]
+    [athens.self-hosted.web.errors   :as errors]
+    [athens.self-hosted.web.session  :as session]
+    [clojure.string                  :as str]
+    [compojure.core                  :as compojure]
+    [ring.middleware.oauth2          :as oauth2]
+    [ring.util.response              :as resp])
   (:import
     (clojure.lang
       ExceptionInfo)))
@@ -25,14 +25,12 @@
   [store issuer invite-token {:keys [email email-verified? name subject]}]
   (or (accounts/of-identity store issuer subject)
       (when invite-token
-        (when-not email-verified?
-          (throw (ex-info "OIDC provider did not verify the invitation email"
-                          {:secure-store/error :unverified-oidc-email})))
-        (let [user (secure-store/consume-oidc-invite!
-                     store invite-token {:email email
-                                         :display-name name
-                                         :issuer issuer
-                                         :subject subject})]
+        (let [user (membership/accept!
+                     store invite-token {:email           email
+                                         :email-verified? email-verified?
+                                         :display-name    name
+                                         :issuer          issuer
+                                         :subject         subject})]
           ;; A genuinely new account, unlike the of-identity
           ;; branch above (an existing account just logging in again) -
           ;; see `directory/welcome!`.

@@ -1,9 +1,10 @@
 (ns athens.self-hosted.secure-store-test-helpers
   (:require
     [athens.features.accounts.core              :as accounts]
+    [athens.features.graph-access.core          :as graph-access]
+    [athens.features.membership.core            :as membership]
     [athens.lib.secrets.core                    :as secrets]
     [athens.self-hosted.components.secure-store :as secure-store-component]
-    [athens.self-hosted.secure-store            :as secure-store]
     [com.stuartsierra.component                 :as component]
     [next.jdbc                                  :as jdbc])
   (:import
@@ -46,7 +47,7 @@
 
 (defn bootstrap-admin!
   [store]
-  (secure-store/bootstrap-admin!
+  (membership/first-admin!
     store {:email "admin@example.com"
            :display-name "Admin"
            :password "correct horse battery staple"}))
@@ -71,5 +72,5 @@
     (jdbc/execute-one!
       (:datasource store)
       ["INSERT INTO graph_members (graph_uid, user_uid, role, added_at) VALUES (?, ?, ?, ?)"
-       secure-store/first-graph uid (if (= :admin role) "owner" "member") timestamp])
+       graph-access/first-graph uid (if (= :admin role) "owner" "member") timestamp])
     (accounts/active store uid)))

@@ -9,9 +9,9 @@
   Lives in this low-level namespace so every transport shares one identity
   resolution rule without depending on route handlers."
   (:require
-    [athens.features.accounts.core  :as accounts]
-    [athens.features.api-tokens.core  :as api-tokens]
-    [athens.self-hosted.secure-store :as secure-store]))
+    [athens.features.accounts.core     :as accounts]
+    [athens.features.api-tokens.core   :as api-tokens]
+    [athens.features.graph-access.core :as graph-access]))
 
 
 (defn session-for
@@ -42,7 +42,7 @@
   also over a connection that is open."
   [store graph session]
   (when-some [{:user/keys [uid] :as user} (active-session-user store session)]
-    (when (secure-store/member? store graph uid)
+    (when (graph-access/in? store graph uid)
       user)))
 
 

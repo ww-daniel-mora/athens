@@ -5,9 +5,9 @@
   The reference is made from these, so a description here is read by everyone who
   uses the API."
   (:require
-    [athens.common.telemetry-limits :as telemetry-limits]
-    [athens.lib.problem.core        :as problem]
-    [athens.self-hosted.secure-store :as secure-store])
+    [athens.common.telemetry-limits    :as telemetry-limits]
+    [athens.features.graph-access.core :as graph-access]
+    [athens.lib.problem.core           :as problem])
   (:import
     (java.time
       Instant)
@@ -256,7 +256,7 @@
 
 
 (def ^:private graph-color
-  (into [:enum] (map name) secure-store/graph-colors))
+  (into [:enum] (map name) graph-access/colors))
 
 
 (def graph

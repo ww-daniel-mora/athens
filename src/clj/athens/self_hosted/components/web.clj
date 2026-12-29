@@ -2,6 +2,7 @@
   (:require
     [athens.common-events                  :as common-events]
     [athens.common-events.schema           :as schema]
+    [athens.features.graph-access.core     :as graph-access]
     [athens.lib.logging.core               :as log]
     [athens.lib.problem.core               :as problem]
     [athens.lib.secrets.core               :as secrets]
@@ -10,7 +11,6 @@
     [athens.self-hosted.components.graphs  :as graphs]
     [athens.self-hosted.components.metrics :as metrics]
     [athens.self-hosted.health             :as health]
-    [athens.self-hosted.secure-store       :as secure-store]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.assets         :as web.assets]
@@ -328,7 +328,7 @@
           (if-some [{:keys [ledger]} (when-not (bearer-request? request)
                                        (some->> (auth/active-session-user secure-store session)
                                                 :user/uid
-                                                (secure-store/ledger-of secure-store graph)))]
+                                                (graph-access/ledger secure-store graph)))]
             ((graphs/open! graphs graph ledger graph-handler) request)
             (problem/not-found "There is no such graph.")))))))
 

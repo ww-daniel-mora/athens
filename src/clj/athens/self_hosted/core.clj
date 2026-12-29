@@ -2,6 +2,7 @@
   "Athens Self Hosted Backend entry point."
   (:gen-class)
   (:require
+    [athens.features.graph-access.core        :as graph-access]
     [athens.lib.logging.core                  :as log]
     [athens.self-hosted.components.config     :as cfg]
     [athens.self-hosted.components.graphs     :as graphs]
@@ -11,7 +12,6 @@
     [athens.self-hosted.components.oidc       :as oidc]
     [athens.self-hosted.components.secure-store :as secure-store]
     [athens.self-hosted.components.web        :as web]
-    [athens.self-hosted.secure-store          :as secure-store-domain]
     [clojure.string                           :as string]
     [com.stuartsierra.component               :as component]))
 
@@ -20,7 +20,7 @@
   "Creates new system map"
   []
   (log/debug "Building new system map")
-  (let [first-graph (graphs/components secure-store-domain/first-graph)]
+  (let [first-graph (graphs/components graph-access/first-graph)]
     (component/system-map
       :config     (cfg/new-config)
       :metrics    (metrics/new-metrics)

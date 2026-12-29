@@ -4,8 +4,8 @@
   lives in api-v1.users instead - the account resource has one canonical
   location, PATCH/DELETE /users/:uid (docs/adr/0005), used by both
   self-service and admin actions. No route-level admin check is
-  duplicated here: every SecureStore call below (accounts/all,
-  create-link-invite!, etc) already calls its own require-admin! against
+  duplicated here: every call below (accounts/all,
+  membership/invite!, etc) already calls its own require-admin! against
   the LIVE actor-uid inside its own transaction, the same 'ownership
   scoped in the domain layer, not check-then-act' discipline api-v1.tokens
   already follows - a non-admin actor gets a real 403
@@ -13,11 +13,11 @@
   the first domain call, not a route-level gate guessing at the same
   answer ahead of time."
   (:require
-    [athens.features.accounts.core  :as accounts]
+    [athens.features.accounts.core                   :as accounts]
+    [athens.features.membership.core                 :as membership]
     [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.health                       :as health]
-    [athens.self-hosted.secure-store                 :as secure-store]
     [athens.self-hosted.version                      :as version]
     [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.collection        :as collection]
@@ -56,34 +56,30 @@
   [store invitation-mailer]
   (fn [{:keys [actor parameters]}]
     (try
-      (let [{:keys [role]} (:body parameters)
-            {:keys [invite raw-token]}
-            (secure-store/create-link-invite! store (:user/uid actor) role)]
+      (let [{:keys [role]}        (:body parameters)
+            {:invite/keys [token]
+             :as          invite} (membership/invite! store (:user/uid actor) {:kind :link :role role})]
         {:status 201
          ;; The sole response containing this one-time raw secret.
-         :body   (assoc invite :invite/url (mailer/invitation-url invitation-mailer raw-token))})
+         :body   (-> invite
+                     (dissoc :invite/token)
+                     (assoc :invite/url (mailer/invitation-url invitation-mailer token)))})
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 
 
-(defn- deliver-email-invite!
-  [store invitation-mailer {:keys [invite raw-token]}]
-  (try
-    (let [{:keys [attempts]}
-          (mailer/send-invitation-email! invitation-mailer invite raw-token)]
-      (secure-store/mark-email-invite-sent! store (:invite/uid invite) attempts)
-      {:status 201
-       :body   (assoc invite
-                      :invite/email-delivery-status :sent
-                      :invite/email-delivery-attempts attempts)})
-    (catch ExceptionInfo ex
-      (if (= :delivery-failed (:invitation-mailer/error (ex-data ex)))
-        (let [{:keys [attempts error-code]} (ex-data ex)]
-          (secure-store/fail-email-invite! store (:invite/uid invite) attempts error-code)
-          (problem/problem 503 :delivery-failed "Invitation email delivery failed; the invitation was revoked."))
-        ;; Configuration/domain exceptions are expected; programming
-        ;; exceptions deliberately escape and leave a visible :pending row.
-        (or (expected-error-response ex) (throw ex))))))
+(defn- email-sender
+  "The mailer in the shape that `membership/invite!` and `membership/resend!` take. An
+  error that is not one of delivery goes through."
+  [invitation-mailer]
+  (fn [invite raw-token]
+    (try
+      {:sent?    true
+       :attempts (:attempts (mailer/send-invitation-email! invitation-mailer invite raw-token))}
+      (catch ExceptionInfo ex
+        (if (= :delivery-failed (:invitation-mailer/error (ex-data ex)))
+          (assoc (select-keys (ex-data ex) [:attempts :error-code]) :sent? false)
+          (throw ex))))))
 
 
 (defn- create-email-invite-handler
@@ -92,9 +88,10 @@
     (if-not (mailer/enabled? invitation-mailer)
       (problem/problem 503 :not-configured "Email invitations are unavailable because SMTP is not configured.")
       (try
-        (->> (secure-store/create-email-invite!
-               store (:user/uid actor) (get-in parameters [:body :email]) (get-in parameters [:body :role]))
-             (deliver-email-invite! store invitation-mailer))
+        (let [{:keys [email role]} (:body parameters)]
+          {:status 201
+           :body   (membership/invite! store (:user/uid actor) {:kind :email :email email :role role}
+                                       (email-sender invitation-mailer))})
         (catch ExceptionInfo ex
           (or (expected-error-response ex) (throw ex)))))))
 
@@ -113,7 +110,7 @@
   [store]
   (fn [{:keys [actor parameters]}]
     (try
-      (secure-store/revoke-invite! store (:user/uid actor) (get-in parameters [:path :uid]))
+      (membership/revoke-invite! store (:user/uid actor) (get-in parameters [:path :uid]))
       {:status 204}
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
@@ -125,8 +122,9 @@
     (if-not (mailer/enabled? invitation-mailer)
       (problem/problem 503 :not-configured "Email invitations are unavailable because SMTP is not configured.")
       (try
-        (->> (secure-store/resend-email-invite! store (:user/uid actor) (get-in parameters [:path :uid]))
-             (deliver-email-invite! store invitation-mailer))
+        {:status 201
+         :body   (membership/resend! store (:user/uid actor) (get-in parameters [:path :uid])
+                                     (email-sender invitation-mailer))}
         (catch ExceptionInfo ex
           (or (expected-error-response ex) (throw ex)))))))
 
@@ -171,7 +169,7 @@
              :parameters  {:query collection/query}
              :responses   (merge {200 {:body (collection/of v1-schema/invite)}} (v1-schema/problems 403))
              :handler     (list-handler "invites" (juxt :invite/created-at :invite/uid) collection/newest-first
-                                        #(secure-store/list-invites store %))}
+                                        #(membership/invites store %))}
       :post {:openapi    {:operationId "createInvite"}
              :summary    "Invite someone. For an admin"
              :parameters {:body v1-schema/invite-create-body}

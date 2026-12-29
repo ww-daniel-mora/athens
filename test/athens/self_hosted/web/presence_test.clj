@@ -1,14 +1,14 @@
 (ns athens.self-hosted.web.presence-test
   (:require
-    [athens.common-db                              :as common-db]
-    [athens.common-events                          :as common-events]
-    [athens.self-hosted.clients                    :as clients]
-    [athens.self-hosted.op-log-test-helpers        :as op-log-helpers]
-    [athens.self-hosted.secure-store               :as secure-store]
-    [athens.self-hosted.secure-store-test-helpers  :as helpers]
-    [athens.self-hosted.web.presence               :as presence]
-    [clojure.test                                   :as t :refer [deftest is testing]]
-    [org.httpkit.server                             :as http]))
+    [athens.common-db                             :as common-db]
+    [athens.common-events                         :as common-events]
+    [athens.features.membership.core              :as membership]
+    [athens.self-hosted.clients                   :as clients]
+    [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
+    [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [athens.self-hosted.web.presence              :as presence]
+    [clojure.test                                 :as t :refer [deftest is testing]]
+    [org.httpkit.server                           :as http]))
 
 
 (defn- with-clean-clients
@@ -76,13 +76,13 @@
       (let [conn   (common-db/create-conn)
             log    (:connection (op-log-helpers/new-op-log))
             admin  (helpers/bootstrap-admin! store)
-            invite (secure-store/create-link-invite! store (:user/uid admin) :member)
-            member (secure-store/consume-password-invite!
-                     store (:raw-token invite)
+            invite (membership/invite! store (:user/uid admin) {:kind :link :role :member})
+            member (membership/accept!
+                     store (:invite/token invite)
                      {:email "member@example.com"
                       :display-name "Member"
                       :password "a sufficiently long password"})]
-        (secure-store/revoke-account! store (:user/uid admin) (:user/uid member))
+        (membership/remove! store (:user/uid admin) (:user/uid member))
         (with-redefs [http/open? (constantly true)
                       http/send! (fn [& _])]
           (is (= :rejected

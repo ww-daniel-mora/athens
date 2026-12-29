@@ -1,7 +1,7 @@
 (ns athens.self-hosted.web.oidc-test
   (:require
-    [athens.features.accounts.core :as accounts]
-    [athens.self-hosted.secure-store              :as secure-store]
+    [athens.features.accounts.core                :as accounts]
+    [athens.features.membership.core              :as membership]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.web.oidc                  :as web.oidc]
     [clojure.test                                  :refer [deftest is testing]]
@@ -17,18 +17,19 @@
     (fn [store]
       (let [admin  (helpers/bootstrap-admin! store)
             issuer "https://idp.example.com"
-            invite (secure-store/create-email-invite!
-                     store (:user/uid admin) "oidc@example.com" :member)
+            token  (atom nil)
+            _      (membership/invite! store (:user/uid admin) {:kind :email :email "oidc@example.com" :role :member}
+                                       (fn [_ raw-token] (reset! token raw-token) {:sent? true :attempts 1}))
             claim  {:email "oidc@example.com"
                     :email-verified? true
                     :name "OIDC User"
                     :subject "subject-123"}]
         (is (thrown? clojure.lang.ExceptionInfo
               (#'web.oidc/complete-or-login!
-               store issuer (:raw-token invite)
+               store issuer @token
                (assoc claim :email-verified? false))))
         (let [user (#'web.oidc/complete-or-login!
-                    store issuer (:raw-token invite) claim)]
+                    store issuer @token claim)]
           (is (= :oidc (:user/auth-method user)))
           (is (= (:user/uid user)
                  (:user/uid (#'web.oidc/complete-or-login!
@@ -139,9 +140,9 @@
   (helpers/with-store
     (fn [store]
       (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
-            {:keys [raw-token]} (secure-store/create-link-invite! store uid :member)
-            other    (secure-store/consume-oidc-invite! store raw-token {:email "taken@example.com" :display-name "Other"
-                                                                         :issuer issuer :subject "taken"})
+            {:invite/keys [token]} (membership/invite! store uid {:kind :link :role :member})
+            other    (membership/accept! store token {:email "taken@example.com" :email-verified? true :display-name "Other"
+                                                      :issuer issuer :subject "taken"})
             response (return-from-provider store (web.oidc/ask-to-connect {:user/uid uid}) "taken")]
         (is (= "identity-taken" (outcome response)))
         (testing "nobody is signed in as the other account"
