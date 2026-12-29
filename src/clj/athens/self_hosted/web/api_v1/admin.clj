@@ -75,8 +75,8 @@
     (try
       {:status 200
        :body   (with-size blocks-of
-                          (graph-access/name-owner! store (:user/uid actor) (get-in parameters [:path :uid])
-                                                    (get-in parameters [:body :user])))}
+                 (graph-access/name-owner! store (:user/uid actor) (get-in parameters [:path :uid])
+                                           (get-in parameters [:body :user])))}
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 

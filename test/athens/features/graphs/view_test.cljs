@@ -52,16 +52,16 @@
 
 (deftest adding-a-person
   (async done
-    (with-form (signed-in) done
-      (fn [body]
-        (-> (type-address! body "cy@athens.test")
-            (.then (fn []
-                     (is (= [:post "/graphs/k7m2/people" {:email "cy@athens.test"}] (last (request))))
-                     (tell! "/graphs/k7m2/people"
-                            (update book :people conj {:uid "cy" :displayName "Cy" :role "member"}))))
-            (.then (fn []
-                     (is (str/includes? (text body) "Cy"))
-                     (is (empty? (all body "input[type=email]")) "the field is gone"))))))))
+         (with-form (signed-in) done
+           (fn [body]
+             (-> (type-address! body "cy@athens.test")
+                 (.then (fn []
+                          (is (= [:post "/graphs/k7m2/people" {:email "cy@athens.test"}] (last (request))))
+                          (tell! "/graphs/k7m2/people"
+                                 (update book :people conj {:uid "cy" :displayName "Cy" :role "member"}))))
+                 (.then (fn []
+                          (is (str/includes? (text body) "Cy"))
+                          (is (empty? (all body "input[type=email]")) "the field is gone"))))))))
 
 
 (defn- no-account!
@@ -73,61 +73,61 @@
 
 (deftest an-admin-invites-someone-without-an-account
   (async done
-    (with-form (signed-in) done
-      (fn [body]
-        (-> (type-address! body "cy@athens.test")
-            (.then no-account!)
-            (.then #(click! body "Make an invite link"))
-            (.then (fn []
-                     (is (= [:post "/admin/invites" {:kind "link" :role "member" :graph "k7m2"}] (last (request))))
-                     (tell! "/admin/invites" {:url "/invite#abc"})))
-            (.then #(is (str/includes? (text body) (str (.. js/window -location -origin) "/invite#abc")))))))))
+         (with-form (signed-in) done
+           (fn [body]
+             (-> (type-address! body "cy@athens.test")
+                 (.then no-account!)
+                 (.then #(click! body "Make an invite link"))
+                 (.then (fn []
+                          (is (= [:post "/admin/invites" {:kind "link" :role "member" :graph "k7m2"}] (last (request))))
+                          (tell! "/admin/invites" {:url "/invite#abc"})))
+                 (.then #(is (str/includes? (text body) (str (.. js/window -location -origin) "/invite#abc")))))))))
 
 
 (deftest others-are-told-to-ask-an-admin
   (async done
-    (with-form (signed-in (assoc ada :user/role :member) {}) done
-      (fn [body]
-        (-> (type-address! body "cy@athens.test")
-            (.then no-account!)
-            (.then (fn []
-                     (is (str/includes? (text body) "No account has this address. An admin"))
-                     (is (empty? (named body "button" "Make an invite link"))))))))))
+         (with-form (signed-in (assoc ada :user/role :member) {}) done
+           (fn [body]
+             (-> (type-address! body "cy@athens.test")
+                 (.then no-account!)
+                 (.then (fn []
+                          (is (str/includes? (text body) "No account has this address. An admin"))
+                          (is (empty? (named body "button" "Make an invite link"))))))))))
 
 
 (deftest agents-and-refusals
   (async done
-    (with-form (signed-in) done
-      (fn [body]
-        (-> (tick)
-            (.then (fn []
-                     (.click (second (all body "section[aria-label='AI agents'] input")))
-                     (tick)))
-            (.then (fn []
-                     (is (= [:put "/graphs/k7m2/agents" {:access "write"}] (last (request))))
-                     (refuse! "/graphs/k7m2/agents" "Not now.")))
-            (.then (fn []
-                     (is (str/includes? (text body) "Not now."))
-                     (tell! "/graphs/k7m2/agents" (assoc book :agentAccess "write"))))
-            (.then #(is (= [:write] (map :agents (graphs/all))))))))))
+         (with-form (signed-in) done
+           (fn [body]
+             (-> (tick)
+                 (.then (fn []
+                          (.click (second (all body "section[aria-label='AI agents'] input")))
+                          (tick)))
+                 (.then (fn []
+                          (is (= [:put "/graphs/k7m2/agents" {:access "write"}] (last (request))))
+                          (refuse! "/graphs/k7m2/agents" "Not now.")))
+                 (.then (fn []
+                          (is (str/includes? (text body) "Not now."))
+                          (tell! "/graphs/k7m2/agents" (assoc book :agentAccess "write"))))
+                 (.then #(is (= [:write] (map :agents (graphs/all))))))))))
 
 
 (deftest what-an-admin-sees
   (async done
-    (stage (signed-in) [] done
-           (fn []
-             (drawn [graphs.view/card]
-                    (fn [el]
-                      (-> (tick)
-                          (.then #(tell! "/admin/graphs"
-                                         [{:uid "a" :name "Athens" :color "blue" :owners [{:uid "u-ada9" :displayName "Ada"}] :blocks 4210}
-                                          {:uid "b" :name "Lost" :color "red" :owners [] :blocks 1}]))
-                          (.then (fn []
-                                   (is (str/includes? (text el) "Ada · 4,210 blocks"))
-                                   (is (str/includes? (text el) "No owner · 1 block"))
-                                   (answer! "/admin/users" [ada])))
-                          (.then #(set!* (first (all el "select")) "u-ada9"))
-                          (.then (fn []
-                                   (is (= [:put "/admin/graphs/b/owner" {:user "u-ada9"}] (last (request))))
-                                   (refuse! "/admin/graphs/b/owner" "This person is not in the graph.")))
-                          (.then #(is (str/includes? (text el) "This person is not in the graph."))))))))))
+         (stage (signed-in) [] done
+                (fn []
+                  (drawn [graphs.view/card]
+                         (fn [el]
+                           (-> (tick)
+                               (.then #(tell! "/admin/graphs"
+                                              [{:uid "a" :name "Athens" :color "blue" :owners [{:uid "u-ada9" :displayName "Ada"}] :blocks 4210}
+                                               {:uid "b" :name "Lost" :color "red" :owners [] :blocks 1}]))
+                               (.then (fn []
+                                        (is (str/includes? (text el) "Ada · 4,210 blocks"))
+                                        (is (str/includes? (text el) "No owner · 1 block"))
+                                        (answer! "/admin/users" [ada])))
+                               (.then #(set!* (first (all el "select")) "u-ada9"))
+                               (.then (fn []
+                                        (is (= [:put "/admin/graphs/b/owner" {:user "u-ada9"}] (last (request))))
+                                        (refuse! "/admin/graphs/b/owner" "This person is not in the graph.")))
+                               (.then #(is (str/includes? (text el) "This person is not in the graph."))))))))))

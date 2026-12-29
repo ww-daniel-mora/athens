@@ -139,7 +139,7 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
           </chakra.form>
         )
         : (
-          <Button variant="ghost" size="sm" minHeight="44px" alignSelf="flex-start" onClick={() => showField(true)}>
+          <Button variant="ghost" size="sm" minHeight="44px" alignSelf="flex-start" marginStart={-3} onClick={() => showField(true)}>
             <PlusIcon /> Add a person
           </Button>
         ))}
@@ -157,7 +157,7 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
           </Box>
         )
         : (
-          <Button variant="ghost" size="sm" minHeight="44px" alignSelf="flex-start" color="error" onClick={() => setLeaving(true)}>
+          <Button variant="ghost" size="sm" minHeight="44px" alignSelf="flex-start" marginStart={-3} color="error" onClick={() => setLeaving(true)}>
             Leave this graph
           </Button>
         ))}

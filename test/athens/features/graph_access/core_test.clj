@@ -351,8 +351,9 @@
   (with-people
     (fn [store]
       (let [uid (shared! store "Shared")
-            ask (fn [user graph] (refused #(jdbc/with-transaction [tx (:datasource store)]
-                                                                  (graph-access/require-owner! tx graph user))))]
+            ask (fn [user graph]
+                  (refused #(jdbc/with-transaction [tx (:datasource store)]
+                                                   (graph-access/require-owner! tx graph user))))]
         (is (nil? (ask "ann" uid)))
         (is (= :owner-required (ask "bob" uid)))
         (is (= :not-found (ask "root" uid) (ask "ann" "nothing")))))))

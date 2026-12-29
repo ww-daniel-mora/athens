@@ -11,7 +11,6 @@
     [athens.events]
     [athens.events.when-here              :as when-here]
     [athens.features.graph.core           :as graph]
-    [athens.features.graphs.core          :as graphs]
     [athens.features.kept-edits.core      :as kept-edits]
     [athens.features.records.core         :as records]
     [athens.features.session.core         :as session]
@@ -310,7 +309,7 @@
                                (say! (common-events/build-event-rejected (:event/id (last (sent :presence/hello))) "No" {}))
                                (soon)))
                    (.then #(do (testing "the login hears that the server does not take it, and asks about the graphs after"
-                                 (is (= [[:verify (graphs/load)]] @seen)))
+                                 (is (= [[:verify [:athens.features.graphs.impl.known/load]]] @seen)))
                                (reset! seen [])
                                (swap! net assoc :healthy? false)
                                (rf/dispatch (sync/connect server))
