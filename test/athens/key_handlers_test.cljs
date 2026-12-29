@@ -8,6 +8,7 @@
     [athens.features.comments.core :as comments]
     [athens.features.editor.core :as editor]
     [athens.features.graph.core :as graph]
+    [athens.features.pages.core :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.key-table :refer [check event never note!]]
     [athens.listeners :as listeners]
@@ -45,7 +46,9 @@
                     router/navigate-uid                   (fn
                                                             ([uid] (note! [:navigate-uid uid]))
                                                             ([uid _] (note! [:navigate-uid uid])))
-                    router/nav-daily-notes                (fn [] (note! :daily-notes))
+                    pages/open-days!                      (fn
+                                                            ([] (note! :wrong-today))
+                                                            ([uid] (note! (if (= "w" uid) :daily-notes [:wrong-day uid]))))
                     right-sidebar/toggle!                 (fn [] (note! :right-sidebar))
                     comments/enabled?                     (fn [] true)
                     comments/compose!                     (fn [uid] (note! [:compose uid]))

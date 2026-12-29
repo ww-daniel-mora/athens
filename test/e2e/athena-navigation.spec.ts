@@ -80,3 +80,14 @@ test('a newly created page is still there after a reload', async ({ page }) => {
 
   await deleteCurrentPage(page);
 });
+
+test('"Create page" with the title of a day makes the day and opens it', async ({ page }) => {
+  await bootWithFeatures(page);
+  // A day of its own for each run: the backend keeps its pages between tests.
+  const title = `April 14, ${2100 + (Date.now() % 7000)}`;
+  await inputInAthena(page, title);
+  await page.click('text=Create page' + title);
+
+  await expect(page).toHaveURL(new RegExp(`/page/04-14-`));
+  await expect(page.locator(pageTitleLocator).first()).toHaveText(title);
+});

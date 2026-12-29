@@ -8,7 +8,7 @@ import { athenaInputFieldLocator, bootWithFeatures, createPage, inputInAthena, s
 const titles = (page: Page, prefix: string) => page.evaluate((start) =>
   (window as any).__ATHENS_BEHAVIOR__.snapshot(start).map((node: any) => node.title), prefix);
 
-// Not createPage: a new day page is not navigated to.
+// Not createPage: the second time, no page is made.
 const openInAthena = async (page: Page, title: string) => {
   await inputInAthena(page, title);
   await page.press(athenaInputFieldLocator, 'Enter');

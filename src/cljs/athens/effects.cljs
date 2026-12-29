@@ -10,16 +10,6 @@
 ;; Effects
 
 (rf/reg-fx
-  :timeout
-  (let [timers (atom {})]
-    (fn [{:keys [action id event wait]}]
-      (case action
-        :start (swap! timers assoc id (js/setTimeout #(rf/dispatch event) wait))
-        :clear (do (js/clearTimeout (get @timers id))
-                   (swap! timers dissoc id))))))
-
-
-(rf/reg-fx
   :alert/js!
   (fn [message]
     (js/alert message)))

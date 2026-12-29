@@ -3,6 +3,7 @@
     ["/components/Icons/Icons" :refer [CalendarNowIcon AllPagesIcon ContrastIcon SearchIcon GraphIcon SettingsIcon]]
     ["/components/Layout/MainSidebar" :refer [MainSidebar]]
     ["@chakra-ui/react" :refer [Button Flex VStack ButtonGroup Separator Link IconButton]]
+    [athens.features.pages.core :as pages]
     [athens.router   :as router]
     [athens.util     :as util]
     [athens.views.left-sidebar.events]
@@ -10,6 +11,7 @@
     [athens.views.left-sidebar.shortcuts :as shortcuts]
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
     [re-frame.core   :as rf]
+    [re-frame.db :as rf-db]
     [reagent.core    :as r]))
 
 
@@ -54,7 +56,7 @@
          [:> SearchIcon]]
         "Find or Create a Page"]
        [route-button (= route-name :home) "Daily Notes" (r/as-element [:> CalendarNowIcon]) (fn [_]
-                                                                                              (router/nav-daily-notes))]
+                                                                                              (pages/open-days! (router/current-route-uid-value @rf-db/app-db)))]
        [route-button (= route-name :pages) "All Pages" (r/as-element [:> AllPagesIcon]) (fn [_]
                                                                                           (router/navigate :pages))]
 

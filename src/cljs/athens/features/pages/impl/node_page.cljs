@@ -1,4 +1,4 @@
-(ns athens.views.pages.node-page
+(ns ^:no-doc athens.features.pages.impl.node-page
   (:require
     ["/components/Block/Anchor" :refer [Anchor]]
     ["/components/Block/Container" :refer [Container]]
@@ -14,6 +14,7 @@
     [athens.features.graph.core         :as graph]
     [athens.features.outline.core       :as outline]
     [athens.features.page-history.core  :as page-history]
+    [athens.features.pages.impl.events  :as events]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.types.core         :as types]
     [athens.lib.dates.core              :as dates]
@@ -141,9 +142,9 @@
           (let [cancel-fn  #(swap! state merge init-state)
                 confirm-fn (fn []
                              (router/navigate-page local)
-                             (dispatch [:page/merge {:from-name initial
-                                                     :to-name   local
-                                                     :callback  cancel-fn}]))]
+                             (dispatch [::events/merge {:from-name initial
+                                                        :to-name   local
+                                                        :callback  cancel-fn}]))]
             ;; display alert
             ;; NOTE: alert should be global reusable component, not local to node_page
             (swap! state assoc
@@ -267,8 +268,8 @@
                                        (router/go-back!)))
                                    ;; if daily note, delete page and remove from daily notes, otherwise just delete page
                                    (if daily-note?
-                                     (dispatch [:daily-note/delete uid title])
-                                     (dispatch [:page/delete title])))}
+                                     (dispatch [::events/delete-day uid title])
+                                     (dispatch [::events/delete title])))}
            [:> TrashIcon]
            "Delete Page"]]]]])))
 
@@ -410,7 +411,7 @@
                         :extras (r/as-element [:> Button {:variant "link"
                                                           :size "sm"
                                                           :flexShrink 0
-                                                          :onClick #(link! [:unlinked-references/link (mapv :block/uid @blocks) title] @blocks)}
+                                                          :onClick #(link! [::events/link-unlinked (mapv :block/uid @blocks) title] @blocks)}
                                                "Link all"])
                         :onOpen  #(find/blocks! ::unlinked {:mentions title} {:on-found (partial reset! blocks)})
                         :onClose #(find/forget! ::unlinked)}
@@ -431,7 +432,7 @@
                                                    :flex "0 0"
                                                    :float "right"
                                                    :variant "link"
-                                                   :onClick #(link! [:unlinked-references/link [uid] title] [block])}
+                                                   :onClick #(link! [::events/link-unlinked [uid] title] [block])}
                                         "Link"])}
                [ref-comp (assoc block :block/parents (into [page] path))]]))]))]))
 

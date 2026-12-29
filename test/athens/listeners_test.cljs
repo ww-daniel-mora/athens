@@ -5,6 +5,7 @@
     [athens.listeners             :as listeners]
     [cljs.test                    :refer-macros [deftest is testing]]
     [goog.events.KeyCodes]
+    [re-frame.core                :as rf]
     [re-frame.db                  :as rf-db])
   (:import
     (goog.events
@@ -41,3 +42,19 @@
   (testing "Tab moves it in, and Shift+Tab out"
     (is (= [[:indent ["a0000001b" "b0000002d"]]] (press KeyCodes.TAB false)))
     (is (= [[:unindent ["a0000001b" "b0000002d"]]] (press KeyCodes.TAB true)))))
+
+
+(deftest the-arrows-on-the-daily-notes
+  (let [sent  (atom [])
+        saved @rf-db/app-db]
+    (reset! rf-db/app-db {:current-route     {:data {:name :home}}
+                          :daily-notes/items ["01-05-2026" "01-04-2026"]})
+    (try
+      (with-redefs [rf/dispatch #(swap! sent conj %)]
+        (listeners/key-down! #js {:keyCode KeyCodes.DOWN
+                                  :target  js/document.body
+                                  :preventDefault (fn [])}))
+      (testing "go into the day at the top"
+        (is (= [[:editing/first-child "01-05-2026"]] @sent)))
+      (finally
+        (reset! rf-db/app-db saved)))))

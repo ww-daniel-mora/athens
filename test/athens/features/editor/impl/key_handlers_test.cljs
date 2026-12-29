@@ -41,7 +41,6 @@
                     router/navigate-uid                   (fn
                                                             ([uid] (note! [:navigate-uid uid]))
                                                             ([uid _] (note! [:navigate-uid uid])))
-                    router/nav-daily-notes                (fn [] (note! :daily-notes))
                     common-db/get-parent-eid              (fn [_ _] [:block/uid "parent"])
                     common.utils/gen-block-uid            (fn [] "n")
                     graph/path                            (fn [_] [{:block/uid "parent"}])

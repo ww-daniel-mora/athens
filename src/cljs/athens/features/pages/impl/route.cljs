@@ -1,11 +1,11 @@
-(ns athens.views.pages.page
+(ns ^:no-doc athens.features.pages.impl.route
   (:require
     ["/components/Page/Page"      :refer [PageNotFound]]
     [athens.features.graph.core    :as graph]
+    [athens.features.pages.impl.block-page :as block-page]
+    [athens.features.pages.impl.node-page  :as node-page]
     [athens.router                 :as router]
     [athens.views.loading          :as loading]
-    [athens.views.pages.block-page :as block-page]
-    [athens.views.pages.node-page  :as node-page]
     [re-frame.core                 :as rf]))
 
 

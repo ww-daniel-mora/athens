@@ -56,12 +56,6 @@
   (:mouse-down db))
 
 
-(rf/reg-sub
-  :merge-prompt
-  (fn [db _]
-    (:merge-prompt db)))
-
-
 ;; Note: always prefer a subscription to :editing/is-editing over
 ;; :editing/uid with a manual check.
 ;; If you check manually, the component around the subscription will
@@ -69,17 +63,6 @@
 (defn editing-uid-value
   [db]
   (:editing/uid db))
-
-
-(defn daily-notes-items-value
-  [db]
-  (:daily-notes/items db))
-
-
-(rf/reg-sub
-  :daily-notes/items
-  (fn-traced [db _]
-             (daily-notes-items-value db)))
 
 
 (rf/reg-sub

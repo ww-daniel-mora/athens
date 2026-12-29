@@ -5,12 +5,14 @@
     [athens.features.dictation.core      :as dictation]
     [athens.features.graph.core          :as graph]
     [athens.features.help.core           :as help]
+    [athens.features.pages.core :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.router                       :as router]
     [athens.self-hosted.presence.views   :refer [toolbar-presence-el]]
     [athens.subs]
     [athens.util                         :as util]
     [re-frame.core                       :as rf]
+    [re-frame.db :as rf-db]
     [reagent.core                        :as r]))
 
 
@@ -58,7 +60,7 @@
         current-page-in-sidebar? (right-sidebar/shows? [:page resolved-page-title])
         on-left-sidebar-toggle #(rf/dispatch [:left-sidebar/toggle])
         on-daily-pages         (fn [_]
-                                 (router/nav-daily-notes))
+                                 (pages/open-days! (router/current-route-uid-value @rf-db/app-db)))
         on-all-pages           (fn [_]
                                  (router/navigate :pages))
         on-graph               (fn [_]

@@ -7,9 +7,9 @@
     [athens.features.bottom-bar.impl.editing-bar :refer [editing-bar]]
     [athens.features.dictation.core      :as dictation]
     [athens.features.notifications.core  :as notifications]
+    [athens.features.pages.core :as pages]
     [athens.lib.dates.core               :as dates]
     [athens.lib.editor-elements.core :as editor-elements]
-    [athens.router                       :as router]
     [athens.screen :as screen]
     [re-frame.core                       :as rf]
     [reagent.core                        :as r]))
@@ -20,14 +20,14 @@
   (let [place     {:route-name @(rf/subscribe [:current-route/name])
                    :page-uid   @(rf/subscribe [:current-route/uid])
                    :page-title @(rf/subscribe [:current-route/page-title])
-                   :feed-start (first @(rf/subscribe [:daily-notes/items]))}
+                   :feed-start (pages/first-day)}
         notifying (notifications/enabled?)
         unread    (if notifying (notifications/unread-count) 0)]
     [:> LayoutNavigationBar
      {:isToday         (bottom-bar/today? place (dates/get-day))
       :notificationsName (notifications/button-name unread)
       :unreadLabel     (notifications/unread-label unread)
-      :onToday         router/nav-today
+      :onToday         #(pages/open-days!)
       :onSearch        #(rf/dispatch [:athena/toggle])
       :dictation       (some-> (dictation/button) name)
       :onDictate       dictation/press!

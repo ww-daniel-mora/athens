@@ -264,3 +264,6 @@ Read these. Each one was a real miss.
 | A front door had twice the approved functions | Another library is missing: find it before you commit |
 | A public component was only checked to be a function, and a caller that drew it threw | Draw each public component with real data, and each caller of it once |
 | The contract test put made-up entries where the old test ran the real ones of two features | A contract test keeps the real subjects of the old one |
+| A browser test sent an event as `c.keyword('page', 'rename')`, a search for `:page/rename` missed it, and the event got a new name | Search `test/e2e` for `keyword(` before you rename an event |
+| A docstring took back a part of a promise that the owner had approved | A docstring that narrows an approved promise is a question for the owner, not a docstring |
+| Tests of a function that chooses a view compared shapes, not which view it chose | Draw it, and assert which view each case picks |

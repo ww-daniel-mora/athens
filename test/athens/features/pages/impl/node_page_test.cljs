@@ -1,8 +1,8 @@
-(ns athens.views.pages.node-page-test
+(ns athens.features.pages.impl.node-page-test
   "What Enter and the arrow keys do in the title of a page."
   (:require
     [athens.features.editor.core :as editor]
-    [athens.views.pages.node-page :as node-page]
+    [athens.features.pages.impl.node-page :as node-page]
     [cljs.test                    :refer-macros [deftest is testing]]
     [re-frame.core                :as rf])
   (:import
