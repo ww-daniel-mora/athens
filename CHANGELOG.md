@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.40 (2026-12-29)
+
+### Feat
+
+- one place for each menu, and a line at the top that belongs to the page
+
 ## v3.0.0-beta.39 (2026-12-29)
 
 ### Feat
