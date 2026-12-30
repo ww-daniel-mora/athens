@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.52 (2026-12-30)
+
+### Feat
+
+- **graphs**: the button that deletes says so in red
+- **graphs**: an owner deletes a graph in Settings
+- **graphs**: delete a graph through the API, with its files
+
 ## v3.0.0-beta.51 (2026-12-30)
 
 ### Feat
