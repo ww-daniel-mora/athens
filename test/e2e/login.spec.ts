@@ -53,6 +53,8 @@ test('Connecting single sign-on asks for the password and leaves only when it is
 });
 
 test('A login that ended goes by single sign-on and comes back to the same place', async ({ page }) => {
+    // The app loads four times, which takes Firefox some seconds each.
+    test.setTimeout(90_000);
     let over = false;
     await page.route('**/api/v1/auth/session', async route => {
         if (over) return route.fulfill({ status: 401, contentType: 'application/json', json: { oidcEnabled: true } });
@@ -73,7 +75,7 @@ test('A login that ended goes by single sign-on and comes back to the same place
 
     over = true;
     await page.reload();
-    await expect(page.getByRole('columnheader', { name: /Title/ })).toBeVisible();
+    await expect(page.getByRole('columnheader', { name: /Title/ })).toBeVisible({ timeout: 30_000 });
     await expect(page).toHaveURL('/#/pages');
     expect(visits).toBe(1);
 });
