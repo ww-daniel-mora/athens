@@ -3,7 +3,7 @@ import { Browser, devices, expect, Locator, Page } from '@playwright/test';
 import { test } from '../e2e/web-test';
 import {
     athenaInputFieldLocator, bootWithFeatures, createPage, menuButtonLocator, saveLastBlock,
-    waitForRemoteIdle,
+    waitForRemoteIdle, searchRow,
 } from '../e2e/utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from '../e2e/types-utils';
 import { chooseOption, leftDrawer, visit, visitPage, waitForStableLayout } from '../e2e/state-utils';
@@ -221,7 +221,7 @@ type Surface = {
 
 const openDrawer = async (page: Page) => {
     await page.locator(menuButtonLocator).first().click();
-    await expect(page.getByRole('button', { name: 'Find or Create a Page' })).toBeInViewport({ ratio: 1 });
+    await expect(searchRow(page)).toBeInViewport({ ratio: 1 });
 };
 
 const querySurface = (layout: string, rendered: (page: Page) => Locator): Surface => ({
@@ -329,7 +329,7 @@ const surfaces: Surface[] = [
         open: async (page, phone) => {
             await visitPage(page, NESTED_PAGE);
             if (phone) await openDrawer(page);
-            await page.getByRole('button', { name: 'Find or Create a Page' }).click();
+            await searchRow(page).click();
             await page.locator(athenaInputFieldLocator).fill('Books as');
             const dialog = page.getByRole('dialog', { name: 'Find or create a page' });
             for (const layout of ['table', 'list', 'board']) {

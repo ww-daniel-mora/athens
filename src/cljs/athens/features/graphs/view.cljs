@@ -12,6 +12,7 @@
     ["/components/Graphs/GraphPeople" :refer [GraphPeople]]
     ["/components/Graphs/GraphSwitcher" :refer [GraphSwitcher]]
     ["/components/Graphs/GraphTile" :refer [GraphTile]]
+    ["/components/Icons/Icons" :refer [LockIcon]]
     ["@chakra-ui/react" :refer [Box Button Center Flex NativeSelectField NativeSelectIndicator NativeSelectRoot Text]]
     [athens.features.graphs.core :as graphs]
     [athens.features.graphs.impl.sharing :as sharing]
@@ -124,8 +125,7 @@
   (dispatch [::sharing/forget])
   (fn []
     [settings-card/card
-     {:title "What your agents may do"
-      :help  "This is about your own tokens and the agents that you connected. A token that may only read does not write in any graph."}
+     {:title "What your agents may do"}
      [:> GraphAgents {:graphs   (clj->js (map #(select-keys % [:uid :name :color :agents]) (graphs/all)))
                       :onChange #(dispatch [::sharing/let-agents %1 %2])}]
      (when-some [error @(subscribe [::sharing/error])]
@@ -165,7 +165,7 @@
 
 
 (defn- graph-row
-  [{:keys [color owners blocks] graph-name :name :as graph}]
+  [{:keys [uid color owners blocks] graph-name :name :as graph}]
   [:> Flex {:align "center" :gap 3 :py 1 :wrap "wrap"}
    [:> GraphTile {:name graph-name :color (name color)}]
    [:> Box {:flex "1 1 8rem" :minWidth 0}
@@ -173,6 +173,8 @@
     [:> Text {:fontSize "sm" :color "foreground.secondary" :truncate true}
      (str (if (seq owners) (str/join ", " owners) "No owner")
           (when blocks (str " · " (.toLocaleString blocks) (if (= 1 blocks) " block" " blocks"))))]]
+   (when (some->> (graphs/all) (not-any? #(= uid (:uid %))))
+     [:> LockIcon {:role "img" :aria-label "Not open to you" :color "foreground.secondary"}])
    (when (empty? owners)
      [choose-owner graph])])
 
@@ -184,7 +186,6 @@
   (fn []
     (let [every @(subscribe [::sharing/every])
           error @(subscribe [::sharing/every-error])]
-      [settings-card/card {:glance (when every (str (count every) (if (= 1 (count every)) " graph" " graphs")))
-                           :help   "An admin sees which graphs there are, not what is in them. Whoever runs the machine can still read its disk. A graph without an owner can get one: someone who is in it."}
+      [settings-card/card {:glance (when every (str (count every) (if (= 1 (count every)) " graph" " graphs")))}
        (when error [:> Text {:color "error"} error])
        (into [:> Box] (map (fn [graph] ^{:key (:uid graph)} [graph-row graph]) every))])))

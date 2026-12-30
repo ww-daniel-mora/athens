@@ -75,7 +75,7 @@
     [:> EnumPicker {:id               id
                     :value            label
                     :options          (mapv :label choices)
-                    :placeholder      (or placeholder "Pick a value…")
+                    :placeholder      (or placeholder "Value")
                     :onCommit         on-commit!
                     :onSelectExisting (fn [picked]
                                         (when-let [uid (some #(when (= picked (:label %)) (:uid %)) choices)]
@@ -116,7 +116,7 @@
     [:> EnumPicker {:id               id
                     :value            (or (links/linked-title raw) "")
                     :options          (graph/titles)
-                    :placeholder      (or placeholder "Pick a page…")
+                    :placeholder      (or placeholder "Page")
                     :onCommit         on-commit!
                     :onSelectExisting #(save-property! block-uid key (links/page-link %))
                     :onCreateNew      #(save-property! block-uid key (links/page-link %))}]))

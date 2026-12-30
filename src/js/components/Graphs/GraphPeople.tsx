@@ -71,7 +71,7 @@ const InviteNote = ({ invite, onInvite, onCopy }: { invite: GraphInvite } & Pick
     case 'offered':
       return (
         <>
-          <Text fontSize="sm">{invite.email} has no account here yet. Whoever accepts an invite gets an account, and is in this graph only.</Text>
+          <Text fontSize="sm">{invite.email} has no account yet. Send an invite?</Text>
           <Button size="sm" alignSelf="flex-start" minHeight="44px" onClick={onInvite}>
             {invite['by-email?'] ? 'Email an invite' : 'Make an invite link'}
           </Button>
@@ -80,7 +80,7 @@ const InviteNote = ({ invite, onInvite, onCopy }: { invite: GraphInvite } & Pick
     case 'link':
       return (
         <>
-          <Text fontSize="sm">Send them this link. It works once, and is not shown again.</Text>
+          <Text fontSize="sm">Copy it now. It works once.</Text>
           <Text fontFamily="mono" fontSize="sm" userSelect="all" wordBreak="break-all">{invite.url}</Text>
           <Button size="sm" alignSelf="flex-start" minHeight="44px" onClick={() => onCopy(invite.url)}>Copy link</Button>
         </>
@@ -95,6 +95,8 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
   const [adding, setAdding] = React.useState(false);
   const [leaving, setLeaving] = React.useState(false);
   const [email, setEmail] = React.useState('');
+  // The server refuses it for someone whom a group would let in again.
+  const canLeave = people.length > 1 && !people.some(person => person['me?'] && person.groups?.length);
 
   const showField = (show: boolean) => {
     setAdding(show);
@@ -133,7 +135,7 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
         ? (
           <chakra.form onSubmit={add} display="flex" flexDirection="column" gap={2}>
             <Field.Root>
-              <Field.Label>Email of the person to add</Field.Label>
+              <Field.Label>Email</Field.Label>
               <Input
                 autoFocus
                 type="email"
@@ -142,9 +144,6 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
                 enterKeyHint="done"
                 onChange={e => setEmail(e.target.value)}
               />
-              <Field.HelperText color="foreground.secondary">
-                They can read and change all of this graph, and see its history. They do not see your other graphs.
-              </Field.HelperText>
             </Field.Root>
             <ButtonGroup>
               <Button type="submit" size="sm" minHeight="44px" disabled={!email.trim()}>Add</Button>
@@ -159,16 +158,12 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
         ))}
       {error && <Text role="alert" color="error" fontSize="sm">{error}</Text>}
       {adding && invite && <InviteNote invite={invite} onInvite={onInvite} onCopy={onCopy} />}
-      {!isOwner && <Text color="foreground.secondary" fontSize="sm">Everyone here can read and change all of it. Only an owner can add people.</Text>}
-      {people.length > 1 && (leaving
+      {canLeave && (leaving
         ? (
-          <Box>
-            <Text fontSize="sm" mb={2}>You can then no longer open it. An owner can add you again.</Text>
-            <ButtonGroup>
-              <Button size="sm" minHeight="44px" colorPalette="red" onClick={onLeave}>Leave</Button>
-              <Button size="sm" minHeight="44px" variant="ghost" onClick={() => setLeaving(false)}>Stay</Button>
-            </ButtonGroup>
-          </Box>
+          <ButtonGroup>
+            <Button size="sm" minHeight="44px" colorPalette="red" onClick={onLeave}>Leave</Button>
+            <Button size="sm" minHeight="44px" variant="ghost" onClick={() => setLeaving(false)}>Stay</Button>
+          </ButtonGroup>
         )
         : (
           <Button variant="ghost" size="sm" minHeight="44px" alignSelf="flex-start" marginStart={-3} color="error" onClick={() => setLeaving(true)}>

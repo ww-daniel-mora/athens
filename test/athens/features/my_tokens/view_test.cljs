@@ -58,7 +58,7 @@
                               (stage/answer! "/tokens" {:token/value "ath_secret"})))
                      (.then (fn []
                               (testing "shows the new token"
-                                (is (re-find #"it won't be shown again\." (stage/text el)))
+                                (is (re-find #"It is shown once\." (stage/text el)))
                                 (is (re-find #"ath_secret" (stage/text el))))
                               (testing "and asks for the tokens again"
                                 (is (= [:get "/tokens" nil] (last (stage/request)))))

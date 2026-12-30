@@ -35,7 +35,7 @@ export const Populated = meta.story({ render: () => <Sentence
 export const Empty = meta.story({ render: () => <Sentence
       items={[
         'Show',
-        blank('Pick a type…'),
+        blank('Type'),
         'as a',
         blank('table'),
       ]}

@@ -264,7 +264,7 @@
                              :options (if (= 0 step-idx)
                                         (graph/values-of ":entity/type")
                                         (if select [select] []))
-                             :placeholder "Pick a type…"
+                             :placeholder "Type"
                              :on-select! #(update-query-property uid "select" %)}))
        "as a"
        (r/as-element (field 1 :layout
@@ -280,7 +280,7 @@
        ", grouped by"
        (r/as-element (field 4 :group-by
                             {:value g-by :options group-options
-                             :placeholder "Pick a property…"
+                             :placeholder "Property"
                              :on-select! #(update-query-property uid "group/by" %)}))
        "."]}]))
 
@@ -461,7 +461,7 @@
         [:> Text {:color "foreground.secondary" :minWidth "5ch"} (if (zero? i) "where" "and")]
         [:> EnumPicker {:value            (or prop "")
                         :options          prop-options
-                        :placeholder      "Pick a property…"
+                        :placeholder      "Property"
                         :creatable        false
                         :onSelectExisting #(handlers/set-condition-property!
                                              cond-uid % (:op (first (:tests (types/property %)))))}]

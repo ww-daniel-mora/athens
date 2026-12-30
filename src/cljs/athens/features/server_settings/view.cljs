@@ -16,7 +16,7 @@
   (let [error (subscribe [::events/parts-error])]
     (fn []
       (let [features (session/parts)]
-        [settings-card/card {:help "These are parts of Athens that are still being tried out."}
+        [settings-card/card {:glance "Experimental"}
          [:> (.-Root Field)
           [:> SimpleSwitch {:isChecked (:queries features)
                             :onChange #(dispatch [::events/switch-part :queries %])}

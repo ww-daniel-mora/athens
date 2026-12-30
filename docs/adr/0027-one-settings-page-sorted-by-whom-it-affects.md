@@ -16,8 +16,8 @@ graph or the whole server. What an agent may do needed two settings in two place
 
 - Everything that is set and then stays is in Settings. It has a list of sections, and one
   section shows at a time.
-- The list has four groups: you, this device, the open graph, and the server. Each section says
-  below its title whom a change affects.
+- The list has four groups: you, this device, the open graph, and the server. The heading of the
+  group says whom a change affects.
 - Someone who is not an administrator does not see the group of the server. Who is not an owner
   sees the name and the people of the graph, and cannot change them.
 - A search finds a section by its title, its group, or the name of a setting in it. Whoever adds a

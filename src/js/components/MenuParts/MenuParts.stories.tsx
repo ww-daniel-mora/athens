@@ -25,7 +25,7 @@ export const Bar = meta.story({
   render: () => (
     <PartsBar>
       <PartButton shape="bar" word="Today" icon={CalendarNowIcon} isHere />
-      <PartButton shape="bar" word="Find" name="Find or Create a Page" icon={SearchIcon} />
+      <PartButton shape="bar" word="Search" icon={SearchIcon} />
       <DictateButton shape="bar" stage="none" onClick={dictate} />
       <PartButton shape="bar" word="Notifications" name="Notifications, 3 unread" icon={BellIcon} badge="3" />
       <PartsMenu shape="bar" word="Menu" icon={MenuIcon}>

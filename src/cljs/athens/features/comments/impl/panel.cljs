@@ -421,7 +421,7 @@
                                      :default-verbatim-paste? true
                                      :keyboard-navigation?    false
                                      :style                   {:opacity 1}
-                                     :placeholder             "Write your comment here"}]
+                                     :placeholder             "Comment"}]
               (focus-textarea-if-opening-first-time)
               [keep-composer-in-view num-comments
                [:> Box {:px                       2

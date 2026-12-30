@@ -9,16 +9,16 @@ import { SettingsGroup, SettingsShell, SettingsShellProps } from './SettingsShel
 const meta = preview.meta({ component: SettingsShell });
 
 const GROUPS: SettingsGroup[] = [
-  { id: 'you', title: 'You', affects: 'About you, in every graph.', sections: [
+  { id: 'you', title: 'You', sections: [
     { id: 'profile', title: 'Profile', icon: PersonIcon, settings: ['Your name', 'Log out'] },
   ] },
-  { id: 'device', title: 'This device', affects: 'Only for this device.', sections: [
+  { id: 'device', title: 'This device', sections: [
     { id: 'look', title: 'Look', icon: PaletteIcon, settings: ['Dark mode', 'Theme'] },
     { id: 'notifications', title: 'Notifications', icon: BellIcon, settings: ['Mentions', 'Comments'] },
   ] },
-  { id: 'graph', title: 'The very long name of a graph about gardens and houses', affects: 'For everyone in the graph.',
+  { id: 'graph', title: 'The very long name of a graph about gardens and houses',
     mark: <GraphTile name="The" color="green" size={20} />, sections: [
-      { id: 'people', title: 'People', icon: PeopleIcon, settings: ['Add a person'], savesItself: true },
+      { id: 'people', title: 'People', icon: PeopleIcon, settings: ['Add a person'] },
     ] },
 ];
 
@@ -54,7 +54,7 @@ export const AList = meta.story({
     await opened();
     await userEvent.click(entry(/^Look/));
     await expect(await screen.findByText('What is in look')).toBeVisible();
-    await expect(screen.getByText('Only for this device.')).toBeVisible();
+    await expect(screen.getByText('This device')).toBeVisible();
     if (isNarrow()) {
       // One or the other, and the focus goes along.
       await expect(screen.queryByRole('searchbox')).toBeNull();
@@ -75,7 +75,6 @@ export const ASection = meta.story({
   render: () => <Settings section="people" isListed={false} />,
   play: async () => {
     await waitFor(() => expect(screen.getByText('What is in people')).toBeVisible());
-    await expect(screen.getByText(/^For everyone in the graph\./)).toBeVisible();
   },
 });
 
@@ -83,7 +82,6 @@ export const AChangeIsSaved = meta.story({
   render: () => <Settings section="people" isListed={false} outcome="saved" />,
   play: async () => {
     await waitFor(() => expect(screen.getByText('Saved')).toBeVisible());
-    await expect(screen.getByText(/Changes are saved at once/)).toBeVisible();
   },
 });
 

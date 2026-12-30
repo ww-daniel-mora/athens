@@ -57,7 +57,7 @@ test('a page has its title and grey lines until its blocks are here', async ({ p
   await later.goto(`/#/page-t/${encodeURIComponent(title)}`);
   await expect(main(later).getByText(title).first()).toBeVisible();
   await expect(lines(later)).toBeVisible();
-  await expect(main(later).getByText('Type to begin...')).toHaveCount(0);
+  await expect(main(later).getByText('Write', { exact: true })).toHaveCount(0);
 
   questions.answer();
   await expect(main(later).getByText('what is on it', { exact: true }).first()).toBeVisible();
@@ -78,7 +78,7 @@ test('the address of a block shows that it is loading, and then the block', asyn
   await expect(later.getByText('Nothing is here')).toBeVisible();
 });
 
-test('without a connection a page says that it is not on this device', async ({ page, context }) => {
+test('without a connection a page says that it is offline', async ({ page, context }) => {
   test.setTimeout(60_000);
   const title = await makePage(page, 'away');
   // The block that someone else is in loads for everyone, so not one of this page.
@@ -88,7 +88,7 @@ test('without a connection a page says that it is not on this device', async ({ 
   await context.setOffline(true);
   await later.evaluate(() => (window as any).__ATHENS_BEHAVIOR__.dropConnection());
   await later.evaluate(title => { location.hash = `#/page-t/${encodeURIComponent(title)}`; }, title);
-  await expect(main(later).getByText('It loads when there is a connection.').first()).toBeVisible({ timeout: 20_000 });
+  await expect(main(later).getByText('Offline', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   await context.setOffline(false);
   await expect(main(later).getByText('what is on it', { exact: true }).first()).toBeVisible({ timeout: 40_000 });
 });

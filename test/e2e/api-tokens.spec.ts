@@ -9,7 +9,7 @@ test('A token made in the settings may do what was chosen there', async ({ page,
 
     // Creates a token and answers with the status of a write that uses it.
     const writeWithNewToken = async (name: string) => {
-        await page.getByPlaceholder('Token name (optional)').fill(name);
+        await page.getByPlaceholder('Name', { exact: true }).fill(name);
         const [made] = await Promise.all([
             page.waitForResponse(response => response.url().endsWith('/api/v1/tokens') && response.request().method() === 'POST'),
             page.getByRole('button', { name: 'Create Token' }).click(),

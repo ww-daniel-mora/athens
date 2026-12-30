@@ -1,5 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
-import { isNarrow, leaveEditor, menuButtonLocator, waitForRemoteIdle } from './utils';
+import { isNarrow, leaveEditor, menuButtonLocator, waitForRemoteIdle, searchRow } from './utils';
 
 // Helpers for reaching a UI state, shared by mobile-invariants.spec.ts and
 // test/visual/surfaces.spec.ts.
@@ -36,7 +36,7 @@ export const visitPage = async (page: Page, title: string) => {
 // Below md the left sidebar is a drawer that starts closed; from md up it is
 // docked and may already be open, where the menu button would close it.
 export const openLeftSidebar = async (page: Page) => {
-    const search = page.getByRole('button', { name: 'Find or Create a Page' });
+    const search = searchRow(page);
     await waitForStableLayout(page);
     if (!await search.isVisible()) {
         await leaveEditor(page);
@@ -84,12 +84,12 @@ export const closeLeftDrawer = async (page: Page) => {
     if (!isNarrow(page)) return;
     const { width, height } = page.viewportSize()!;
     await page.touchscreen.tap(width - 10, height / 2);
-    await expect(page.getByRole('button', { name: 'Find or Create a Page' })).toBeHidden();
+    await expect(searchRow(page)).toBeHidden();
 };
 
 // The narrowest element that holds both ends of the left drawer.
 export const leftDrawer = (page: Page) => page.locator('div')
-    .filter({ has: page.getByRole('button', { name: 'Find or Create a Page' }) })
+    .filter({ has: searchRow(page) })
     .filter({ has: page.getByTestId('account-menu') })
     .last();
 

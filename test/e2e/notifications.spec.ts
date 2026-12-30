@@ -252,9 +252,9 @@ test('the settings notifications card renders every stored type and both channel
   }
   await expect(notificationsCard(page).getByText('Due', { exact: true })).toHaveCount(0);
 
-  const toastSwitch = notificationTypeSwitch(page, 'Show a toast');
+  const toastSwitch = notificationTypeSwitch(page, 'Pop up');
   await expect(toastSwitch).toBeChecked();
-  const osSwitch = notificationTypeSwitch(page, 'Browser notifications when the tab is hidden');
+  const osSwitch = notificationTypeSwitch(page, 'Browser');
   await expect(osSwitch).not.toBeChecked();
   await leaveSettings(page);
 });

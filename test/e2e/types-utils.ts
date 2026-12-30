@@ -13,7 +13,7 @@ export const makeCurrentPageAType = async (page: Page) => {
 };
 
 export const addTypeProperty = async (page: Page, key: string) => {
-  const picker = page.locator('main .type-schema').getByPlaceholder('Add a property…');
+  const picker = page.locator('main .type-schema').getByPlaceholder('Property', { exact: true });
   await picker.click();
   await picker.fill(key);
   await picker.press('Enter');

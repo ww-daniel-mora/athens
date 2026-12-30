@@ -1,6 +1,6 @@
 (ns athens.views.left-sidebar.shortcuts
   (:require
-    ["/components/Empty/Empty" :refer [Empty EmptyTitle EmptyIcon EmptyMessage]]
+    ["/components/Empty/Empty" :refer [Empty EmptyTitle EmptyIcon]]
     ["/components/Icons/Icons" :refer [BookmarkIcon]]
     ["/components/SidebarShortcuts/List" :refer [List]]
     ["/components/Widget/Widget" :refer [Widget WidgetHeader WidgetBody WidgetToggle]]
@@ -40,5 +40,4 @@
 
         [:> Empty {:size "sm" :pr 2 :pl 4}
          [:> EmptyIcon {:Icon BookmarkIcon}]
-         [:> EmptyTitle "No shortcuts"]
-         [:> EmptyMessage "Add shortcuts to mark important pages in your workspace."]])]]))
+         [:> EmptyTitle "No shortcuts yet"]])]]))

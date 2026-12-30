@@ -11,15 +11,12 @@ export interface SettingsSection {
   icon: React.ElementType;
   /** The names of what can be set in it, for the search. */
   settings: string[];
-  /** Whether what someone changes in it counts at once, without a button. */
-  savesItself?: boolean;
 }
 
 export interface SettingsGroup {
   id: string;
+  /** Whom a change in its sections affects. */
   title: string;
-  /** A sentence that says whom a change in its sections affects. */
-  affects: string;
   /** What stands before the title. */
   mark?: React.ReactNode;
   sections: SettingsSection[];
@@ -86,7 +83,7 @@ const SectionList = ({ groups, current, onSection }: SectionListProps) => {
         <Input
           type="search"
           aria-label="Search settings"
-          placeholder="Search settings"
+          placeholder="Search"
           value={text}
           paddingStart={10}
           autoComplete="off"
@@ -155,7 +152,7 @@ export const SettingsShell = ({ open, groups, section, isListed, outcome, onSect
   const showsList = !isNarrow || isListed;
   const showsSection = !isNarrow || !isListed;
   const group = groups.find(({ sections }) => sections.some(({ id }) => id === section))!;
-  const { title, savesItself } = group.sections.find(({ id }) => id === section)!;
+  const { title } = group.sections.find(({ id }) => id === section)!;
 
   useBackCloses(open, onClose);
   // On top of the one before: back goes to the list first.
@@ -246,9 +243,8 @@ export const SettingsShell = ({ open, groups, section, isListed, outcome, onSect
                 paddingInline={{ base: 5, md: 7 }}
                 paddingBottom={10}
               >
-                <Text color="foreground.secondary" fontSize="sm">
-                  {group.affects}{savesItself && ' Changes are saved at once.'}
-                </Text>
+                {/* On a wide screen the list says it. */}
+                {isNarrow && <Text color="foreground.secondary" fontSize="sm">{group.title}</Text>}
                 {children}
               </Box>
             </Flex>

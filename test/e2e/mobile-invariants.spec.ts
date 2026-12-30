@@ -2,7 +2,7 @@ import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
 import {
     athenaInputFieldLocator, bootWithFeatures, createPage,
-    saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle, deleteCurrentPage,
+    saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle, deleteCurrentPage, searchRow,
 } from './utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from './types-utils';
 import { chooseInAccountMenu, chooseOption, leftDrawer, openLeftSidebar, openSettings, sidewaysScrollers, visit, visitPage, waitForStableLayout } from './state-utils';
@@ -286,7 +286,7 @@ const states: State[] = [
         open: async page => {
             await visitPage(page, NESTED_PAGE);
             await openLeftSidebar(page);
-            await expect(page.getByRole('button', { name: 'Find or Create a Page' })).toBeVisible();
+            await expect(searchRow(page)).toBeVisible();
             await expect(page.locator('.pinned-query').first()).toBeVisible();
             return [leftDrawer(page)];
         },
@@ -316,7 +316,7 @@ const states: State[] = [
         open: async page => {
             await visitPage(page, NESTED_PAGE);
             await openLeftSidebar(page);
-            await page.getByRole('button', { name: 'Find or Create a Page' }).click();
+            await searchRow(page).click();
             await page.locator(athenaInputFieldLocator).fill('mobile-invariants');
             const dialog = page.getByRole('dialog', { name: 'Find or create a page' });
             await expect(dialog.getByText(NESTED_PAGE).first()).toBeVisible();

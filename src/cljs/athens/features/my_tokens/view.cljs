@@ -31,7 +31,7 @@
         access       (r/atom :read)]
     (fn []
       [:> Flex {:gap 2 :align "center" :wrap "wrap"}
-       [:> Input {:placeholder "Token name (optional)"
+       [:> Input {:placeholder "Name"
                   :enterKeyHint "done"
                   :width       "16rem"
                   :value       @display-name
@@ -55,7 +55,7 @@
 (defn- just-created-token-comp
   [{:token/keys [value]}]
   [:> Box {:p 3 :borderRadius "md" :border "1px solid" :borderColor "separator.divider"}
-   [:> Text {:fontWeight "medium" :mb 1} "Copy this token now — it won't be shown again."]
+   [:> Text {:fontWeight "medium" :mb 1} "Copy it now. It is shown once."]
    [:> Text {:fontFamily "mono" :fontSize "sm" :userSelect "all" :wordBreak "break-all" :mb 2} value]
    [:> Flex {:gap 2}
     [:> Button {:size "sm" :onClick #(copy-token-to-clipboard value)} "Copy"]
@@ -72,8 +72,8 @@
           error        (subscribe [::events/error])
           just-created (subscribe [::events/new-token])]
       [settings-card/card {:title "Tokens"
-                           :glance (str (count @tokens) " tokens")
-                           :help "An agent or another program signs in to the API (/api/v1) with a token instead of your password. Whoever has a token can read your graphs, and change them if you allow that, so treat it like a password. No token can change accounts."}
+                           :glance (let [n (count @tokens)] (str n (if (= 1 n) " token" " tokens")))
+                           :help "Treat a token like a password."}
        (when @just-created [just-created-token-comp @just-created])
        [create-token-form]
        (when @error [:> Text {:color "error"} @error])

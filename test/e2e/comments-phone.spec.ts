@@ -8,7 +8,7 @@ import { expectNoSidewaysScroll, fakeKeyboard, KEYBOARD, visitPage, waitForStabl
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 const panel = (page: Page) => page.locator('.comments-panel');
-const composer = (page: Page) => panel(page).getByPlaceholder('Write your comment here');
+const composer = (page: Page) => panel(page).getByPlaceholder('Comment', { exact: true });
 const comment = (page: Page, text: string) => panel(page).locator('span.block:visible').filter({ hasText: text });
 const disclosure = (page: Page, count: string) => panel(page).getByRole('button', { name: new RegExp(count) });
 

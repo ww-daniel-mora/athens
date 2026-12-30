@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, isNarrow, pageScroller, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, isNarrow, pageScroller, saveLastBlockAndEnter, waitForRemoteIdle, searchRow } from './utils';
 import { chooseInAccountMenu, openLeftSidebar, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // Nothing sits under a display cutout or the gesture bar.
@@ -70,7 +70,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
     // them to a phone, where it must not push the toolbar's controls off screen.
     await test.step('toolbar, sidebar left docked open on a wider screen', async () => {
         const size = page.viewportSize()!;
-        const search = page.getByRole('button', { name: 'Find or Create a Page' });
+        const search = searchRow(page);
         const toggle = page.getByRole('button', { name: 'Show navigation' });
         await page.setViewportSize({ width: 1200, height: size.height });
         await waitForStableLayout(page);
@@ -111,7 +111,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
         await visitPage(page, title);
         await openLeftSidebar(page);
         await waitForStableLayout(page);
-        await insideSafeArea(page, 'first drawer row', page.getByRole('button', { name: 'Find or Create a Page' }));
+        await insideSafeArea(page, 'first drawer row', searchRow(page));
         const drawer = page.locator('footer').filter({ has: page.getByTestId('account-menu') })
             .locator('xpath=ancestor::div[3]');
         await scrollToEnd(drawer);

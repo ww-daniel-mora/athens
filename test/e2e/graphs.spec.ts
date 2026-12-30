@@ -152,8 +152,8 @@ test('An owner invites, adds and removes people, and who is taken out no longer 
     // No account has this address yet, and an admin can invite.
     const form = await openPeople(page, name);
     await form.getByRole('button', { name: 'Add a person' }).click();
-    await form.getByLabel('Email of the person to add').fill(email);
-    await form.getByLabel('Email of the person to add').press('Enter');
+    await form.getByLabel('Email').fill(email);
+    await form.getByLabel('Email').press('Enter');
     await form.getByRole('button', { name: 'Make an invite link' }).click();
     const link = await form.getByText(/^http.*invite/).innerText({ timeout: 10_000 });
 
@@ -180,7 +180,7 @@ test('An owner invites, adds and removes people, and who is taken out no longer 
 
     // With an account, the address is enough. An owner more, and the first one can leave.
     await form.getByRole('button', { name: 'Add a person' }).click();
-    await form.getByLabel('Email of the person to add').fill(email);
+    await form.getByLabel('Email').fill(email);
     await form.getByRole('button', { name: 'Add', exact: true }).click();
     await form.getByRole('button', { name: `Change Bo ${stamp}` }).click();
     await page.getByRole('menuitem', { name: 'Make an owner' }).click();

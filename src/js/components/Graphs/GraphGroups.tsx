@@ -52,9 +52,6 @@ export const GraphGroups = ({ groups, mine, isAdmin, error, onAdd, onRemove, onF
 
   return (
     <Flex as="section" aria-label="Groups" direction="column" gap={2}>
-      <Text color="foreground.secondary" fontSize="sm">
-        Everyone in these groups can read and change all of this graph. Who is in a group is managed where you sign in, not here.
-      </Text>
       <Box as="ul" listStyleType="none">
         {groups.map(group => (
           <Box as="li" key={group.uid} borderBottom="1px solid" borderColor="separator.divider">
@@ -71,7 +68,6 @@ export const GraphGroups = ({ groups, mine, isAdmin, error, onAdd, onRemove, onF
             </Flex>
             {removing === group.uid && (
               <Box pb={3}>
-                <Text fontSize="sm" mb={2}>Whoever is here only through this group can then no longer open the graph.</Text>
                 <ButtonGroup>
                   <Button size="sm" minHeight="44px" colorPalette="red" onClick={() => { setRemoving(null); onRemove(group.uid); }}>Remove</Button>
                   <Button size="sm" minHeight="44px" variant="ghost" onClick={() => setRemoving(null)}>Keep</Button>
@@ -97,16 +93,16 @@ export const GraphGroups = ({ groups, mine, isAdmin, error, onAdd, onRemove, onF
               </Box>
             )}
             {mine && !offered.length && !isAdmin && (
-              <Text fontSize="sm">You can add a group that you are in yourself, and there is none to add. Athens learns your groups when you sign in.</Text>
+              <Text fontSize="sm">No groups to add. New ones show after you sign in again.</Text>
             )}
             {isAdmin
               ? (
                 <chakra.form onSubmit={add} display="flex" flexDirection="column" gap={2}>
                   <Field.Root>
-                    <Field.Label>Name of the group</Field.Label>
+                    <Field.Label>Group</Field.Label>
                     <Input value={name} autoComplete="off" autoCapitalize="none" enterKeyHint="done" maxLength={200} onChange={e => setName(e.target.value)} />
                     <Field.HelperText color="foreground.secondary">
-                      As an admin you can add any group. Write it exactly as your single sign-on service does.
+                      Spell it as your sign-in service does.
                     </Field.HelperText>
                   </Field.Root>
                   <ButtonGroup>

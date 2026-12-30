@@ -171,7 +171,7 @@ export const AskView: React.FC<AskViewProps> = ({
           <Textarea
             id={ASK_FIELD}
             aria-label="Your question"
-            placeholder="Who, what, when, how much…"
+            placeholder="Ask"
             value={words}
             maxLength={1000}
             rows={1}
@@ -197,9 +197,9 @@ export const AskView: React.FC<AskViewProps> = ({
         <VStack align="flex-start" gap={2} padding={{ base: 4, md: 6 }} paddingBottom={4} role="status">
           {!stage && (
             <Quiet>
-              {'Your question and the blocks that fit it go to the language model at '}
+              {'Your question and matching notes go to '}
               <Text as="span" fontWeight="semibold" color="foreground.primary">{host}</Text>
-              . Nothing in your notes is changed.
+              .
             </Quiet>
           )}
           {stage === 'working' && (
@@ -222,8 +222,8 @@ export const AskView: React.FC<AskViewProps> = ({
               <Answer text={answer} sources={sources} onOpen={onOpen} />
               <Quiet>
                 {sources.length > 0
-                  ? `Written by ${model} from the blocks below. It can be wrong, so check them.`
-                  : `Written by ${model}. It names no block that it is from, so check it.`}
+                  ? `By ${model}. Check the notes below.`
+                  : `By ${model}. No source named. Check it.`}
               </Quiet>
               {further === 'working' ? (
                 <Flex alignItems="center" gap={3}>

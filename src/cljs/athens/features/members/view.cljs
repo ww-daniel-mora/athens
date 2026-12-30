@@ -73,7 +73,7 @@
           error (subscribe [::events/error])
           current-uid (:user/uid (session/me))]
       [settings-card/card {:glance (let [n (count @users)] (str n (if (= 1 n) " member" " members")))
-                           :help "Only someone with an invite can make an account. An invite is for one graph, and whoever accepts it is in that graph only."}
+                           :help (when-not (session/can? :sign-up) "New accounts need an invite.")}
        [way-to-invite to-invite]
        (when @error [:> Text {:color "error"} @error])
        (into [:> Box] (map (fn [u] ^{:key (:user/uid u)} [user-row u (= current-uid (:user/uid u))]) @users))

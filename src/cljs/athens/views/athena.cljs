@@ -429,7 +429,7 @@
             :_focus {:outline "none"}
             :css {"::placeholder" {:color "foreground.secondary"}
                   "::-webkit-search-cancel-button" {:display "none"}}
-            :placeholder "Find or Create Page"
+            :placeholder "Search"
             :default-value words
             :on-change   (fn [e] (on-typed (.. e -target -value)))
             :on-key-down (fn [e] (key-down-handler e state))}]
