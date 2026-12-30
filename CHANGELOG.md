@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.54 (2026-12-30)
+
+### Feat
+
+- **sign-in**: the name follows the provider, and the page of the person goes along
+- **sign-in**: the email address follows the provider, and nobody is invited where people sign up
+
 ## v3.0.0-beta.53 (2026-12-30)
 
 ### Feat
