@@ -167,7 +167,8 @@
   ::still-offline
   (fn [{:keys [db]} [_ outage]]
     (when (= outage (:remote/outage db))
-      {::offline-notice true})))
+      {:db              (assoc db ::told-offline? true)
+       ::offline-notice true})))
 
 
 (rf/reg-event-fx
@@ -175,9 +176,18 @@
   (fn [{:keys [db]} _]
     (cond-> {:db (dissoc db :remote/unsaved?)}
       (:remote/outage db)
-      (-> (update :db dissoc :remote/outage)
+      (-> (update :db dissoc :remote/outage ::told-offline?)
           (assoc ::offline-notice false
-                 ::effects/outage-over! nil)))))
+                 ::effects/outage-over! nil))
+
+      (::told-offline? db)
+      (assoc ::reconnected-notice nil))))
+
+
+(rf/reg-fx
+  ::reconnected-notice
+  (fn [_]
+    (util/toast #js {:status "success" :title "Reconnected"})))
 
 
 (rf/reg-fx

@@ -48,11 +48,10 @@
      (if (empty? items)
        [:> Empty {:size "lg" :mt 4}
         [:> EmptyIcon {:Icon RightSidebarAddIcon}]
-        [:> EmptyMessage "Put a page here to read it beside another: choose “Open in right sidebar” in its menu"
-         ;; There is no shift key to hold without a keyboard.
-         (when-not (screen/coarse-pointer?)
-           [:<> ", or hold " [:kbd "shift"] " and click a link to it"])
-         "."]]
+        ;; There is no shift key to hold without a keyboard.
+        [:> EmptyMessage (if (screen/coarse-pointer?)
+                           "Open a page here from its menu."
+                           "Shift-click a link to open it here.")]]
        [:> List {:items              (mapv (partial list-item draw) items)
                  :onUpdateItemsOrder (fn [id other-id old-index new-index]
                                        (sidebar/move-item! id (if (< old-index new-index) :after :before) other-id))}])]))

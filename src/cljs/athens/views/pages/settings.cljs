@@ -2,12 +2,12 @@
   "The page of Settings: which sections it has, and the sections about this device."
   (:require
     ["/components/Graphs/GraphTile" :refer [GraphTile]]
-    ["/components/Icons/Icons" :refer [ActivityIcon BellIcon BooksIcon DeviceIcon IdCardIcon PaletteIcon PeopleIcon
+    ["/components/Icons/Icons" :refer [ActivityIcon BellIcon BellOffIcon BooksIcon DeviceIcon IdCardIcon PaletteIcon PeopleIcon
                                        PersonIcon RobotIcon TagIcon ToggleIcon]]
     ["/components/SettingsShell/SettingsShell" :refer [SettingsShell]]
     ["/components/ThemePicker/ThemePicker" :refer [ThemePicker]]
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
-    ["@chakra-ui/react" :refer [Text Field Button]]
+    ["@chakra-ui/react" :refer [Text Field Button HStack]]
     [athens.db :refer [default-athens-persist]]
     [athens.features.graphs.core :as graphs]
     [athens.features.install.core :as install]
@@ -113,17 +113,27 @@
        :cssOf    themes/css}]]))
 
 
+(defn- muted
+  "What turned off still lands in the notifications, only quietly."
+  []
+  [:> HStack {:gap 1 :color "foreground.secondary" :fontSize "sm"}
+   [:> BellOffIcon] "Muted"])
+
+
 (defn- switches
-  [title rows]
+  "`off` draws what stands beside a switch that is off."
+  [title rows off]
   [settings-card/card {:title title}
    (for [{:keys [id label on? blocked?]} rows]
      ^{:key id}
-     [:> (.-Root Field)
-      [:> SimpleSwitch {:isChecked on?
-                        :disabled  blocked?
-                        ;; Straight from the click, which the browser permission prompt needs.
-                        :onChange  #(notifications/set-preference! id %)}
-       label]])])
+     [:> HStack {:justify "space-between"}
+      [:> (.-Root Field) {:width "auto"}
+       [:> SimpleSwitch {:isChecked on?
+                         :disabled  blocked?
+                         ;; Straight from the click, which the browser permission prompt needs.
+                         :onChange  #(notifications/set-preference! id %)}
+        label]]
+      (when-not on? off)])])
 
 
 (defn- notification-switches
@@ -133,9 +143,8 @@
      (when-not (notifications/enabled?)
        [settings-card/card {}
         [:> Text "Notifications are off on this server. An admin can turn them on under Features."]])
-     [switches "Tell me about" types]
-     [switches "How" channels]
-     [settings-card/card {:help "What you turn off still lands in your notifications. It does not pop up, and the bell does not count it."}]]))
+     [switches "Tell me about" types [muted]]
+     [switches "How" channels nil]]))
 
 
 (defn- install
@@ -148,8 +157,7 @@
 
 (defn- start-over
   []
-  [settings-card/card {:title "Start over"
-                       :help  "The theme, dark mode, the notifications, the map, your color and whether comments show go back to how they were at first. Your notes, your account and your own themes stay."}
+  [settings-card/card {}
    [:> Button {:size "sm" :variant "outline" :alignSelf "flex-start" :onClick #(dispatch [:settings/reset])}
     "Reset this device"]])
 
@@ -171,34 +179,34 @@
         install?   (install/offered?)
         labels     (fn [k] (map :label (k (notifications/preferences))))]
     (cond->
-      [{:id "you" :title "You" :affects "About you, in every graph."
-        :sections [{:id :profile :title "Profile" :savesItself true :icon PersonIcon :content (:profile cards)
+      [{:id "you" :title "You"
+        :sections [{:id :profile :title "Profile" :icon PersonIcon :content (:profile cards)
                     :settings ["Your name" "Your color" "Email" "Role" "Single sign-on" "Log out"]}
-                   {:id :agents :title "AI agents" :savesItself true :icon RobotIcon :content [(:agents cards) (:tokens cards)]
+                   {:id :agents :title "AI agents" :icon RobotIcon :content [(:agents cards) (:tokens cards)]
                     :settings ["What your agents may do" "Tokens" "API access"]}]}
-       {:id "device" :title "This device" :affects "Only for this device. Your other devices keep their own."
-        :sections [{:id :look :title "Look" :savesItself true :icon PaletteIcon :content look
+       {:id "device" :title "This device"
+        :sections [{:id :look :title "Look" :icon PaletteIcon :content look
                     :settings (into ["Dark mode" "Theme"] (map :name) (themes/themes))}
-                   {:id :notifications :title "Notifications" :savesItself true :icon BellIcon :content notification-switches
+                   {:id :notifications :title "Notifications" :icon BellIcon :content notification-switches
                     :settings (concat (labels :types) (labels :channels))}
                    {:id :device :title (if install? "Install and reset" "Reset") :icon DeviceIcon :content this-device
-                    :settings (cond->> ["Start over" "Reset this device"]
+                    :settings (cond->> ["Reset this device"]
                                 install? (cons "Install Athens"))}]}]
 
       graph
-      (conj {:id "graph" :title (:name graph) :graph graph :affects (str "For everyone in " (:name graph) ".")
-             :sections [{:id :graph :title "Name and color" :savesItself (= :owner (:role graph)) :icon TagIcon :content (:graph cards)
+      (conj {:id "graph" :title (:name graph) :graph graph
+             :sections [{:id :graph :title "Name and color" :icon TagIcon :content (:graph cards)
                          :settings ["Name of the graph" "Color of the graph" "Delete this graph"]}
-                        {:id :people :title "People" :savesItself (= :owner (:role graph)) :icon PeopleIcon :content (:people cards)
+                        {:id :people :title "People" :icon PeopleIcon :content (:people cards)
                          :settings ["Add a person" "Owners" "Invite someone" "Leave this graph"]}]})
 
       (session/admin?)
-      (conj {:id "server" :title "Server" :affects "For everyone on this server. Only admins see this."
+      (conj {:id "server" :title "Server"
              :sections [{:id :accounts :title "Accounts" :icon IdCardIcon :content (:members cards)
                          :settings ["Members" "Invitations" "Admins"]}
                         {:id :graphs :title "Graphs" :icon BooksIcon :content (:graphs cards)
                          :settings ["Graphs on this server" "Owners of graphs"]}
-                        {:id :features :title "Features" :savesItself true :icon ToggleIcon :content (:parts cards)
+                        {:id :features :title "Features" :icon ToggleIcon :content (:parts cards)
                          :settings ["Experimental features" "Queries" "Reactions" "Notifications" "Properties" "Cover photo" "Comments"]}
                         {:id :status :title "Status" :icon ActivityIcon :content (:status cards)
                          :settings ["Version" "Storage of files" "Upload limit" "Health" "Language model" "Dictation" "Search by meaning"]}]}))))

@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, isNarrow, pretendServices } from './utils';
+import { athenaInputFieldLocator, bootWithFeatures, isNarrow, pretendServices } from './utils';
 import { goToSection, openSettings } from './state-utils';
 
 // A theme says where the parts of the menus are on a wide screen.
@@ -54,8 +54,8 @@ test.describe('on a wide screen', () => {
         await expect(bar.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-current', 'page');
         await bar.getByRole('button', { name: /^Notifications/ }).click();
         await page.getByRole('button', { name: 'Close notifications' }).click();
-        await bar.getByRole('button', { name: 'Find or Create a Page' }).click();
-        await expect(page.getByPlaceholder('Find or Create Page')).toBeVisible();
+        await bar.getByRole('button', { name: 'Search' }).click();
+        await expect(page.locator(athenaInputFieldLocator)).toBeVisible();
     });
 
     test('the settings open from the menu of the bar', async ({ page }) => {

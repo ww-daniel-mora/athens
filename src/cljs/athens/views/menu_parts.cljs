@@ -32,7 +32,7 @@
 
 (def ^:private ways
   "The parts that go somewhere. `:word` is for where there is less room."
-  {:find  {:label "Find or Create a Page" :word "Find" :icon SearchIcon
+  {:find  {:label "Search" :word "Search" :icon SearchIcon
            :go    #(rf/dispatch [:athena/toggle])}
    :days  {:label "Daily Notes" :word "Today" :icon CalendarNowIcon :route :home
            :go    #(pages/open-days! (router/current-route-uid-value @rf-db/app-db))}
@@ -47,7 +47,8 @@
   (let [{:keys [label word icon route go]} (ways id)
         here? (and (some? route) (= route @(rf/subscribe [:current-route/name])))]
     (if (= :row shape)
-      (let [row [:> Button (merge {:data-active    (when here? true)
+      (let [row [:> Button (merge {:data-way       (name id)
+                                   :data-active    (when here? true)
                                    :justifyContent "flex-start"
                                    :onClick        (fn [_] (go))}
                                   (if (= :find id)
@@ -64,8 +65,8 @@
             "Ask"]]
           row))
       [:> PartButton {:shape   (name shape)
-                      :word    (if (= :find id) word (if (= :bar shape) word label))
-                      :name    (if (= :find id) label (if (= :bar shape) word label))
+                      :data-way (name id)
+                      :word    (if (= :bar shape) word label)
                       :icon    icon
                       :isHere  here?
                       :onClick (fn [_] (go))}])))

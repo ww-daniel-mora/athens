@@ -227,7 +227,10 @@ export const bootWithFeatures = async (page: Page, overrides: Record<string, boo
 // The toolbar's button from md up, the navigation bar's Menu below it.
 const openMenuLocator = '[aria-label="Show navigation"], .navigation-bar [data-item="menu"]';
 export const menuButtonLocator = `${openMenuLocator}, [aria-label="Hide navigation"]`;
-export const athenaInputFieldLocator = '[placeholder="Find or Create Page"]';
+export const athenaInputFieldLocator = '#athena-input';
+// Below md the navigation bar has a Search of its own. By its role, as a menu
+// that is closing still shows the row but no longer offers it.
+export const searchRow = (page: Page) => page.getByRole('button').and(page.locator('[data-way="find"]'));
 // NOTE: the `.page-header` ancestor class was removed from the page-title
 // component's markup back in 2022 (rfct: new page components, 22ac1e48) -
 // this locator was left stale since, silently breaking every e2e test that
@@ -246,7 +249,7 @@ export const leaveEditor = async (page: Page) => {
 };
 
 export const inputInAthena = async (page: Page, query: string) => {
-    const searchButton = page.getByRole('button', { name: 'Find or Create a Page' });
+    const searchButton = searchRow(page);
     // The sidebar can be open or closed. While a dialog closes, the button is
     // hidden in a sidebar that is open, so press only what opens it.
     // The caret lands in a new page a moment after the page is shown, and takes

@@ -313,8 +313,8 @@
         (is (= {:types    [{:id :mention :label "Mentions" :on? true}
                            {:id :comment :label "Comments" :on? true}
                            {:id :assigned :label "Assignments" :on? true}]
-                :channels [{:id :toast :label "Show a toast" :on? true :blocked? false}
-                           {:id :os :label "Browser notifications when the tab is hidden" :on? false :blocked? false}]}
+                :channels [{:id :toast :label "Pop up" :on? true :blocked? false}
+                           {:id :os :label "Browser" :on? false :blocked? false}]}
                (notifications/preferences)))))))
 
 

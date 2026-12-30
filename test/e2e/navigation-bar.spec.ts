@@ -1,14 +1,14 @@
 import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, isNarrow, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle } from './utils';
+import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, isNarrow, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle, searchRow } from './utils';
 import { openLeftSidebar, visitPage, waitForStableLayout } from './state-utils';
 
 const nav = (page: Page) => page.locator('.navigation-bar');
 const item = (page: Page, name: RegExp) => nav(page).getByRole('button', { name });
 const editingBar = (page: Page) => page.locator('.editing-bar');
 const title = (page: Page) => page.locator(pageTitleLocator).first();
-const drawerRow = (page: Page) => page.getByRole('button', { name: 'Find or Create a Page' });
+const drawerRow = (page: Page) => searchRow(page);
 const search = (page: Page) => page.getByRole('dialog', { name: 'Find or create a page' });
 const notifications = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Notifications' }) });
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });

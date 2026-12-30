@@ -49,6 +49,6 @@
      [:> Box {:maxWidth "24ch"}
       [:> EnumPicker {:value            ""
                       :options          (vec (remove listed (graph/titles)))
-                      :placeholder      "Add a property…"
+                      :placeholder      "Property"
                       :onSelectExisting #(handlers/add-type-property! title %)
                       :onCreateNew      #(handlers/add-type-property! title %)}]]]))

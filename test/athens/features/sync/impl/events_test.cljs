@@ -281,10 +281,12 @@
 
 (deftest an-outage-lasts-until-every-edit-is-answered
   (let [notices (atom [])
+        back    (atom 0)
         lose!   #(rf/dispatch [:athens.features.sync.impl.events/connection-lost])
         outage  #(:remote/outage @rf-db/app-db)]
     (run-test-sync
       (rf/reg-fx :athens.features.sync.impl.events/offline-notice #(swap! notices conj %))
+      (rf/reg-fx :athens.features.sync.impl.events/reconnected-notice #(swap! back inc))
       (rf/reg-fx :athens.features.sync.impl.effects/accept-edits! identity)
       (rf/reg-fx :athens.features.sync.impl.effects/ask-for-parts! identity)
       (rf/reg-fx :athens.features.sync.impl.effects/outage-over! identity)
@@ -302,13 +304,15 @@
             (rf/dispatch [:athens.features.sync.impl.events/connected])
             (rf/dispatch (change-of event))
             (is (nil? (outage)))
-            (is (= [true false] @notices)))
+            (is (= [true false] @notices))
+            (is (= 1 @back)))
           (testing "and a short one says nothing"
             (lose!)
             (let [short-outage (outage)]
               (rf/dispatch [:athens.features.sync.impl.events/connected])
               (rf/dispatch [:athens.features.sync.impl.events/still-offline short-outage])
-              (is (= [true false false] @notices)))))))))
+              (is (= [true false false] @notices))
+              (is (= 1 @back)))))))))
 
 
 (deftest an-edit-made-offline-that-can-never-be-sent-is-refused-later

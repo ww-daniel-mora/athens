@@ -171,7 +171,7 @@
 
 (defn- composers
   [container]
-  (all container "textarea[placeholder='Write your comment here']"))
+  (all container "textarea[placeholder='Comment']"))
 
 
 (defn- button
@@ -654,7 +654,7 @@
               (press-as-a-person-does! (first (composers container)))
               (let [next-box (.-activeElement js/document)]
                 (is (= "" (.-value next-box)))
-                (is (= "Write your comment here" (.getAttribute next-box "placeholder")))))
+                (is (= "Comment" (.getAttribute next-box "placeholder")))))
             (testing "an empty text is not sent"
               (send! container "   ")
               (is (= [["one" "two"]] (map texts (threads-of note))))))))))

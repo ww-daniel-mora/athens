@@ -400,7 +400,7 @@ test('a query filters by a condition, lists results, and can be pinned to the si
   // where Place contains "off"
   await page.getByRole('button', { name: '+ Add condition' }).click();
   const condition = page.locator('main .query-condition').first();
-  const propPicker = condition.getByPlaceholder('Pick a property…');
+  const propPicker = condition.getByPlaceholder('Property', { exact: true });
   await propPicker.click();
   await propPicker.fill(place);
   await page.getByRole('option', { name: place, exact: true }).click();

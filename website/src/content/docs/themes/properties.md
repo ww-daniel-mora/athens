@@ -163,7 +163,7 @@ the same place in both modes.
 | Property | The part | Places |
 |---|---|---|
 | `--athens-place-graph` | The name of the graph, with the menu to go to another one | All |
-| `--athens-place-find` | **Find or Create a Page** | All |
+| `--athens-place-find` | **Search** | All |
 | `--athens-place-days` | **Daily Notes** | All |
 | `--athens-place-pages` | **All Pages** | All |
 | `--athens-place-map` | **Map** | All |

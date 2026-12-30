@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, bootWithFeatures, waitForRemoteIdle } from './utils';
+import { createPage, deleteCurrentPage, bootWithFeatures, waitForRemoteIdle, searchRow } from './utils';
 import { createType, createTypedBlock, runTypeCommand, stamp } from './types-utils';
 import { expectNoSidewaysScroll, openLeftSidebar } from './state-utils';
 
@@ -602,7 +602,7 @@ test('a query block on a phone', async ({ page, hasTouch }) => {
     expect(row!.height).toBeGreaterThanOrEqual(44);
   }
   await press(result);
-  await expect(page.getByRole('button', { name: 'Find or Create a Page' })).toBeHidden();
+  await expect(searchRow(page)).toBeHidden();
   await expect(main.getByRole('heading', { level: 1 })).toContainText('A rather long book title');
 
   // Unpin it: the sidebar is shared by every test on this account.

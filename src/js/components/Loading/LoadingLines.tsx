@@ -21,7 +21,7 @@ export const LoadingLines = ({ isOffline = false }: { isOffline?: boolean }) => 
     animation={`${appear} 0.2s ease-out 0.4s backwards`}
   >
     {isOffline
-      ? <Text color="foreground.secondary">Some of this is not on this device. It loads when there is a connection.</Text>
+      ? <Text color="foreground.secondary">Offline</Text>
       : (
         <VStack align="stretch" gap={4} role="img" aria-label="Loading">
           {widths.map(width => (

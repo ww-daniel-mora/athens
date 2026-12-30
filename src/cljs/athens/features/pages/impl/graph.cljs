@@ -212,32 +212,32 @@
        (when-not local-uid
          [graph-control-section "Nodes"
           [number-setting
-           {:label "Highlighted link levels" :setting :hlt-link-levels :min 1 :max 5}
+           {:label "Highlight" :setting :hlt-link-levels :min 1 :max 5}
            {:inputMode "numeric"}]
           [:> SimpleSwitch {:isChecked (:orphans? graph-conf)
                             :onChange #(rf/dispatch [:graph/set-conf :orphans? %])}
-           "Orphan nodes"]
+           "Unlinked pages"]
           [:> SimpleSwitch {:isChecked (:daily-notes? graph-conf)
                             :onChange #(rf/dispatch [:graph/set-conf :daily-notes? %])}
            "Daily notes"]])
        [graph-control-section "Forces"
         [number-setting
-         {:label "Link distance" :setting :link-distance :min 5 :max 95}
+         {:label "Distance" :setting :link-distance :min 5 :max 95}
          {:inputMode "numeric" :step 5}]
         [number-setting
          ;; No :inputMode: it only takes negative values, and a numeric keypad
          ;; may have no minus key.
-         {:label "Attraction force" :setting :charge-strength :min -30 :max 0}
+         {:label "Attraction" :setting :charge-strength :min -30 :max 0}
          {:step 5}]]
        (when local-uid
-         [graph-control-section "Local options"
+         [graph-control-section "This page"
           [number-setting
-           {:label "Local depth" :setting :local-depth :min 1 :max 5}
+           {:label "Depth" :setting :local-depth :min 1 :max 5}
            {:inputMode "numeric"}]
           [:> SimpleSwitch {:isChecked (:root-links-only? graph-conf)
                             :onChange (fn [checked?]
                                         (rf/dispatch [:graph/set-conf :root-links-only? checked?]))}
-           "Only root links?"]])])))
+           "Direct links only"]])])))
 
 
 (def ^:private no-focus

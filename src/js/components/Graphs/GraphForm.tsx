@@ -58,7 +58,6 @@ export const GraphForm = ({ open, colors, onMake, onClose }: GraphFormProps) => 
                 </Field.Root>
                 <GraphColors colors={colors} color={color} onChange={setColor} />
               </chakra.form>
-              <Text color="foreground.secondary" fontSize="sm">It starts empty, and only you can open it. AI agents cannot. You can add people later.</Text>
             </Dialog.Body>
             <Dialog.Footer>
               <ButtonGroup>

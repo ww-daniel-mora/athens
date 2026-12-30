@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inputInAthena, waitForPageNavigation, waitForRemoteIdle, bootWithFeatures } from './utils';
+import { athenaInputFieldLocator, waitForBoot, createPage, deleteCurrentPage, saveLastBlockAndEnter, inputInAthena, waitForPageNavigation, waitForRemoteIdle, bootWithFeatures } from './utils';
 import { visitPage, waitForStableLayout } from './state-utils';
 
 // A block can hold several independent
@@ -114,7 +114,7 @@ test('a second thread survives a page reload as a real, persisted, independent t
   await waitForBoot(page);
   await inputInAthena(page, pageTitle);
   await Promise.all([
-    page.press('[placeholder="Find or Create Page"]', 'Enter'),
+    page.press(athenaInputFieldLocator, 'Enter'),
     page.waitForNavigation(),
   ]);
   await waitForPageNavigation(page, pageTitle);
@@ -169,7 +169,7 @@ test('the hide-comments preference survives a reload', async ({ page }) => {
   await waitForBoot(page);
   await inputInAthena(page, pageTitle);
   await Promise.all([
-    page.press('[placeholder="Find or Create Page"]', 'Enter'),
+    page.press(athenaInputFieldLocator, 'Enter'),
     page.waitForNavigation(),
   ]);
   await waitForPageNavigation(page, pageTitle);
@@ -256,7 +256,7 @@ test('the composer clears after sending', async ({ page }) => {
   // showing the sent text, which reads as the send having failed
   // (confirmed live). The editor is now keyed on a send counter so it
   // genuinely remounts empty.
-  const composer = commentsPanel(page).locator('textarea[placeholder="Write your comment here"]');
+  const composer = commentsPanel(page).locator('textarea[placeholder="Comment"]');
   await expect(composer.first()).toHaveValue('');
 });
 
@@ -462,7 +462,7 @@ test('a comment from someone else leaves the page where it was scrolled to', asy
   await expect(commentContent(page, 'mine')).toBeVisible();
   await waitForRemoteIdle(page);
   const title = (await page.locator('h1.page-title .block').first().innerText()).trim();
-  const composer = (tab: Page) => commentsPanel(tab).getByPlaceholder('Write your comment here').first();
+  const composer = (tab: Page) => commentsPanel(tab).getByPlaceholder('Comment', { exact: true }).first();
   await expect(composer(page)).toBeFocused();
   // Something to scroll through, below the thread.
   await page.addStyleTag({ content: '.comments-panel { margin-bottom: 3000px }' });

@@ -207,6 +207,18 @@
                                (.then #(is (str/includes? (text el) "This person is not in the graph."))))))))))
 
 
+(deftest an-admin-sees-which-graphs-are-closed-to-them
+  (async done
+         (with-graph [graphs.view/card] (signed-in) done
+           (fn [el]
+             (-> (tell! "/admin/graphs" [(assoc book :owners [{:uid "u-ada9" :displayName "Ada"}] :blocks 2)
+                                         {:uid "b" :name "Theirs" :color "red" :owners [{:uid "bo" :displayName "Bo"}] :blocks 1}])
+                 (.then (fn []
+                          (let [locks (all el "[aria-label='Not open to you']")]
+                            (is (= 1 (count locks)))
+                            (is (str/includes? (text (.-parentElement (first locks))) "Theirs"))))))))))
+
+
 (deftest deleting-the-graph
   (async done
          (with-graph [graphs.view/look] (signed-in) done

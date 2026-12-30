@@ -171,7 +171,7 @@
                 :cursor "text"
                 :fontWeight "normal"
                 :onClick #(editor/add-child! parent-uid)}
-     "Type to begin..."]]])
+     "Write"]]])
 
 
 (defn sync-title

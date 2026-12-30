@@ -92,6 +92,17 @@ The website has a page on building a theme.
 
 `designs/menus/` has the drawings.
 
+## Words
+
+- **A field has one word.** "Search", "Email", "Comment".
+- **What the screen shows gets no text.** A heading, a button or a list that says it is enough. A choice
+  between two buttons, such as "Leave" and "Stay", needs no sentence above it.
+- **A warning is one short sentence,** and only where someone can lose or give away something: "Treat a
+  token like a password."
+- **The rest is in the docs.** What is true but not obvious goes to the website.
+- **An offer that cannot work is not there.** A text that explains why a button fails is a sign that the
+  button should be gone.
+
 ## Changes
 
 - **One way to save.** What someone changes counts at once, everywhere. There is
@@ -107,7 +118,7 @@ The website has a page on building a theme.
 - **One page.** What is set and then stays is in Settings, in a section of its
   group: you, this device, the graph, the server. A menu or a page can open
   Settings at a section, and has no window of its own for settings.
-- **It says whom it affects.** The line below the title of a section does.
+- **It says whom it affects.** The heading of its group does.
 - **It counts at once,** as [every change](#changes) does. What the server has to
   keep goes out with `athens.lib.saving.core/save`, and the page says "Saved" or
   "Not saved".

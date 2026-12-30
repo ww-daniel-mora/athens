@@ -82,7 +82,7 @@ test('a question goes from search to Ask, gets an answer and then a fuller one',
   await expect(box(page).getByRole('status')).toContainText('Reading what fits');
   send();
   await expect(box(page).getByRole('status')).toContainText('It cost 240 euros 1.');
-  await expect(box(page).getByRole('status')).toContainText('Written by Small-4B');
+  await expect(box(page).getByRole('status')).toContainText('By Small-4B');
   expect(asked).toEqual([{ question, today: expect.stringMatching(/^\w+ \d\d, \d{4}$/) }]);
   expect(await violations(page)).toEqual([]);
 

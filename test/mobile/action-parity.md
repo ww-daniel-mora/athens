@@ -15,7 +15,7 @@ The touch path of each keyboard-only action, or `none` and why. One row per acti
 | Give up a dictation | Escape outside a block | Dictation bar, Cancel | `dictation.spec.ts`: "a recording that failed is sent again, and can be dropped" |
 | Link the pages that a dictation mentions | Tab to the card, Space, Enter | tap the pages and then Link | `link-offers.spec.ts`: "picked words become links that read as they were said, and Undo takes them back" |
 | Stop editing | Escape | Editing bar, Hide keyboard | same |
-| Search | Ctrl/Cmd+K | Navigation bar, Search; from `md` up the left sidebar, Find or Create a Page | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
+| Search | Ctrl/Cmd+K | Navigation bar, Search; from `md` up the left sidebar, Search | `navigation-bar.spec.ts`: "today, search, notifications and menu do their jobs" |
 | Show the left sidebar | Ctrl/Cmd+\ | Navigation bar, Menu; from `md` up the toolbar, Show navigation | same |
 | Turn a block into a checkbox | Ctrl/Cmd+Enter | `/`, Todo | |
 | Bold, italic, strikethrough, underline, highlight | Ctrl/Cmd+B, I, Y, U, H | type the marks, such as `**` | |

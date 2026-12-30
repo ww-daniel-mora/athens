@@ -56,17 +56,17 @@
                             (is (= ["profile" "agents" "look" "notifications" "device" "graph" "people" "accounts" "graphs" "features" "status"]
                                    (sections))))
                           (testing "start with your profile"
-                            (is (= ["Profile" "About you, in every graph. Changes are saved at once." "card profile"] (shown))))
+                            (is (= ["Profile" "card profile"] (shown))))
                           (rf/dispatch [:settings/open :agents])
                           (-> (stage/tick)
                               (.then (fn []
                                        (testing "can have two cards"
-                                         (is (= ["AI agents" "About you, in every graph. Changes are saved at once." "card agents" "card tokens"]
+                                         (is (= ["AI agents" "card agents" "card tokens"]
                                                 (filterv #(not (re-find #"token that" %)) (shown)))))
                                        (rf/dispatch [:settings/open :people])
                                        (stage/tick)))
-                              (.then #(testing "say the name of the graph, and nothing of changes to who is no owner"
-                                        (is (= ["People" "For everyone in Book Club." "card people"] (shown))))))))))
+                              (.then #(testing "follow the choice"
+                                        (is (= ["People" "card people"] (shown))))))))))
 
 
 (deftest the-sections-of-a-member

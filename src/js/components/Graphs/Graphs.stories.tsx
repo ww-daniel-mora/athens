@@ -140,7 +140,7 @@ export const AddingSomeone = meta.story({
   render: () => <People isOwner invite={{ state: 'offered', email: 'bo@example.com', 'by-email?': false }} />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Add a person' }));
-    await userEvent.type(canvas.getByLabelText('Email of the person to add'), 'bo@example.com{Enter}');
+    await userEvent.type(canvas.getByLabelText('Email'), 'bo@example.com{Enter}');
     await expect(people.onAdd).toHaveBeenCalledWith('bo@example.com');
     await userEvent.click(canvas.getByRole('button', { name: 'Make an invite link' }));
     await expect(people.onInvite).toHaveBeenCalled();
@@ -170,6 +170,16 @@ export const ForAMember = meta.story({
     await userEvent.click(canvas.getByRole('button', { name: 'Leave this graph' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Leave' }));
     await expect(people.onLeave).toHaveBeenCalled();
+  },
+});
+
+export const ForSomeoneFromAGroup = meta.story({
+  render: () => (
+    <GraphPeople {...people} isOwner={false} people={PEOPLE.map(person => ({ ...person, groups: person['me?'] ? ['dnd'] : [] }))} />
+  ),
+  play: async ({ canvas }) => {
+    // The group would let them in again.
+    await expect(canvas.queryByRole('button', { name: 'Leave this graph' })).toBeNull();
   },
 });
 
@@ -236,7 +246,7 @@ export const GroupsForAnAdmin = meta.story({
   play: async ({ canvas, userEvent }) => {
     await expect(canvas.getByRole('alert')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Add a group' }));
-    await userEvent.type(canvas.getByLabelText('Name of the group'), ' family {Enter}');
+    await userEvent.type(canvas.getByLabelText('Group'), ' family {Enter}');
     await expect(groups.onAdd).toHaveBeenCalledWith('family');
   },
 });
@@ -245,6 +255,6 @@ export const NoGroupToAdd = meta.story({
   render: () => <GraphGroups {...groups} groups={[]} mine={[]} isAdmin={false} />,
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(canvas.getByRole('button', { name: 'Add a group' }));
-    await expect(canvas.getByText(/there is none to add/)).toBeVisible();
+    await expect(canvas.getByText(/No groups to add/)).toBeVisible();
   },
 });

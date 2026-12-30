@@ -121,7 +121,7 @@ test('tapping a bullet opens a menu that fits the screen, acts and zooms in', as
 
   await items.filter({ hasText: 'Add comment' }).tap();
   await expect(menu).not.toBeVisible();
-  await expect(page.getByPlaceholder('Write your comment here')).toBeVisible();
+  await expect(page.getByPlaceholder('Comment', { exact: true })).toBeVisible();
 
   await bullet.tap();
   await items.filter({ hasText: 'Open block' }).tap();

@@ -14,8 +14,8 @@
 
 
 (def ^:private channels
-  [{:id :toast :label "Show a toast" :default true}
-   {:id :os :label "Browser notifications when the tab is hidden" :default false}])
+  [{:id :toast :label "Pop up" :default true}
+   {:id :os :label "Browser" :default false}])
 
 
 (defn- channel
