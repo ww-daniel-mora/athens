@@ -55,6 +55,13 @@
     (clients/broadcast! (:graph log) change)))
 
 
+(defn forget!
+  "Keeps nothing more of a graph that is deleted."
+  [graph]
+  (swap! latest dissoc graph)
+  nil)
+
+
 (defn since
   "What changed after `position`, oldest first, or nil when that is not known here: it
   is of another log, or too long ago, or from before this server started."

@@ -16,7 +16,6 @@
     [athens.self-hosted.health             :as health]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
-    [athens.self-hosted.web.assets         :as web.assets]
     [athens.self-hosted.web.datascript     :as datascript]
     [athens.self-hosted.web.errors         :as web.errors]
     [athens.self-hosted.web.graph-address  :as graph-address]
@@ -308,6 +307,20 @@
                          wrap-no-cache))
 
 
+(defn- erase-deleted!
+  "Deletes what the deleted graphs kept outside the SecureStore. What does not work now is
+  left for the next time: the next graph that is deleted, or the next start."
+  [graphs secure-store]
+  (doseq [{:graph/keys [uid ledger]} (graph-access/to-erase secure-store)]
+    (try
+      (graphs/erase! graphs uid ledger)
+      (graph-access/erased! secure-store uid)
+      (catch Exception ex
+        ;; Not the message: that of a file has its name, and that of a service what it was sent.
+        (log/error "The content of the deleted graph" uid "is not all gone. It is tried again at the next start."
+                   (.getName (class ex)) (pr-str (:type (ex-data ex))))))))
+
+
 (defn- make-graphs-handler
   "Everything in `/g/`: the graphs besides the first. A graph is loaded only for someone
   who is in it, and for a token only when that person lets agents in. For anyone else it is
@@ -421,29 +434,29 @@
   alongside web-client/health-check/oidc/WS with no special wrapping -
   it returns nil for anything outside /api/v1, and its own coercion
   reads from the :body-params this same global wrap-format already
-  decoded, not a second body-read. The configured AssetStore (see
-  web.assets/make-store) is constructed once here and threaded into
+  decoded, not a second body-read. The AssetStore of a graph (see
+  web.assets/make-store) comes with its other parts and is threaded into
   api-v1's assets routes AND its GraphApi, so :asset/create's existence
   guard (graph_api.clj) and actual upload/serving share the exact same
   store instance. The other graphs get the same routes, each with its own
-  datascript, op-log and meaning. wrap-anti-forgery-except-bearer sits inside
+  datascript, op-log, meaning and files. wrap-anti-forgery-except-bearer sits inside
   wrap-session's scope (needs :session already populated - see its own
   docstring for why the Bearer exemption is structural, not configured)
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
   [{:keys [config metrics oidc secure-store invitation-mailer graphs]}]
   (let [{:keys [datascript op-log] :as first-graph} (:first-graph graphs)
-        asset-store   (web.assets/make-store (-> config :config :assets) (-> config :config :encryption :key))
         blocks-of     (fn [{:graph/keys [uid ledger]}]
                         (if (= graph-access/first-graph uid)
                           (graphs/count-blocks @(:conn datascript))
                           (graphs/blocks-in graphs uid ledger)))
-        graph-handler (fn [{:keys [datascript op-log meaning]}]
+        graph-handler (fn [{:keys [datascript op-log meaning files]}]
                         {:ws  (make-ws-route datascript op-log secure-store)
-                         :api (api-v1/make-handler datascript op-log config asset-store secure-store invitation-mailer
+                         :api (api-v1/make-handler datascript op-log config files secure-store invitation-mailer
                                                    {:read-access-token (:read-access-token oidc)
                                                     :meaning           (:meaning meaning)
-                                                    :blocks-of         blocks-of})})
+                                                    :blocks-of         blocks-of
+                                                    :erase-deleted!    #(erase-deleted! graphs secure-store)})})
         {:keys [ws api]} (graph-handler first-graph)]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
@@ -491,6 +504,8 @@
         (when (and (not (accounts/any? secure-store))
                    (not (-> config :config :bootstrap-token)))
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" sign-in/process-setup-token))
+        ;; Beside the start, as Fluree can take long for it.
+        (future (erase-deleted! graphs secure-store))
         (cond-> (assoc component :httpkit
                        (http/run-server (make-handler component)
                                         ;; An address holds the title of a page, or a place in a list.

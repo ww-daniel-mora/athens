@@ -5,7 +5,8 @@ Date: 2026-12-29
 ## Status
 
 Accepted. [ADR 26](0026-owners-decide-who-and-what-is-in-a-graph.md) replaces what it says about access
-tokens, administrators, and who is in the first graph.
+tokens, administrators, and who is in the first graph. [ADR 28](0028-a-graph-is-deleted-for-good-by-an-owner.md)
+adds deleting a graph, and a place of its own for the uploaded files of each.
 
 ## Context
 

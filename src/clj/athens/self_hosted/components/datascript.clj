@@ -35,6 +35,13 @@
     (report! @conn)))
 
 
+(defn- forget-size!
+  "Takes the graph out of the size metric."
+  [graph conn]
+  (remove-watch conn ::size)
+  (metrics/gauge-set! :athens/datascript-conn-datoms (reduce + (vals (swap! sizes dissoc graph)))))
+
+
 (defrecord Datascript
   [place op-log conn]
 
@@ -67,7 +74,9 @@
   (stop
     [component]
     (log/info "Stopping Datascript")
-    (dissoc component :conn)))
+    (when conn
+      (forget-size! (:graph (:connection op-log)) conn))
+    (assoc component :conn nil)))
 
 
 (defn new-datascript

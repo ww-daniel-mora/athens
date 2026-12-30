@@ -36,7 +36,8 @@
 
 (defn wrap-unavailable
   "Answers 503 when Fluree does not answer, and a change that was sent may be saved. Also
-  when the OIDC provider does not answer, and nothing was done."
+  when the OIDC provider does not answer, and nothing was done. Answers 404 for a graph
+  that was deleted while the request was on its way."
   [handler]
   (fn [request]
     (try
@@ -44,6 +45,7 @@
       (catch ExceptionInfo ex
         (case (:type (ex-data ex))
           :fluree/unanswered (problem/problem 503 :unavailable (str (ex-message ex) ". A change may be made all the same. Send it again with the same id: it is made only once."))
+          :graphs/erased     (problem/not-found "There is no such graph.")
           :oidc/unanswered   (problem/problem 503 :unavailable (str (ex-message ex) ", so your token could not be checked."))
           (throw ex))))))
 
@@ -67,6 +69,7 @@
    :in-graph               409
    :not-in-graph           409
    :last-owner             409
+   :first-graph            409
    :has-owner              409
    :delivery-failed        503})
 
