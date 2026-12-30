@@ -50,7 +50,7 @@
              :handler     (fn [{{{:keys [text]} :body} :parameters}]
                             (if (nil? service)
                               (problem/not-found "This Athens has no language model that suggests pages.")
-                              (let [response (ai-job/answer places "language model" #(some-> (language-model/work-on! service task text) names))]
+                              (let [response (ai-job/answer places "language model" #(when-some [names (some-> (language-model/work-on! service task text) names)] {:names names}))]
                                 (cond-> response
                                   (= 200 (:status response))
-                                  (assoc :body {:pages (graph-api/find-new-pages api text (get-in response [:body :text]))})))))}}]))
+                                  (assoc :body {:pages (graph-api/find-new-pages api text (get-in response [:body :names]))})))))}}]))

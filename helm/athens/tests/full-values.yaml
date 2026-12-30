@@ -52,6 +52,7 @@ languageModel:
   model: writer-1
   existingSecret: athens-words
   pageSuggestions: true
+  ask: true
   server:
     enabled: true
     nodeSelector: {fast: "yes"}

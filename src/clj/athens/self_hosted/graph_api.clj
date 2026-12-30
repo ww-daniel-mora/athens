@@ -87,6 +87,11 @@
     "The pages that a text mentions without a link. See `page-finder/pages-in`. Only those
     that are sure when the search by meaning is off or does not answer.")
 
+  (pages-named
+    [this text]
+    "The titles of the pages that a text names, in the order of the text. See
+    `page-finder/pages-in`, for those that are sure.")
+
   (find-new-pages
     [this text names]
     "Those of `names` that could become pages. See `page-finder/new-pages-in`.")
@@ -285,6 +290,11 @@
                   (log/warn "Cannot look for pages by meaning." type status)
                   nil))))
           (page-finder/pages-in db text nil))))
+
+
+  (pages-named
+    [_ text]
+    (map :title (page-finder/pages-in @(:conn datascript) text nil)))
 
 
   (find-new-pages

@@ -156,6 +156,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a question about the graph
+         * @description A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. Whether there is a model for this is part of the session.
+         */
+        post: operations["answer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets": {
         parameters: {
             query?: never;
@@ -828,6 +848,12 @@ export interface components {
             /** @description Like `2026-01-31T12:00:00Z`. */
             updatedAt: string;
         };
+        Answer: {
+            /** @description The blocks that the numbers are for, in their order from 1. */
+            blocks: components["schemas"]["Block"][];
+            /** @description A few sentences. A number in square brackets, like `[1]`, says from which of the `blocks` a statement is. Null when nothing in the graph fits the question. */
+            text: string | null;
+        };
         Asset: {
             /** @description What the bytes of the file show it to be. */
             contentType: string;
@@ -1274,6 +1300,13 @@ export interface components {
             text: string;
         };
         Session: {
+            /** @description Who answers questions about a graph that you opened to agents. Null when nobody does. */
+            ask: {
+                /** @description Where it runs, which is where a question and the blocks that fit it go. */
+                host: string;
+                /** @description The name of the language model. */
+                model: string;
+            } | null;
             instanceFeatures: components["schemas"]["Features"];
             /** @description Whether people can sign in with another service. */
             oidcEnabled: boolean;
@@ -2064,6 +2097,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    answer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The answer before. The model then looks further for a fuller one, which takes longer. */
+                    before?: {
+                        /** @description The uids of its `blocks`. */
+                        blocks: string[];
+                        text: string;
+                    };
+                    question: string;
+                    /** @description The day it is for whoever asks, like `June 30, 2026`. The day in UTC when you leave it out. */
+                    today?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Answer"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A service that Athens uses did not take what Athens sent. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
         };

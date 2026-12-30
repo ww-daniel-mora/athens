@@ -141,6 +141,23 @@ It leaves out names of pages that are there. A language model finds them, so che
 Without one the answer is a problem with the status 404. `pageSuggestionsEnabled` in
 `GET /auth/session` tells whether there is one.
 
+`POST /answers` lets a language model answer a question from the notes. It needs the session of
+somebody who is signed in, so a token cannot use it: an agent looks things up itself, with its own
+model.
+
+```json
+{"question": "What did the boiler cost?", "today": "June 30, 2026"}
+```
+
+```json
+{"text": "It cost 240 euros [1].", "blocks": [{"uid": "b1", "string": "The boiler was 240 euros", "page": {"uid": "p1", "title": "Boiler"}}]}
+```
+
+`[1]` is the first of `blocks`. The text is `null` when nothing in the notes fits. With such an
+answer as `before`, its `text` and the uids of its `blocks`, the model looks further with the tools of the [MCP server](MCP.md) and answers
+again. `ask` in `GET /auth/session` has the name of the model and the computer it runs on, or is
+`null` when there is no Ask.
+
 ## Change the graph
 
 All changes to pages and blocks are operations. Send up to 500 at once. Athens makes all of

@@ -52,6 +52,12 @@
              (:athena/open db)))
 
 
+(rf/reg-sub
+  :athena/words
+  (fn [db _]
+    (:athena/words db)))
+
+
 (defn mouse-down-value
   [db]
   (:mouse-down db))

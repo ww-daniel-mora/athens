@@ -305,6 +305,9 @@
         "pageSuggestions": {
           "type": "boolean"
         },
+        "ask": {
+          "type": "boolean"
+        },
         "server": {
           "type": "object",
           "additionalProperties": false,

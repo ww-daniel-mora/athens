@@ -18,11 +18,11 @@
   (Semaphore. at-once))
 
 
-(defn- text-or-problem
+(defn- body-or-problem
   [service-name ask]
   (try
-    (if-let [text (ask)]
-      {:status 200 :body {:text text}}
+    (if-let [body (ask)]
+      {:status 200 :body body}
       (problem/problem 503 :unavailable (str "The answer of the " service-name " cannot be read.")))
     (catch ExceptionInfo ex
       (let [{:keys [type status]} (ex-data ex)]
@@ -35,15 +35,19 @@
           (do (log/warn (str "The " service-name " refused a request. Status:") status)
               (problem/problem 502 :refused (str "The " service-name " refused. The settings of the server may be wrong.")))
 
+          :mcp-client/unanswered
+          (do (log/warn "The MCP server did not answer. Status:" status)
+              (problem/problem 503 :unavailable "Athens could not look into your notes. Try again later."))
+
           (throw ex))))))
 
 
 (defn answer
-  "The response with the text that `(ask)` returns, nil when it finds none in what the
+  "The response with the body that `(ask)` returns, nil when it finds none in what the
   service said. `service-name` is what to call the service, like \"speech service\"."
   [^Semaphore places service-name ask]
   (if (.tryAcquire places)
     (try
-      (text-or-problem service-name ask)
+      (body-or-problem service-name ask)
       (finally (.release places)))
     (problem/problem 503 :unavailable (str (string/capitalize (str "the " service-name)) " is busy. Try again in a moment."))))
