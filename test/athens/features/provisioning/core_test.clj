@@ -404,3 +404,222 @@
             (is (= [true false] (map #(graph-access/in? store % "ann") [both old])))
             (scim :patch (str "/Groups/" staff) (patch {:op "Replace" :path "displayName" :value "Crew"}))
             (is (= [true true] (map #(graph-access/in? store % "ann") [both old])))))))))
+
+
+;; A directory that Athens reads
+
+(defn- with-reading
+  "Calls `f` with the store, a function that follows a directory with these people and groups,
+  an atom with what was told, and what asks as a directory with SCIM does. The store has the
+  administrator `root`, and `ann`."
+  [f]
+  (with-directory {}
+    (fn [store scim told]
+      (let [tell {:first-graph? true
+                  :welcome!     (fn [_ uid] (swap! told conj [:welcome uid]))
+                  :signed-out!  (fn [uid] (swap! told conj [:signed-out uid]))
+                  :moved!       (fn [graph before now] (swap! told conj [:moved graph (set (map :user/uid before)) (set (map :user/uid now))]))
+                  :rename!      (fn [account new-name save!]
+                                  (swap! told conj [:rename (:user/display-name account) new-name])
+                                  (save!))}]
+        (f store
+           (fn [people & groups]
+             (reset! told [])
+             (provisioning/follow! store tell {:people people :groups (vec groups)}))
+           told
+           scim)))))
+
+
+(defn- entry
+  [uid & [changes]]
+  (merge {:id (str "x-" uid) :user-name uid :email (str uid "@example.com") :display-name (str "The " uid)} changes))
+
+
+(defn- uid-of
+  "The uid of the account with this address, also of one that was taken away."
+  [store email]
+  (:user/uid (first (filter #(= email (:user/email %)) (accounts/all store "root")))))
+
+
+(deftest people-that-athens-reads
+  (with-reading
+    (fn [store follow! told _]
+      (testing "have an account from then on"
+        (is (= [] (follow! [(entry "cy")])))
+        (let [cy-uid (uid-of store "cy@example.com")]
+          (is (= ["The cy" :member :active] ((juxt :user/display-name :user/role :user/status) (accounts/active store cy-uid))))
+          (is (= [[:welcome cy-uid]] @told))))
+      (testing "leave the accounts alone that the directory never had"
+        (is (= [["Root" :admin] ["Ann" :member]] (map #((juxt :user/display-name :user/role) (accounts/active store %)) ["root" "ann"]))))
+      (testing "keep the account that they had before, by its address"
+        (is (= [] (follow! [(entry "cy") (entry "ann" {:id "x-other" :email "ANN@example.com"})])))
+        (is (= "The ann" (:user/display-name (accounts/active store "ann"))))
+        (is (= [[:rename "Ann" "The ann"]] @told)))
+      (testing "change nothing when nothing changed"
+        (let [before (accounts/all store "root")]
+          (is (= [] (follow! [(entry "cy") (entry "ann" {:id "x-other" :email "ANN@example.com"})])))
+          (is (= [[] before] [@told (accounts/all store "root")]))))
+      (testing "are the same person with another name, user name and address"
+        (let [cy-uid (uid-of store "cy@example.com")]
+          (is (= [] (follow! [(entry "cy" {:user-name "cyra" :email "cyra@example.com" :display-name "Cyra"})
+                              (entry "ann" {:id "x-other"})])))
+          (is (= ["Cyra" "cyra@example.com"] ((juxt :user/display-name :user/email) (accounts/active store cy-uid))))))
+      (testing "sign in to their account the first time by their address"
+        (let [cy-uid (uid-of store "cyra@example.com")]
+          (is (= cy-uid (:user/uid (provisioning/of-identity! store {:issuer issuer :subject "s" :external-id "s" :email "cyra@example.com" :email-verified? true})))))))))
+
+
+(deftest people-who-are-not-in-the-directory-any-more
+  (with-reading
+    (fn [store follow! told _]
+      (follow! [(entry "cy") (entry "di")])
+      (let [cy-uid (uid-of store "cy@example.com")
+            who    (session-of! store cy-uid)
+            token  (:token/value (api-tokens/make! store cy-uid {:access :write}))]
+        (testing "lose their account, sessions and tokens at once"
+          (is (= [] (follow! [(entry "di")])))
+          (is (= [nil nil nil] [(accounts/active store cy-uid) (who) (api-tokens/account-of store token)]))
+          (is (= [[:signed-out cy-uid]] @told))
+          (is (= [[] []] [(follow! [(entry "di")]) @told])))
+        (testing "leave their user name to someone new"
+          (is (= [] (follow! [(entry "di") (entry "cy" {:id "x-cy-2" :email "cy2@example.com"})])))
+          (is (not= cy-uid (uid-of store "cy2@example.com"))))
+        (testing "have the account back when they return"
+          (is (= [] (follow! [(entry "di") (entry "cy")])))
+          (is (= cy-uid (:user/uid (accounts/active store cy-uid))))
+          (is (some #{[:welcome cy-uid]} @told)))
+        (testing "have it back with a new id in the directory too, and stay signed in when they were never away"
+          (let [who (session-of! store cy-uid)]
+            (is (= [] (follow! [(entry "di") (entry "cy" {:id "x-cy-3"})])))
+            (is (= cy-uid (who)))
+            (is (= [] @told))
+            (is (= [] (follow! [(entry "di")])))
+            (is (= [] (follow! [(entry "di") (entry "cy" {:id "x-cy-4"})])))
+            (is (some? (accounts/active store cy-uid)))))))))
+
+
+(deftest the-same-directory-again
+  (with-reading
+    (fn [store follow! _ scim]
+      (follow! [(entry "cy") (entry "di")])
+      (follow! [(entry "cy")])
+      (let [uids   (map #(uid-of store %) ["cy@example.com" "di@example.com"])
+            saved  (fn [] (mapv #(get-in (scim :get (str "/Users/" %)) [:body "meta" "lastModified"]) uids))
+            before (saved)]
+        (Thread/sleep 5)
+        (testing "writes nothing, neither of who is there nor of who is not"
+          (follow! [(entry "cy")])
+          (is (= before (saved))))))))
+
+
+(deftest someone-whom-another-directory-took-away
+  (with-reading
+    (fn [store follow! _ scim]
+      (follow! [(entry "cy") (entry "di")])
+      (let [cy-uid (uid-of store "cy@example.com")]
+        (scim :patch (str "/Users/" cy-uid) (patch {:op "replace" :value {:active false}}))
+        (is (nil? (accounts/active store cy-uid)))
+        (testing "is back when they are in this one"
+          (is (= [] (follow! [(entry "cy") (entry "di")])))
+          (is (some? (accounts/active store cy-uid))))))))
+
+
+(deftest an-address-that-someone-else-had
+  (with-reading
+    (fn [store follow! _ _]
+      (follow! [(entry "cy") (entry "di")])
+      (let [[cy-uid di-uid] (map #(uid-of store %) ["cy@example.com" "di@example.com"])
+            names #(map (comp :user/display-name (partial accounts/active store)) [cy-uid di-uid])]
+        (testing "gives nobody the account of someone who is still there"
+          (is (= [{:external-id "x-eve" :why "Another person has this email address."}]
+                 (follow! [(entry "cy") (entry "di") (entry "eve" {:email "di@example.com"})])))
+          (is (= ["The cy" "The di"] (names))))
+        (testing "does not keep the account of who is gone, when someone who was there takes it"
+          (is (= ["x-cy"] (map :external-id (follow! [(entry "cy" {:email "di@example.com"})]))))
+          (is (= ["The cy" nil] (names))))))))
+
+
+(deftest someone-whom-an-administrator-took-away
+  (with-reading
+    (fn [store follow! _ _]
+      (follow! [(entry "cy")])
+      (let [cy-uid (uid-of store "cy@example.com")
+            here?  #(some? (accounts/active store cy-uid))]
+        (jdbc/with-transaction [tx (:datasource store)]
+                               (accounts/remove! tx "root" cy-uid))
+        (testing "stays away while the directory has them, also when it changes something"
+          (is (= [] (follow! [(entry "cy")])))
+          (is (= [] (follow! [(entry "cy" {:display-name "Cyra" :email "cyra@example.com"})])))
+          (is (not (here?)))
+          (is (= cy-uid (uid-of store "cyra@example.com"))))
+        (testing "is back when they left the directory and came back"
+          (follow! [(entry "di")])
+          (is (not (here?)))
+          (follow! [(entry "di") (entry "cy")])
+          (is (here?)))))))
+
+
+(deftest what-is-wrong-with-a-directory
+  (with-reading
+    (fn [store follow! told _]
+      (follow! [(entry "root") (entry "cy")] {:id "g" :name "Staff" :member-ids ["x-cy"]})
+      (let [cy-uid (uid-of store "cy@example.com")]
+        (testing "is that nobody is in it, and nothing changes"
+          (is (= [{:external-id nil :why "There is nobody in the directory, so nothing was changed."}] (follow! [])))
+          (is (= [true ["Staff"] []] [(some? (accounts/active store cy-uid)) (provider-groups/of store cy-uid) @told])))
+        (testing "is told of each, and stops nothing else"
+          (is (= #{{:external-id "x-cy" :why "Athens needs the email address of this person."}
+                   {:external-id "x-eve" :why "Athens needs the email address of this person."}
+                   {:external-id "x-root" :why "This is the last active administrator of Athens. Make someone else one first."}
+                   {:external-id "x-di2" :why "Another person has this email address."}}
+                 (set (follow! [(entry "cy" {:email nil}) (entry "eve" {:user-name "eve" :email nil})
+                                (entry "di") (entry "di2" {:email "di@example.com"}) (entry "fay")]))))
+          (is (= [true true true] (map #(some? (accounts/active store (uid-of store %))) ["cy@example.com" "di@example.com" "fay@example.com"])))
+          (is (some? (accounts/active store "root")))))))
+  (testing "is that there is no first account yet"
+    (helpers/with-store
+      (fn [store]
+        (is (= [{:external-id nil :why "Athens has no account yet. Make the first one with the setup token."}]
+               (provisioning/follow! store {} {:people [(entry "cy")] :groups []})))
+        (is (not (accounts/any? store)))))))
+
+
+(deftest groups-that-athens-reads
+  (with-reading
+    (fn [store follow! told _]
+      (let [people [(entry "cy") (entry "di")]
+            _      (follow! people)
+            [cy-uid di-uid] (map #(uid-of store %) ["cy@example.com" "di@example.com"])
+            graph  (:graph/uid (graph-access/make! store "root" "athens" {:name "Plans" :color :blue}))
+            _      (graph-access/add-group! store "root" graph "Staff")
+            in?    #(mapv (partial graph-access/in? store graph) [cy-uid di-uid])]
+        (testing "let their people into the graphs that they open, and leave out strangers"
+          (is (= [] (follow! people {:id "g" :name "Staff" :member-ids ["x-cy" "x-nobody"]})))
+          (is (= [true false] (in?)))
+          (is (= [[:moved graph #{"root"} #{"root" cy-uid}]] @told)))
+        (testing "change nothing when nothing changed"
+          (follow! people {:id "g" :name "Staff" :member-ids ["x-cy"]})
+          (is (= [] @told)))
+        (testing "get and lose people"
+          (follow! people {:id "g" :name "Staff" :member-ids ["x-di"]})
+          (is (= [false true] (in?))))
+        (testing "open the same graphs under another name"
+          (follow! people {:id "g" :name "Crew" :member-ids ["x-di"]})
+          (is (= [[false true] ["Crew"]] [(in?) (provider-groups/of store di-uid)])))
+        (testing "are the same with a new id and the old name"
+          (follow! people {:id "g2" :name "Crew" :member-ids ["x-di"]})
+          (is (= [[false true] [[:moved graph #{"root" di-uid} #{"root" di-uid}]]] [(in?) @told])))
+        (testing "can have the name of one that is gone"
+          (follow! people {:id "g2" :name "Crew" :member-ids ["x-di"]} {:id "h" :name "Board" :member-ids ["x-cy"]})
+          (is (= [] (follow! people {:id "h" :name "Crew" :member-ids ["x-cy"]})))
+          (is (= [true false] (in?))))
+        (testing "are refused with the name of another, which stops no other"
+          (is (= [{:external-id "i" :why "Another one here has this name, address or id already."}]
+                 (follow! people {:id "h" :name "Crew" :member-ids ["x-cy"]} {:id "i" :name "Crew" :member-ids ["x-di"]} {:id "j" :name "New" :member-ids ["x-di"]})))
+          (is (= [[true false] ["New"]] [(in?) (provider-groups/of store di-uid)])))
+        (testing "can be chosen from by an administrator, also a new one with nobody in it"
+          (follow! people {:id "h" :name "Crew" :member-ids ["x-cy"]} {:id "k" :name "Empty" :member-ids []})
+          (is (= ["Crew" "Empty"] (graph-access/groups-to-choose store "root"))))
+        (testing "open nothing once they are gone"
+          (is (= [] (follow! people)))
+          (is (= [[false false] []] [(in?) (provider-groups/of store cy-uid)])))))))

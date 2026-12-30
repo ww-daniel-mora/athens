@@ -471,7 +471,7 @@
           [:instanceFeatures instance-features]
           [:oidcEnabled {:description "Whether people can sign in with another service."} :boolean]
           [:groupsEnabled {:description "Whether that service, or a directory, says what groups people are in."} :boolean]
-          [:directoryEnabled {:description "Whether a directory says with SCIM who has an account and what groups there are."} :boolean]
+          [:directoryEnabled {:description "Whether a directory says, with SCIM or LDAP, who has an account and what groups there are."} :boolean]
           [:signUpEnabled {:description "Whether everyone whom that service lets in gets an account when they first sign in."} :boolean]
           [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]
           [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]

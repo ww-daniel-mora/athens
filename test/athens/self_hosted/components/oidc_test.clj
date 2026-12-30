@@ -62,7 +62,17 @@
     (testing "is not a directory without a token"
       (doseq [token [nil "" " "]]
         (is (nil? (source {:scim {:token token}})))
-        (is (= :sign-in (source {:scim {:token token} :oidc {:groups-claim "groups"}})))))))
+        (is (= :sign-in (source {:scim {:token token} :oidc {:groups-claim "groups"}})))))
+    (testing "is a directory that Athens reads, when it has an address"
+      (is (= :directory (source {:ldap {:url "ldap://localhost"} :oidc {:groups-claim "groups"}})))
+      (is (nil? (source {:ldap {:url " " :minutes 5}}))))))
+
+
+(deftest there-is-one-directory
+  (let [directory #(sut/directory {:config %})]
+    (is (= [:scim :ldap nil] (map directory [{:scim {:token "t"} :ldap {:url nil}} {:scim {:token nil} :ldap {:url "ldap://localhost"}} {}])))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Only one of :scim and :ldap"
+          (directory {:scim {:token "t"} :ldap {:url "ldap://localhost"}})))))
 
 
 (defn- started

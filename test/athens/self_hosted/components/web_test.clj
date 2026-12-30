@@ -14,6 +14,7 @@
     [athens.features.graph-access.core :as graph-access]
     [athens.features.meaning.core      :as meaning]
     [athens.features.membership.core   :as membership]
+    [athens.lib.ldap.core              :as ldap]
     [athens.self-hosted.clients        :as clients]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web :as web]
@@ -73,13 +74,14 @@
   "A real, fully-wired WebServer component - the same record production
   boots, component/start/stop called directly rather than via a full
   system (oidc is safe as {} at construction time)."
-  [metrics-config http-port & [{:keys [meaning oidc scim]}]]
+  [metrics-config http-port & [{:keys [meaning oidc scim ldap]}]]
   (component/start
     (web/map->WebServer
       {:config     {:config {:in-memory? true
                              :http       {:port http-port}
                              :metrics    metrics-config
-                             :scim       scim}}
+                             :scim       scim
+                             :ldap       ldap}}
        :graphs     {:first-graph {:datascript {:conn (common-db/create-conn)}
                                   :op-log     (op-log-helpers/new-op-log)
                                   :meaning    {:meaning meaning}}}
@@ -383,7 +385,7 @@
   "Goes through the whole server as Ann: to `start`, to the provider and back. Returns where
   the browser ends, and the uids that were welcomed. `oidc` is added to the configuration.
   `named` is what the provider calls her, and `conn` has the first graph."
-  [oidc start query & [{:keys [named conn scim] :or {named "Ann" conn (common-db/create-conn)}}]]
+  [oidc start query & [{:keys [named conn scim ldap] :or {named "Ann" conn (common-db/create-conn)}}]]
   (let [welcomed (atom [])
         profile  {:authorize-uri "https://idp.example.com/authorize" :access-token-uri "https://idp.example.com/token"
                   :client-id "id" :client-secret "secret" :scopes [:openid]
@@ -393,7 +395,7 @@
       (let [handler  (web/make-handler
                        {:graphs            {:first-graph {:datascript {:conn conn}
                                                           :op-log     (op-log-helpers/new-op-log)}}
-                        :config            {:config {:in-memory? true :scim scim :oidc (merge {:issuer "https://idp.example.com"} oidc)}}
+                        :config            {:config {:in-memory? true :scim scim :ldap ldap :oidc (merge {:issuer "https://idp.example.com"} oidc)}}
                         :metrics           {:registry (test-registry)}
                         :secure-store      *secure-store*
                         :invitation-mailer (mailer/map->SmtpInvitationMailer {:smtp-config {:enabled? false}})
@@ -488,6 +490,22 @@
   (testing "and that person signs in to it, without an invite"
     (is (= {:ends-at "/" :welcomed []} (signs-in-at-the-provider {} "/oidc/login" nil {:scim {:token "the-token"}})))
     (is (= ["Ann Ä" "ann@work.example.com"] ((juxt :user/display-name :user/email) (ann))))))
+
+
+(deftest athens-reads-a-directory
+  (helpers/bootstrap-admin! *secure-store*)
+  (let [settings {:url "ldap://localhost" :minutes 5}]
+    (with-redefs [ldap/reader (fn [_] (constantly {:people [{:id "x-ann" :user-name "ann" :email "ann@example.com" :display-name "Ann Ä"}] :groups []}))]
+      (let [server (test-webserver {:enabled? false :port 0 :token nil} 18398 {:ldap settings})]
+        (try
+          (testing "from the start of the server"
+            (is (helpers/soon? #(= "Ann Ä" (:user/display-name (accounts/of-address *secure-store* "ann@example.com"))))))
+          (testing "and answers no other"
+            (is (= 404 (:status (get-request 18398 "/scim/v2/Users" {"Authorization" "Bearer "})))))
+          (finally (component/stop server)))))
+    (testing "and that person signs in to their account, without an invite, by their address"
+      (is (= {:ends-at "/" :welcomed []} (signs-in-at-the-provider {} "/oidc/login" nil {:ldap settings})))
+      (is (= "Ann Ä" (:user/display-name (ann)))))))
 
 
 (deftest without-a-token-there-is-no-directory

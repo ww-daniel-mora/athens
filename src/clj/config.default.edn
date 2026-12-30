@@ -81,6 +81,20 @@
  ;; which the directory knows someone, its externalId. Without it that is the subject.
  :scim       {:token    nil
               :id-claim nil}
+ ;; Lets Athens read an LDAP directory, such as LLDAP or OpenLDAP, every few :minutes, so that
+ ;; it says who has an account and what groups there are. Off without a :url, such as
+ ;; ldaps://ldap.example.com. Not together with :scim. Athens never writes to the directory.
+ ;; The :password of :bind-dn can come from LDAP_PASSWORD. Everyone whom :people-filter finds
+ ;; below :base-dn gets an account. :id-attribute has the id of a person or group, which stays
+ ;; the same when they get another name.
+ :ldap       {:url           nil
+              :bind-dn       nil
+              :password      nil
+              :base-dn       nil
+              :people-filter "(objectClass=person)"
+              :group-filter  "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
+              :id-attribute  "entryUUID"
+              :minutes       5}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }

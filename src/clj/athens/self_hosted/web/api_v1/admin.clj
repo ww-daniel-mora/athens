@@ -252,7 +252,7 @@
     {:get {:openapi     {:operationId "listDirectoryGroups"}
            :tags        ["Graphs"]
            :summary     "The groups of the directory, by name. For an admin"
-           :description "All that the directory sent with SCIM, also those that nobody here is in. None without a directory, as single sign-on only says what groups one person is in."
+           :description "All that Athens knows from the directory, with SCIM or LDAP, also those that nobody here is in. None without a directory, as single sign-on only says what groups one person is in."
            :parameters  {:query collection/query}
            :responses   (merge {200 {:body (collection/of v1-schema/group)}} (v1-schema/problems 403))
            :handler     (list-handler "directory groups" :group/name :string compare

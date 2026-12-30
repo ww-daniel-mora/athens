@@ -73,7 +73,7 @@ export interface paths {
         };
         /**
          * The groups of the directory, by name. For an admin
-         * @description All that the directory sent with SCIM, also those that nobody here is in. None without a directory, as single sign-on only says what groups one person is in.
+         * @description All that Athens knows from the directory, with SCIM or LDAP, also those that nobody here is in. None without a directory, as single sign-on only says what groups one person is in.
          */
         get: operations["listDirectoryGroups"];
         put?: never;
@@ -1405,7 +1405,7 @@ export interface components {
                 /** @description The name of the language model. */
                 model: string;
             } | null;
-            /** @description Whether a directory says with SCIM who has an account and what groups there are. */
+            /** @description Whether a directory says, with SCIM or LDAP, who has an account and what groups there are. */
             directoryEnabled: boolean;
             /** @description Whether that service, or a directory, says what groups people are in. */
             groupsEnabled: boolean;

@@ -97,3 +97,34 @@
   (when-some [{old-name :name} (one store group-uid)]
     (changing! store tell old-name nil #(queries/delete-group! % {:group_uid group-uid}))
     true))
+
+
+;; For a directory that is read again and again
+
+(defn- take-over!
+  [store tell {:keys [external-id] :as group} by-external-id by-name present?]
+  (let [same-name (get by-name (:name group))
+        known     (or (get by-external-id external-id)
+                      (when-not (present? (:external-id same-name))
+                        same-name))
+        said      (juxt :external-id :name (comp set :member-ids))]
+    (cond
+      (nil? known)                  (add! store tell group)
+      (= (said group) (said known)) nil
+      :else                         (replace! store tell (assoc group :id (:id known))))))
+
+
+(defn follow!
+  "Makes these the groups that the directory has. The `:member-ids` are uids of accounts.
+  Returns the refusals, each with an `:external-id` and `:why`. Those that are gone go
+  first, as another can have their name now. A new one with the name of one that is gone
+  takes its place, so that nobody loses a graph in between."
+  [store tell found]
+  (let [here           (all store)
+        present?       (into #{} (map :external-id) found)
+        by-external-id (into {} (comp (filter :external-id) (map (juxt :external-id identity))) here)
+        by-name        (into {} (map (juxt :name identity)) here)
+        new-name?      (into #{} (comp (remove (comp by-external-id :external-id)) (map :name)) found)
+        gone           (remove #(or (present? (:external-id %)) (new-name? (:name %))) here)]
+    (into (refusal/each gone :external-id #(remove! store tell (:id %)))
+          (refusal/each found :external-id #(take-over! store tell % by-external-id by-name present?)))))

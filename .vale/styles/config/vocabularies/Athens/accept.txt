@@ -10,3 +10,5 @@ Authelia
 Authentik
 Okta
 Entra
+LLDAP
+OpenLDAP

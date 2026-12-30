@@ -80,3 +80,9 @@
   (jdbc/execute-one! (:datasource store)
                      ["UPDATE account_groups SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', expires_at, ?)"
                       (str "-" (long (* 86400 days)) " seconds")]))
+
+
+(defn soon?
+  "Whether `f` returns something true within ten seconds, for what happens on another thread."
+  [f]
+  (boolean (some (fn [_] (or (f) (Thread/sleep 50))) (range 200))))

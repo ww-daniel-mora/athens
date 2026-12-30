@@ -132,7 +132,8 @@ access to the graph follows.
 
 5. Open the graph, go to **Settings** > **People**, and select **Add a group**. You can add the groups that
    you're in. An administrator who owns the graph can add any group by its name. With a
-   [directory](/athens/configuration/directory/), they pick it from a list.
+   directory over [SCIM](/athens/configuration/directory/) or [LDAP](/athens/configuration/ldap/), they
+   pick it from a list.
 
 </Steps>
 
@@ -210,7 +211,8 @@ use groups. If you remove it later, everyone loses what a group gave them when A
 <Setting type="string" />
 
 The name of the group whose members are administrators of Athens. It needs
-[:groups-claim](#groups-claim) or a [directory](/athens/configuration/directory/).
+[:groups-claim](#groups-claim), or a directory that Athens knows by [SCIM](/athens/configuration/directory/)
+or [LDAP](/athens/configuration/ldap/).
 
 ### :resource
 

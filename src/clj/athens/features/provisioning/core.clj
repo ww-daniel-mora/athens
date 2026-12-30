@@ -1,21 +1,28 @@
 (ns athens.features.provisioning.core
-  "A directory, such as Okta or Microsoft Entra, that says with SCIM who has an account and
-  what groups there are.
+  "A directory that says who has an account and what groups there are. It calls Athens with
+  SCIM, as Okta and Microsoft Entra do, see `handler`. Or Athens reads it, see `follow!`.
+  An installation has one directory.
 
-  The directory sees everyone with an account, also those who were here before it. What it
-  says about someone counts from then on: their name, their email address, and whether their
-  account is active. It never sees a password, and never signs anybody in.
+  What it says about someone counts from then on: their name, their email address, and
+  whether their account is active. It never sees a password, and never signs anybody in.
 
   Its groups give people what `athens.features.provider-groups.core` says, while they count."
   (:require
+    [athens.features.accounts.core            :as accounts]
     [athens.features.provisioning.impl.groups :as groups]
     [athens.features.provisioning.impl.people :as people]
     [athens.lib.scim.core                     :as scim]))
 
 
+(defn- as-person
+  [{:keys [id] :as person}]
+  (-> person (dissoc :id) (assoc :external-id id)))
+
+
 (defn handler
   "Returns the Ring handler of what a directory asks, see `athens.lib.scim.core/handler`.
-  `token` is what the directory has to send.
+  `token` is what the directory has to send. It sees everyone with an account, also those who
+  were here before it.
 
   - A new person gets an account, as a member, that waits for their first sign-in: see
     `of-identity!`. Someone whose address has an account already keeps that one, and only
@@ -50,6 +57,44 @@
                  :add!     #(groups/add! store tell %)
                  :replace! #(groups/replace! store tell %)
                  :remove!  #(groups/remove! store tell %)}))
+
+
+(defn follow!
+  "Makes the accounts and groups those that a directory has now. `directory` is everything in
+  it, as `athens.lib.ldap.core/reader` reads it. `tell` is as in `handler`, and so is what
+  happens to people and groups, but for this:
+
+  - Someone who is not in the directory any more has their account taken away. When they are
+    in it again, also with another id and the same address, they have the account back.
+  - An account that the directory never had stays as it is.
+  - Someone whom an administrator took away here stays away, until they have left the
+    directory and come back.
+  - A group is new when neither its id nor its name was there before.
+
+  Changes nothing when there is nobody in `directory`, which is more likely a mistake than a
+  company without people, and before there is a first account.
+
+  What is refused stops nothing else. Returns the refusals, each a map with `:external-id`,
+  the id in the directory, or nil when it is about everything, and `:why`, a sentence without
+  anybody's name. Calling it again with the same directory changes nothing, and returns the
+  same refusals."
+  [store tell {:keys [people] :as directory}]
+  (cond
+    (empty? people)
+    [{:external-id nil :why "There is nobody in the directory, so nothing was changed."}]
+
+    (not (accounts/any? store))
+    [{:external-id nil :why "Athens has no account yet. Make the first one with the setup token."}]
+
+    :else
+    (let [refused (people/follow! store tell (map as-person people))
+          uid-of  (people/uids store)]
+      (into refused
+            (groups/follow! store tell
+                            (for [{:keys [id member-ids] group-name :name} (:groups directory)]
+                              {:external-id id
+                               :name        group-name
+                               :member-ids  (keep uid-of member-ids)}))))))
 
 
 (defn of-identity!
