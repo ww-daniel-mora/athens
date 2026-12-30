@@ -52,7 +52,7 @@
             (problem/problem 415 :unsupported-media-type (str "A recording has one of these types: " (string/join ", " (sort (keys endings))) "."))
 
             :else
-            (ai-job/answer places "speech service" #(transcribe service tempfile ending)))
+            (ai-job/answer places "speech service" #(some->> (transcribe service tempfile ending) (hash-map :text))))
           (finally
             (some-> tempfile (io/delete-file true))))))))
 

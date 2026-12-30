@@ -719,6 +719,21 @@
     (is (= [false false false false] (enabled {:transcription {:url "" :model ""} :text-cleanup {:url "" :model ""} :embeddings {:url "" :model ""}})))))
 
 
+(deftest the-session-says-who-answers-questions
+  (let [admin (helpers/bootstrap-admin! *secure-store*)
+        ask   (fn [settings]
+                (let [handler (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
+                                                   (assoc-in in-memory-config [:config :language-model] settings)
+                                                   (test-asset-store) *secure-store* (disabled-mailer))]
+                  (get-in (request! handler :get "/api/v1/auth/session" {:session {:user/uid (:user/uid admin)}}) [:body :ask] :none)))
+        all   {:url "https://llm.example.com:8443/v1" :model "small" :key "secret" :ask? true :mcp-url "http://mcp/mcp"}]
+    (testing "with the model and where it runs, and no key or path"
+      (is (= {:model "small" :host "llm.example.com"} (ask all))))
+    (testing "or with nil when the model, the switch or the MCP server is missing"
+      (doseq [missing [{:url ""} {:ask? false} {:mcp-url nil}]]
+        (is (nil? (ask (merge all missing))) missing)))))
+
+
 (deftest v1-auth-session-discovery-advertises-smtp-capability
   (testing "SMTP capability is derived from the injected InvitationMailer,
             not re-parsed from env - covers both the 401 (no session) and

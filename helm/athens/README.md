@@ -26,7 +26,7 @@ The chart can run more services beside Athens. Each file in [`values/`](values) 
 |---|---|---|
 | none | Athens and Fluree | 5 GiB |
 | `dictation.yaml` | Dictation | 6.5 GiB |
-| `self-hosted.yaml` | Dictation, search by meaning, and the language model. No note leaves the cluster. It needs an x86-64 node | 12.5 GiB |
+| `self-hosted.yaml` | Dictation, search by meaning, and the language model with Ask. No note leaves the cluster. It needs an x86-64 node | 12.5 GiB |
 
 ```sh
 helm install athens oci://ghcr.io/ww-daniel-mora/charts/athens --devel --namespace athens --create-namespace \
@@ -107,6 +107,7 @@ OpenAI's API:
 |---|---|---|
 | Clean up corrects a block, and Summarize says it in a sentence or two | `languageModel.textCleanup`, on | The blocks that people use them on |
 | After a dictation, Athens suggests new pages, for example for a person or a book | `languageModel.pageSuggestions`, off | Every dictated text |
+| Ask answers a question from the notes, and says from which blocks | `languageModel.ask`, off. Also needs `mcp.enabled` | Each question, and the blocks and pages that fit it |
 
 All of them are off until you do one of these:
 
@@ -121,6 +122,9 @@ Small models lose details: with 3 to 4 billion parameters, some cleaned up texts
 without something that they said. Undo brings the old text back. For new pages they do
 better. In a test with 14 short notes, Qwen3 found 16 of 17 names, and 2 of its other
 suggestions were useless.
+
+For Ask, turn on the search by meaning too. Without it, Athens looks for the words of the
+question only. Each person has Ask in the graphs that they opened to agents.
 
 A model that thinks before it answers can take longer than `languageModel.timeoutMs`. The
 server of this chart does not let it think. In a server of your own, turn that off.
@@ -317,8 +321,9 @@ Kubernetes: `>=1.29.0-0`
 | ingress.hosts | list | `[{"host":"chart-example.local","paths":[{"path":"/","pathType":"Prefix"}]}]` | hosts and paths |
 | ingress.tls | list | `[]` | TLS secrets and hosts |
 | languageModel.apiKeyKey | string | `"api-key"` | key of the key in the secret |
+| languageModel.ask | bool | `false` | offer Ask, which answers questions from the notes; the model gets each question and the blocks that fit it. Needs `mcp.enabled` |
 | languageModel.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
-| languageModel.model | string | `""` | name of the model; required with `url` |
+| languageModel.model | string | `""` | name of the model, which people see under an answer; required with `url`, and else the file name in `server.modelUrl` |
 | languageModel.pageSuggestions | bool | `false` | suggest new pages after a dictation; the model gets every dictated text |
 | languageModel.server.affinity | object | `{}` | affinity for scheduling |
 | languageModel.server.contextSize | int | `8192` | how long a text and its answer can be together, in tokens, which are words or parts of words; more take more memory |

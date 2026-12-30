@@ -7,7 +7,7 @@
   `:oidc`, and `:user/status` is the state of the account.
 
   A service is one of `:single-sign-on`, `:email`, `:dictation`, `:search-by-meaning`,
-  `:text-cleanup` and `:page-suggestions`.
+  `:text-cleanup`, `:page-suggestions` and `:ask`.
 
   The parts are a map from `:queries`, `:reactions`, `:notifications`, `:properties`,
   `:cover-photo` and `:comments` to whether that part is on.
@@ -72,6 +72,17 @@
    (boolean (get (::services db) service))))
 
 
+(rf/reg-sub ::who-answers (fn [db _] (:ask (::services db))))
+
+
+(defn who-answers
+  "Returns who answers questions about the notes, or nil when nobody does. It is a map with
+  the name of the language model at `:model`, and the name of the computer that it runs on
+  at `:host`. A view that calls this updates when the answer changes."
+  []
+  @(rf/subscribe [::who-answers]))
+
+
 (rf/reg-sub ::parts (fn [db _] (::parts db)))
 
 
@@ -114,9 +125,10 @@
   the account as `:user`, the parts as `:instance-features`, and for each service whether
   it is there, as `:oidc-enabled`, `:smtp-enabled`, `:transcription-enabled`,
   `:search-by-meaning-enabled`, `:text-cleanup-enabled` and `:page-suggestions-enabled`.
+  `:ask` is what `who-answers` returns.
   It replaces all that the server said before."
   [db {:keys [user instance-features oidc-enabled smtp-enabled transcription-enabled
-              search-by-meaning-enabled text-cleanup-enabled page-suggestions-enabled]}]
+              search-by-meaning-enabled text-cleanup-enabled page-suggestions-enabled ask]}]
   (-> db
       (assoc ::status :signed-in
              ::account user
@@ -126,7 +138,8 @@
                       :dictation         transcription-enabled
                       :search-by-meaning search-by-meaning-enabled
                       :text-cleanup      text-cleanup-enabled
-                      :page-suggestions  page-suggestions-enabled})))
+                      :page-suggestions  page-suggestions-enabled
+                      :ask               ask})))
 
 
 (defn signed-out
