@@ -27,6 +27,9 @@ that changes.
 - People of a group are members, never owners. An owner is added by hand, so a change at the
   provider cannot leave a graph without one.
 - Who is in through a group is worked out each time. It is not copied to the list of members.
+- `:join-first-graph? false` keeps new accounts out of the first graph. Otherwise the only way
+  to let a group into one graph would also open the first one to it. Any value other than
+  `true` keeps them out, so a mistake does not open it.
 - Groups count for seven days, and so does the session that brought them. The browser then
   goes to the provider by itself, once, and comes back to the same place.
 - `:admin-group` makes the people of one group administrators. They do not count as the last

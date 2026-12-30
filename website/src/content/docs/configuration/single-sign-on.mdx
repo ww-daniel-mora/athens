@@ -88,7 +88,7 @@ Your other graphs stay closed to them. An owner can add people to those by email
 :::caution[Everyone can read and write in the first graph]
 Everyone whom your provider lets in can read and change everything in the first graph, including what is
 already there. Don't turn this on if that graph contains private notes, or if anyone can register at your
-provider.
+provider. To keep new people out of it, set [:join-first-graph?](#join-first-graph) to `false`.
 :::
 
 To remove someone, revoke their account in Athens too. If you remove them only at the provider, they stay
@@ -125,6 +125,8 @@ access to the graph follows.
 </Steps>
 
 People in the group need an account in Athens first. See [Choose who gets an account](#choose-who-gets-an-account).
+To let people in for the graphs of their groups only, turn on [:allow-sign-up?](#allow-sign-up) and set
+[:join-first-graph?](#join-first-graph) to `false`.
 
 Someone from a group is a member of the graph. To make them an owner, use the menu next to their name. An
 owner stays in the graph, whatever groups they're in.
@@ -175,6 +177,14 @@ groups, add the scope for them.
 
 Creates an account for everyone who signs in at the provider, without an invitation, and lets them read
 and write in the first graph. Any value other than `true` leaves it off.
+
+### :join-first-graph?
+
+<Setting type="boolean" default="true" />
+
+Whether people who get an account through [:allow-sign-up?](#allow-sign-up) join the first graph. Set it to
+`false` if the first graph is private. New people then see only the graphs that an owner opens to them or to
+one of their [groups](#open-graphs-to-groups). It doesn't change who is in the first graph already.
 
 ### :groups-claim
 

@@ -46,7 +46,8 @@ turns it on.
 - The provider must say that the email address is verified. Owners find people by their
   address, so nobody may claim that of someone else.
 - The account is a member of Athens and of the first graph, the one that every server has.
-  It is in no other graph until an owner adds it. Like every account, it can make graphs of
+  With `:join-first-graph? false` it is not in the first graph.
+  It is in no other graph until an owner adds it or lets in one of its groups. Like every account, it can make graphs of
   its own.
 - An owner can take someone out of the first graph. Signing in again does not bring them
   back.

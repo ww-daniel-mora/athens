@@ -41,7 +41,7 @@
 
 
 (defn- complete-or-login!
-  [store {:keys [issuer sign-up? welcome!]} invite-token {:keys [email email-verified? name subject]}]
+  [store {:keys [issuer sign-up? first-graph? welcome!]} invite-token {:keys [email email-verified? name subject]}]
   (or (accounts/of-identity store issuer subject)
       (let [claim {:email           email
                    :email-verified? email-verified?
@@ -51,7 +51,7 @@
                    :subject         subject}]
         (when-some [user (cond
                            invite-token (membership/accept! store invite-token claim)
-                           sign-up?     (membership/sign-up! store claim))]
+                           sign-up?     (membership/sign-up! store claim first-graph?))]
           (welcome! store (:user/uid user))
           user))))
 
@@ -160,6 +160,7 @@
   - `:issuer`, the address that names the provider
   - `:sign-up?`, whether someone without an account and an invite gets an account, as
     `membership/sign-up!` makes it. An invite that does not work is still refused.
+  - `:first-graph?`, whether such an account is in the first graph
   - `:welcome!`, a function of the store and the uid of each new account
   - `:remember-groups!`, a function of the store, the uid of an account and the names of its
     groups, called at each sign-in where the provider says them. It has to do what

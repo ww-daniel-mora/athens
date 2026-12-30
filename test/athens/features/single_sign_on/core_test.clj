@@ -154,7 +154,7 @@
 
 
 (deftest nobody-is-signed-in-when-the-provider-does-not-say-who-it-was
-  (let [routes   (single-sign-on/routes nil {:provider (constantly {}) :who-signed-in (constantly nil)} {:issuer issuer :sign-up? true})
+  (let [routes   (single-sign-on/routes nil {:provider (constantly {}) :who-signed-in (constantly nil)} {:issuer issuer :sign-up? true :first-graph? true})
         response (routes {:request-method :get :uri "/oidc/complete" :session {:user/uid "someone" :oidc/connect-until 1}})]
     (is (= "unavailable" (outcome response)))
     (is (= {:user/uid "someone"} (:session response)))))
@@ -214,7 +214,7 @@
                           (merge {:issuer issuer :welcome! (fn [a-store uid] (swap! welcomed conj [a-store uid]))} settings))
                         {:request-method :get :uri "/oidc/complete" :session session
                          :oauth2/access-tokens {:oidc {:token subject}}}))
-            open     (partial return {:sign-up? true} {})
+            open     (partial return {:sign-up? true :first-graph? true} {})
             account  #(accounts/of-identity store issuer %)]
         (testing "waits for the first account"
           (is (= "not-set-up" (outcome (open "new"))))
@@ -257,7 +257,7 @@
               (is (= subject (:user/display-name (account subject))))))
           (testing "does not stand in for an invite that does not work"
             (reset! who {:email "c@example.com" :email-verified? true :name "C"})
-            (is (= "not-invited" (outcome (return {:sign-up? true} {:oidc/invite-token "athens_inv_old"} "c"))))
+            (is (= "not-invited" (outcome (return {:sign-up? true :first-graph? true} {:oidc/invite-token "athens_inv_old"} "c"))))
             (is (nil? (account "c")))))))))
 
 
@@ -270,7 +270,7 @@
                          ((single-sign-on/routes
                             store
                             {:provider (constantly {}) :who-signed-in (constantly (merge {:email "new@example.com" :email-verified? true :name "New"} identity))}
-                            {:issuer issuer :sign-up? true :welcome! (fn [_ _])
+                            {:issuer issuer :sign-up? true :first-graph? true :welcome! (fn [_ _])
                              :remember-groups! (fn [_ who groups] (swap! remembered conj [who groups]))})
                           {:request-method :get :uri "/oidc/complete" :session session
                            :oauth2/access-tokens {:oidc {:token "t"}}}))

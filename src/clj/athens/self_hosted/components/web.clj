@@ -466,10 +466,11 @@
         {:keys [ws api]} (graph-handler first-graph)]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
-                          (let [{:keys [issuer allow-sign-up?]} (-> config :config :oidc)]
+                          (let [{:keys [issuer allow-sign-up? join-first-graph?] :or {join-first-graph? true}} (-> config :config :oidc)]
                             (single-sign-on/routes secure-store oidc {:issuer   issuer
                                                                       ;; A text such as "false" lets nobody in.
                                                                       :sign-up? (true? allow-sign-up?)
+                                                                      :first-graph? (true? join-first-graph?)
                                                                       :welcome! directory/welcome!
                                                                       :remember-groups! directory/remember-groups!}))
                           (web.errors/wrap-unavailable
