@@ -447,7 +447,11 @@
         {:keys [ws api]} (graph-handler first-graph)]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
-                          (single-sign-on/routes secure-store oidc (-> config :config :oidc :issuer) directory/welcome!)
+                          (let [{:keys [issuer allow-sign-up?]} (-> config :config :oidc)]
+                            (single-sign-on/routes secure-store oidc {:issuer   issuer
+                                                                      ;; A text such as "false" lets nobody in.
+                                                                      :sign-up? (true? allow-sign-up?)
+                                                                      :welcome! directory/welcome!}))
                           (web.errors/wrap-unavailable
                             (make-graphs-handler api secure-store (:read-access-token oidc) graphs
                                                  #(let [{:keys [ws api]} (graph-handler %)]

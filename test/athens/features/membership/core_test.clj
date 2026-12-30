@@ -471,10 +471,56 @@
           (doseq [k [:issuer :subject]]
             (is (= :invalid-oidc-identity (refused #(membership/accept! store "nothing" (assoc (sso "bad") k ""))))))
           (is (= :invalid-oidc-identity (refused #(membership/accept! store token (assoc (sso "new@example.com") :issuer nil))))))
+        (testing "refuses a claim without an address, as a link names none"
+          (is (= :invalid-email (refused #(membership/accept! store token (sso nil))))))
         (testing "makes an account that signs in with that identity"
           (let [account (membership/accept! store token (sso "new@example.com"))]
             (is (= :oidc (:user/auth-method account)))
             (is (= account (accounts/of-identity store "https://idp.example.com" "subject-9")))))))))
+
+
+(deftest signing-up
+  (with-people
+    (fn [store]
+      (let [account (membership/sign-up! store (sso " New@example.com "))]
+        (testing "makes an account that signs in with that identity"
+          (is (= account (accounts/of-identity store "https://idp.example.com" "subject-9")))
+          (is (= ["New@example.com" "Single" :oidc :active]
+                 ((juxt :user/email :user/display-name :user/auth-method :user/status) account))))
+        (testing "makes a member, whatever the claim says"
+          (is (= :member (:user/role account)))
+          (is (= :member (:user/role (membership/sign-up! store (assoc (sso "boss@example.com") :subject "boss" :role :admin))))))
+        (testing "puts the account in the first graph only, as a member"
+          (graph-access/make! store "root" "athens" {:name "Private" :color :red})
+          (is (= [["first" :member]] (map (juxt :graph/uid :graph/role) (graph-access/mine store (:user/uid account))))))
+        (testing "refuses an identity or an address that an account has"
+          (is (= :conflict (refused #(membership/sign-up! store (sso "another@example.com")))))
+          (is (= :conflict (refused #(membership/sign-up! store (assoc (sso "NEW@example.com") :subject "other"))))))
+        (testing "keeps out who was taken away, with the old identity and with the old address"
+          (membership/remove! store "root" (:user/uid account))
+          (is (= :conflict (refused #(membership/sign-up! store (sso "another@example.com")))))
+          (is (= :conflict (refused #(membership/sign-up! store (assoc (sso "new@example.com") :subject "other")))))
+          (is (nil? (accounts/of-identity store "https://idp.example.com" "subject-9"))))
+        (testing "needs a verified address, before everything else"
+          (doseq [verified [false nil]]
+            (is (= :unverified-oidc-email
+                   (refused #(membership/sign-up! store (assoc (sso "bad") :email-verified? verified :issuer "")))))))
+        (testing "makes no account when it cannot join the graph"
+          (with-redefs [graph-access/join! (fn [& _] (throw (ex-info "The disk is full" {})))]
+            (is (thrown-with-msg? Exception #"disk is full"
+                  (membership/sign-up! store (assoc (sso "x@example.com") :subject "other")))))
+          (is (nil? (accounts/of-identity store "https://idp.example.com" "other"))))
+        (testing "refuses what no account can have"
+          (is (= :invalid-email (refused #(membership/sign-up! store (assoc (sso nil) :subject "other")))))
+          (is (= :invalid-display-name
+                 (refused #(membership/sign-up! store (assoc (sso "x@example.com") :subject "other" :display-name " ")))))
+          (doseq [k [:issuer :subject]]
+            (is (= :invalid-oidc-identity (refused #(membership/sign-up! store (assoc (sso "x@example.com") k ""))))))))))
+  (testing "never makes the first account, which is an admin"
+    (helpers/with-store
+      (fn [store]
+        (is (= :no-first-account (refused #(membership/sign-up! store (sso "new@example.com")))))
+        (is (not (accounts/any? store)))))))
 
 
 (deftest which-refusal-of-a-claim-comes-first

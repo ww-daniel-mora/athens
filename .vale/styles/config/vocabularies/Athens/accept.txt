@@ -6,3 +6,5 @@ Groq
 ggml
 [Nn]amespaces?
 unindent
+Authelia
+Authentik

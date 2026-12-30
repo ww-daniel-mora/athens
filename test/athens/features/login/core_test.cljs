@@ -145,6 +145,9 @@
    "cancelled"       ["error" "Single sign-on" "Single sign-on was cancelled."]
    "unavailable"     ["error" "Single sign-on" "The single sign-on service does not answer. Try again later."]
    "missing-invite"  ["error" "Single sign-on" "This invite link is not complete. Ask for a new one."]
+   "unverified-address" ["error" "Single sign-on" "The single sign-on service has not confirmed your email address, so you did not get an account. Confirm it there, then try again."]
+   "address-taken"   ["error" "Single sign-on" "An account here already has your email address. If it is yours and has a password, log in with it and connect single sign-on in Settings. If not, ask an admin."]
+   "not-set-up"      ["error" "Single sign-on" "This Athens has no admin yet. Create that account first."]
    "not-invited"     ["error" "Single sign-on" "No account here uses that sign-in. If you have a password, log in with it and connect single sign-on in Settings. If not, ask an admin for an invite."]})
 
 

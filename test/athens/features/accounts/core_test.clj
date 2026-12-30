@@ -85,6 +85,7 @@
         (let [try! #(refused (fn [] (add! store (merge {:email "c@x" :display-name "C" :role :member :password password} %))))]
           (is (= :invalid-password (try! {:password "short" :email "bad" :display-name " "})))
           (is (= :invalid-email (try! {:email "bad" :display-name " "})))
+          (is (= :invalid-email (try! {:email nil})))
           (is (= :invalid-display-name (try! {:display-name " "})))
           (is (= :invalid-role (try! {:role :owner})))
           (is (= :invalid-password (try! {:password "short" :role :owner})))
