@@ -281,10 +281,16 @@
                          (->account (row-by-uid tx target-uid))))
 
 
+(def ^:private waiting
+  "In place of the issuer, for an account that waits for its first sign-in. No provider has
+  this name, as that is an address."
+  "waiting")
+
+
 (defn connect!
   "From now on this account signs in with this identity of single sign-on, and no longer
-  with its password. Everything else about it stays. An identity belongs to one account at
-  most. Returns nil.
+  with its password. It can also be one that waits for an identity, see `add!`. Everything
+  else about it stays. An identity belongs to one account at most. Returns nil.
 
   Refuses with `:conflict` an identity that another account has, and an account that is
   unknown, taken away or connected already. Refuses as `require-identity!` does."
@@ -296,8 +302,9 @@
                                  {:user_uid     user-uid
                                   :oidc_issuer  issuer
                                   :oidc_subject subject
+                                  :waiting      waiting
                                   :now          (now)}))
-      (fail! :conflict "Only an active account with a password can be connected."))))
+      (fail! :conflict "Only an active account without single sign-on can be connected."))))
 
 
 (defn follow-address!
@@ -332,19 +339,22 @@
 
   `account` has `:email`, `:display-name` and `:role`, and `:uid` unless any new one will
   do. It signs in either with `:password`, or with the `:issuer` and `:subject` of single
-  sign-on, when it has the key `:issuer`.
+  sign-on, when it has the key `:issuer`. With `:waits?` it needs neither: nobody can sign
+  in to it until `connect!` gives it an identity.
 
   Refuses with `:invalid-password`, `:invalid-email`, `:invalid-display-name`,
   `:invalid-role` or `:invalid-oidc-identity`. Refuses with `:conflict` a uid, address or
   identity that another account has, also one that was taken away."
-  [tx {:keys [uid email display-name role password issuer subject] :as account}]
-  (let [sso?          (contains? account :issuer)
+  [tx {:keys [uid email display-name role password waits?] :as account}]
+  (let [uid           (or uid (str (random-uuid)))
+        {:keys [issuer subject] :as account} (cond-> account
+                                               waits? (assoc :issuer waiting :subject uid))
+        sso?          (contains? account :issuer)
         _             (when sso?
                         (require-identity! account))
         ;; First: a password that is refused is refused before anything else.
         password-hash (when-not sso?
-                        (secrets/hash-password password))
-        uid           (or uid (str (random-uuid)))]
+                        (secrets/hash-password password))]
     (sqlite/refusing-conflicts
       (queries/insert-account!
         tx {:user_uid         uid
@@ -382,3 +392,58 @@
     (when-not (sqlite/changed? (queries/revoke-account-row! tx {:user_uid target-uid :now (now)}))
       (fail! :target-not-active "This account was taken away already."))
     (->account (row-by-uid tx target-uid))))
+
+
+;; For a directory, which no person has to allow it
+
+(defn suspend!
+  "Takes an account away, as `remove!` does, until `restore!`. Needs a transaction. Returns
+  true, or false when it was taken away already. Refuses with `:not-found` an unknown account
+  and one that `delete!` deleted, and with `:last-admin` as `remove!` does."
+  [tx user-uid]
+  (let [target (row-by-uid tx user-uid)]
+    (when (or (nil? target) (:deleted-at target))
+      (fail! :not-found "Account not found."))
+    (when (last-active-admin? tx target)
+      (fail! :last-admin "This is the last active administrator of Athens. Make someone else one first."))
+    (sqlite/changed? (queries/revoke-account-row! tx {:user_uid user-uid :now (now)}))))
+
+
+(defn restore!
+  "Gives an account back that was taken away, with everything it had but its tokens. Needs a
+  transaction. Returns true, or false when there is none, when it is active already, and when
+  `delete!` deleted it."
+  [tx user-uid]
+  (sqlite/changed? (queries/restore-account-row! tx {:user_uid user-uid :now (now)})))
+
+
+(defn delete!
+  "Takes an account away for good. Another account can have its address and its identity from
+  then on, and gets nothing of this one. It stays in `all`. Needs a transaction. Returns nil.
+  Refuses as `suspend!` does."
+  [tx user-uid]
+  (suspend! tx user-uid)
+  (queries/delete-account-row! tx {:user_uid user-uid :waiting waiting :now (now)})
+  nil)
+
+
+(defn put-name!
+  "Gives an active account this name, however it signs in. Changes nothing for any other
+  account. Returns nil. Refuses with `:invalid-display-name`."
+  [store user-uid display-name]
+  (save-name! (sqlite/connectable store) user-uid display-name)
+  nil)
+
+
+(defn put-address!
+  "Gives an account this email address, however it signs in, and also when it was taken away.
+  Changes nothing for one that is unknown or was deleted. Needs a transaction. Returns nil.
+  Refuses as `normalize-email` does, and with `:conflict` an address that another account
+  has."
+  [tx user-uid email]
+  (sqlite/refusing-conflicts
+    (queries/put-account-address! tx {:user_uid         user-uid
+                                      :email            (some-> email str/trim)
+                                      :email_normalized (normalize-email email)
+                                      :now              (now)}))
+  nil)

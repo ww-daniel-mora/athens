@@ -53,7 +53,7 @@
   to http-kit in production - against a fresh in-memory conn."
   []
   (let [conn   (common-db/create-conn)
-        config {:config {:in-memory? true}}]
+        config {:config {:in-memory? true :scim {:token "the-token"}}}]
     (web/make-handler
       {:graphs            {:first-graph {:datascript {:conn conn}
                                          :op-log     (op-log-helpers/new-op-log)}}

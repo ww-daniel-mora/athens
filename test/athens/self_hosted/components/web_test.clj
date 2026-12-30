@@ -73,12 +73,13 @@
   "A real, fully-wired WebServer component - the same record production
   boots, component/start/stop called directly rather than via a full
   system (oidc is safe as {} at construction time)."
-  [metrics-config http-port & [{:keys [meaning oidc]}]]
+  [metrics-config http-port & [{:keys [meaning oidc scim]}]]
   (component/start
     (web/map->WebServer
       {:config     {:config {:in-memory? true
                              :http       {:port http-port}
-                             :metrics    metrics-config}}
+                             :metrics    metrics-config
+                             :scim       scim}}
        :graphs     {:first-graph {:datascript {:conn (common-db/create-conn)}
                                   :op-log     (op-log-helpers/new-op-log)
                                   :meaning    {:meaning meaning}}}
@@ -382,7 +383,7 @@
   "Goes through the whole server as Ann: to `start`, to the provider and back. Returns where
   the browser ends, and the uids that were welcomed. `oidc` is added to the configuration.
   `named` is what the provider calls her, and `conn` has the first graph."
-  [oidc start query & [{:keys [named conn] :or {named "Ann" conn (common-db/create-conn)}}]]
+  [oidc start query & [{:keys [named conn scim] :or {named "Ann" conn (common-db/create-conn)}}]]
   (let [welcomed (atom [])
         profile  {:authorize-uri "https://idp.example.com/authorize" :access-token-uri "https://idp.example.com/token"
                   :client-id "id" :client-secret "secret" :scopes [:openid]
@@ -392,14 +393,14 @@
       (let [handler  (web/make-handler
                        {:graphs            {:first-graph {:datascript {:conn conn}
                                                           :op-log     (op-log-helpers/new-op-log)}}
-                        :config            {:config {:in-memory? true :oidc (merge {:issuer "https://idp.example.com"} oidc)}}
+                        :config            {:config {:in-memory? true :scim scim :oidc (merge {:issuer "https://idp.example.com"} oidc)}}
                         :metrics           {:registry (test-registry)}
                         :secure-store      *secure-store*
                         :invitation-mailer (mailer/map->SmtpInvitationMailer {:smtp-config {:enabled? false}})
                         :oidc              {:provider      (constantly {:profile profile})
-                                            :who-signed-in (fn [given]
+                                            :who-signed-in (fn [given _]
                                                              (when (= "the-token" given)
-                                                               {:subject "ann" :email "ann@example.com"
+                                                               {:subject "ann" :external-id "ann" :email "ann@example.com"
                                                                 :email-verified? true :name named}))}})
             cookie   (atom nil)
             visit    (fn [uri query]
@@ -463,3 +464,35 @@
       (is (= "/" (:ends-at (signs-in-at-the-provider {} "/oidc/login" nil {:named "Anna" :conn conn}))))
       (is (= "Anna" (:user/display-name (ann))))
       (is (= "ann-page" (common-db/get-page-uid @conn "@Anna"))))))
+
+
+(deftest a-directory-says-who-has-an-account
+  (helpers/bootstrap-admin! *secure-store*)
+  (let [server  (test-webserver {:enabled? false :port 0 :token nil} 18396 {:scim {:token "the-token"}})
+        auth    {"Authorization" "Bearer the-token" "Content-Type" "application/scim+json"}
+        someone "{\"schemas\": [\"urn:ietf:params:scim:schemas:core:2.0:User\"], \"userName\": \"ann@work.example.com\", \"externalId\": \"ann\", \"displayName\": \"Ann Ä\"}"]
+    (try
+      (testing "over a connection, with its token and no other"
+        (is (= [401 401 200] (map #(:status (get-request 18396 "/scim/v2/Users" %)) [nil {"Authorization" "Bearer other"} auth]))))
+      (testing "and the token opens nothing else"
+        (is (= 401 (:status (get-request 18396 "/api/v1/whoami" auth)))))
+      (testing "in the JSON of SCIM"
+        (let [{:keys [status body]} (post-request 18396 "/scim/v2/Users" someone auth)]
+          (is (= 201 status))
+          (is (re-find #"\"displayName\":\"Ann Ä\"" body))
+          (is (re-find #"\"location\":\"http://localhost:18396/scim/v2/Users/" body))
+          (is (re-find #"\"https://localhost" (:body (get-request 18396 "/scim/v2/Users" (assoc auth "X-Forwarded-Proto" "https")))))))
+      (testing "while the rest of the API speaks its own"
+        (is (= 403 (:status (post-request 18396 "/api/v1/auth/login" "{}")))))
+      (finally (component/stop server))))
+  (testing "and that person signs in to it, without an invite"
+    (is (= {:ends-at "/" :welcomed []} (signs-in-at-the-provider {} "/oidc/login" nil {:scim {:token "the-token"}})))
+    (is (= ["Ann Ä" "ann@work.example.com"] ((juxt :user/display-name :user/email) (ann))))))
+
+
+(deftest without-a-token-there-is-no-directory
+  (doseq [scim [nil {:token nil} {:token " "}]]
+    (let [server (test-webserver {:enabled? false :port 0 :token nil} 18397 {:scim scim})]
+      (try
+        (is (= 404 (:status (get-request 18397 "/scim/v2/Users" {"Authorization" "Bearer "}))) (pr-str scim))
+        (finally (component/stop server))))))

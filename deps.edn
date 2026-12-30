@@ -49,6 +49,11 @@
   ;; OIDC login
   ring-oauth2/ring-oauth2               #:mvn{:version "0.3.0"}
   com.nimbusds/nimbus-jose-jwt          #:mvn{:version "10.11.1"}
+  ;; accounts and groups that a directory sends
+  de.captaingoldfish/scim-sdk-server    #:mvn{:version "1.35.0"}
+  ;;   Clojure cannot call its answers without the types that they name.
+  javax.ws.rs/javax.ws.rs-api           #:mvn{:version "2.1.1"}
+  jakarta.ws.rs/jakarta.ws.rs-api       #:mvn{:version "4.0.0"}
   ;; data validation
   metosin/malli                         #:mvn{:version "0.20.1"}
   ;; transactional account/credential store

@@ -619,3 +619,23 @@
       (graph-access/add-group! store "root" "first" "dnd")
       (testing "lets agents in from the start, as that graph always did"
         (is (= :write (graph-access/agent-access store "first" "bob")))))))
+
+
+(deftest the-graphs-of-a-group
+  (with-people
+    (fn [store]
+      (let [[one two gone] (map #(:graph/uid (make! store "root" %)) ["One" "Two" "Gone"])
+            uids           #(set (map :graph/uid (graph-access/of-group store %)))]
+        (provider-groups/remember! store "ann" ["dnd"])
+        (doseq [[graph group] [[one "dnd"] [one "crew"] [two "dnd"] [gone "dnd"]]]
+          (graph-access/add-group! store "root" graph group))
+        (jdbc/with-transaction [tx (:datasource store)]
+                               (graph-access/delete! tx gone "root"))
+        (testing "are those that let it in and are not deleted, with everyone who is in them"
+          (is (= #{one two} (uids "dnd")))
+          (is (= #{} (uids "nobody")))
+          (is (= [#{"root" "ann"}] (map #(set (map :user/uid (:graph/people %))) (graph-access/of-group store "crew")))))
+        (testing "stay its graphs under another name"
+          (jdbc/with-transaction [tx (:datasource store)]
+                                 (is (nil? (graph-access/rename-group! tx "dnd" "crew"))))
+          (is (= [#{} #{one two}] (map uids ["dnd" "crew"]))))))))

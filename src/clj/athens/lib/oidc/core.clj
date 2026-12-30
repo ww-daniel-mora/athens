@@ -8,7 +8,12 @@
     [athens.lib.logging.core           :as log]
     [athens.lib.oidc.impl.access-token :as access-token]
     [clojure.data.json                 :as json]
-    [org.httpkit.client                :as http]))
+    [org.httpkit.client                :as http])
+  (:import
+    (com.nimbusds.jwt
+      JWTParser)
+    (java.text
+      ParseException)))
 
 
 (defn- ask
@@ -35,11 +40,14 @@
 (defn provider
   "Returns the provider at the address `:issuer`, without asking it anything. `:resource`
   is the address that access tokens must be for. Without it no token is valid.
-  `:groups-claim` is the name under which it says what groups someone is in, or nil."
-  [{:keys [issuer resource groups-claim]}]
+  `:groups-claim` is the name under which it says what groups someone is in, or nil.
+  `:id-claim` is the name under which its ID token has the id of someone in its directory.
+  Without it that is the subject."
+  [{:keys [issuer resource groups-claim id-claim]}]
   {:issuer       issuer
    :resource     resource
    :groups-claim groups-claim
+   :id-claim     id-claim
    :discovery    (atom nil)
    :reader       (atom nil)})
 
@@ -54,15 +62,39 @@
      :token-endpoint         (:token_endpoint document)}))
 
 
+(defn- claims-of
+  "What an ID token says, when it is about this subject. Its signature is not checked: the
+  provider itself handed it over, and not the browser (OpenID Connect Core, 3.1.3.7)."
+  [^String id-token subject]
+  (let [claims (try (some-> id-token JWTParser/parse .getJWTClaimsSet .getClaims)
+                    (catch ParseException _ nil))]
+    (when (= subject (get claims "sub"))
+      claims)))
+
+
+(defn- external-id
+  [{:keys [id-claim]} id-token subject]
+  (if id-claim
+    (let [id (get (claims-of id-token subject) id-claim)]
+      (if (string? id)
+        id
+        (log/warn "The OIDC provider gave no ID token with the claim of :id-claim." {})))
+    subject))
+
+
 (defn who-signed-in
-  "Returns who just signed in at the provider, given the access token of that sign-in:
-  `:subject`, `:email`, `:email-verified?` and `:name`. `:email-verified?` is true only
-  when the provider says `true`. Returns nil when the provider does not say.
+  "Returns who just signed in at the provider, given the access token and the ID token of that
+  sign-in: `:subject`, `:email`, `:email-verified?`, `:name` and `:external-id`.
+  `:email-verified?` is true only when the provider says `true`. `:external-id` is their id in
+  the directory of the provider, see `provider`, or nil when the ID token does not have it.
+  Returns nil when the provider does not say who it is.
+
+  The ID token has to come from the provider itself. It can be nil.
 
   A provider with a `:groups-claim` also has `:groups`, a vector of the names of their
   groups. It is empty when the provider says nothing of groups. A single text counts as one
   group."
-  [{:keys [groups-claim] :as provider} access-token]
+  [{:keys [groups-claim] :as provider} access-token id-token]
   (when-some [endpoint (:userinfo_endpoint (discovered provider))]
     (let [{:keys [sub email email_verified name] :as claims}
           (ask endpoint {:headers {"Authorization" (str "Bearer " access-token)}}
@@ -71,7 +103,8 @@
         (cond-> {:subject         sub
                  :email           email
                  :email-verified? (true? email_verified)
-                 :name            name}
+                 :name            name
+                 :external-id     (external-id provider id-token sub)}
           groups-claim (assoc :groups (let [groups (get claims (keyword groups-claim))]
                                         (if (sequential? groups)
                                           (filterv string? groups)

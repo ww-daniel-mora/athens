@@ -12,8 +12,8 @@ In the code, these libraries share the one file:
 - `athens.features.graph-access.core`: the graphs and the people in each
 - `athens.features.membership.core`: the first account, invitations, and taking
   an account away
-- `athens.features.provider-groups.core`: the groups of single sign-on that people
-  are in
+- `athens.features.provider-groups.core`: the groups that people are in
+- `athens.features.provisioning.core`: the people and groups of a directory
 - `athens.features.instance-settings.core`: the parts that are switched on
 - `athens.features.sign-in.core`: sessions
 

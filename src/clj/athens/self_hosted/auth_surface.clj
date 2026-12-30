@@ -103,6 +103,7 @@
   [{:method :get :path "/metrics" :file "make-metrics-handler, on its own listener (components/web.clj)"}
    {:method :get :path "/oidc/login" :file "ring.middleware.oauth2/wrap-oauth2 (athens.features.single-sign-on.core/wrap)"}
    {:method :get :path "/oidc/callback" :file "ring.middleware.oauth2/wrap-oauth2 (athens.features.single-sign-on.core/wrap)"}
+   {:method :get :path "/scim/v2" :file "athens.features.provisioning.core/handler, around the routes (components/web.clj)"}
    {:method :ws :path ":presence/hello" :file "web/presence.clj"}
    {:method :ws :path ":op/atomic" :file "web/datascript.clj"}])
 

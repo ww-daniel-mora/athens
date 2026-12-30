@@ -137,7 +137,7 @@
   (with-server
     (fn [{:keys [provider answers]}]
       (swap! answers assoc "/who" (json/write-str userinfo))
-      (oidc/who-signed-in provider "the-access-token"))))
+      (oidc/who-signed-in provider "the-access-token" nil))))
 
 
 (deftest who-just-signed-in
@@ -145,8 +145,8 @@
     (fn [{:keys [provider asked answers]}]
       (swap! answers assoc "/who" (json/write-str {:sub "subject-1" :email "ann@example.com" :email_verified true :name "Ann" :extra "x"}))
       (testing "is what the provider says, under names of the library"
-        (is (= {:subject "subject-1" :email "ann@example.com" :email-verified? true :name "Ann"}
-               (oidc/who-signed-in provider "the-access-token"))))
+        (is (= {:subject "subject-1" :email "ann@example.com" :email-verified? true :name "Ann" :external-id "subject-1"}
+               (oidc/who-signed-in provider "the-access-token" nil))))
       (testing "is asked with the access token"
         (is (= ["/who" "Bearer the-access-token"] (last @asked))))))
   (testing "says their groups only for a provider that has a claim for them"
@@ -154,7 +154,7 @@
       (fn [{:keys [address answers]}]
         (let [groups (fn [claim value]
                        (swap! answers assoc "/who" (json/write-str {:sub "subject-1" :groups value "https://a/b" ["c"]}))
-                       (:groups (oidc/who-signed-in (oidc/provider {:issuer address :groups-claim claim}) "t") :none))]
+                       (:groups (oidc/who-signed-in (oidc/provider {:issuer address :groups-claim claim}) "t" nil) :none))]
           (is (= :none (groups nil ["dnd"])))
           (is (= ["dnd" "family"] (groups "groups" ["dnd" "family"])))
           (is (= ["c"] (groups "https://a/b" ["dnd"])))
@@ -173,15 +173,36 @@
       (fn [{:keys [provider answers]}]
         (doseq [answer ["<html>" "" {:status 401 :body (json/write-str {:sub "subject-1"})}]]
           (swap! answers assoc "/who" answer)
-          (is (nil? (oidc/who-signed-in provider "the-access-token")) (pr-str answer)))))
+          (is (nil? (oidc/who-signed-in provider "the-access-token" nil)) (pr-str answer)))))
     (with-server
       (fn [{:keys [provider]}]
-        (is (nil? (oidc/who-signed-in provider "the-access-token")))))
+        (is (nil? (oidc/who-signed-in provider "the-access-token" nil)))))
     (with-server
       (fn [{:keys [provider answers]}]
         (swap! answers assoc "/.well-known/openid-configuration" "{}")
-        (is (nil? (oidc/who-signed-in provider "the-access-token")))))
-    (is (nil? (oidc/who-signed-in (oidc/provider {:issuer "http://127.0.0.1:1"}) "the-access-token")))))
+        (is (nil? (oidc/who-signed-in provider "the-access-token" nil)))))
+    (is (nil? (oidc/who-signed-in (oidc/provider {:issuer "http://127.0.0.1:1"}) "the-access-token" nil)))))
+
+
+(deftest the-id-in-the-directory-of-the-provider
+  (with-server
+    (fn [{:keys [address answers]}]
+      (swap! answers assoc "/who" (json/write-str {:sub "ann" :oid "of userinfo"}))
+      (let [found (fn [claim id-token]
+                    (let [found (oidc/who-signed-in (oidc/provider {:issuer address :id-claim claim}) "t" id-token)]
+                      (is (= "ann" (:subject found)))
+                      (:external-id found)))]
+        (testing "is the subject, unless the provider has a claim for it"
+          (is (= "ann" (found nil (token address {"oid" "o-1"})))))
+        (testing "is what the ID token says under that claim"
+          (is (= "o-1" (found "oid" (token address {"oid" "o-1"})))))
+        (testing "is nil when the ID token does not say, is about someone else, or is none"
+          (doseq [id-token [(token address {})
+                            (token address {"oid" 7})
+                            (token address {"oid" "o-1" "sub" "bob"})
+                            (token address {"oid" "o-1" "sub" nil})
+                            "no.token.this" "" nil]]
+            (is (nil? (found "oid" id-token)) (pr-str id-token))))))))
 
 
 (deftest an-access-token-of-the-provider

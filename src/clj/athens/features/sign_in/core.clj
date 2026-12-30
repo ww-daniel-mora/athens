@@ -135,6 +135,16 @@
    (assoc (start account) :session/ends-at (str (.plus ^Instant (now) (Duration/ofDays days))))))
 
 
+(defn end-all!
+  "Ends every session of an account. Without it, they work again when the account was taken
+  away and is given back. Needs a transaction. Returns nil."
+  [tx user-uid]
+  (doseq [{:keys [token-hash data]} (queries/all-sessions tx {})
+          :when (= user-uid (:user/uid (edn/read-string data)))]
+    (queries/delete-session! tx {:token_hash token-hash}))
+  nil)
+
+
 ;; Who is asking
 
 (defn signed-in

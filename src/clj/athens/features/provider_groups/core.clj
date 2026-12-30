@@ -1,6 +1,8 @@
 (ns athens.features.provider-groups.core
-  "The groups that the provider of single sign-on puts people in, as it said when they last
-  signed in. What a group gives someone is not decided here.
+  "The groups that people are in, as somebody else decides it: the provider of single
+  sign-on, which says it when they sign in, or a directory, which says it at any time with
+  SCIM. Only one of the two counts, see `configure!`. What a group gives someone is not
+  decided here.
 
   A function takes the store first. `of` takes an open next.jdbc transaction of the store
   too.
@@ -27,8 +29,8 @@
 
 (defn of
   "Returns the names of the groups that this account is in, in the order of the alphabet.
-  Returns an empty vector when it is in none, and once the last `remember!` is older than
-  `days`."
+  Returns an empty vector when it is in none. Groups of a sign-in are none once the last
+  `remember!` is older than `days`. Those of a directory count until it says otherwise."
   [store user-uid]
   (mapv :group-name (queries/groups-of-account (sqlite/connectable store) {:user_uid user-uid})))
 
@@ -50,13 +52,19 @@
 (defn configure!
   "Takes over what the configuration says, for when the server starts. Returns nil.
 
-  - `:on?` says whether groups are used. When they are not, every account is in none.
+  - `:source` says whose groups count: `:sign-in` for those that `remember!` is told,
+    `:directory` for those of `athens.features.provisioning.core`, or nil for none. What a
+    sign-in said is forgotten when it is not `:sign-in`. What a directory said is kept, as
+    it does not say it again.
   - `:admin-group` names the group whose people are admins, for as long as they are in it.
     Nil and a blank text name none."
-  [store {:keys [on? admin-group]}]
+  [store {:keys [source admin-group]}]
   (jdbc/with-transaction [tx (:datasource store)]
-                         (when-not on?
+                         (when-not (= :sign-in source)
                            (queries/delete-all-account-groups! tx {}))
+                         (queries/ignore-groups-of-directory! tx {})
+                         (when (= :directory source)
+                           (queries/count-groups-of-directory! tx {}))
                          (queries/delete-admin-group! tx {})
                          (when (group-name? admin-group)
                            (queries/insert-admin-group! tx {:group_name admin-group})))

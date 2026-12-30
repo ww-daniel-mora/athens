@@ -35,13 +35,28 @@
       {:profile (build-profile oidc-config endpoints)})))
 
 
-(defn groups-claim
-  "The name under which the provider says what groups someone is in. Nil when groups are not
-  used."
+(defn directory?
+  "Checks whether a directory says who has an account and what groups there are, see
+  `athens.features.provisioning.core`."
+  [config]
+  (not (str/blank? (-> config :config :scim :token))))
+
+
+(defn- groups-claim
+  "The name under which the provider says what groups someone is in. A directory says that
+  better: at any time, and not only when they sign in."
   [config]
   (let [{:keys [groups-claim]} (-> config :config :oidc)]
-    (when-not (str/blank? groups-claim)
+    (when-not (or (str/blank? groups-claim) (directory? config))
       groups-claim)))
+
+
+(defn group-source
+  "Who says what groups there are: `:directory`, `:sign-in`, or nil when groups are not used."
+  [config]
+  (cond
+    (directory? config)   :directory
+    (groups-claim config) :sign-in))
 
 
 ;; Athens starts without the provider: people who are signed in, and passwords, do not
@@ -54,7 +69,8 @@
   (start
     [component]
     (let [oidc-config (-> config :config :oidc)
-          found       (some-> oidc-config (assoc :groups-claim (groups-claim config)) oidc/provider)]
+          found       (some-> oidc-config (assoc :groups-claim (groups-claim config)
+                                                 :id-claim (-> config :config :scim :id-claim not-empty)) oidc/provider)]
       (assoc component
              :provider          (when found (finds-profile oidc-config found))
              :who-signed-in     (when found (partial oidc/who-signed-in found))

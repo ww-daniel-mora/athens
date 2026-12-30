@@ -417,6 +417,24 @@
                          (->graph tx (require-graph! tx graph-uid user-uid))))
 
 
+(defn of-group
+  "Returns the graphs that a group may use, as maps with `:graph/uid` and `:graph/people`,
+  everyone who is in the graph now, as in a graph. Takes the store or an open transaction."
+  [store-or-tx group-name]
+  (let [db (sqlite/connectable store-or-tx)]
+    (mapv (fn [{:keys [graph-uid]}]
+            {:graph/uid graph-uid :graph/people (people-of db graph-uid)})
+          (queries/graphs-of-group db {:group_name group-name}))))
+
+
+(defn rename-group!
+  "Says that a group has another name now, so that it goes on using the same graphs. Needs a
+  transaction. Returns nil."
+  [tx old-name new-name]
+  (queries/rename-graph-group! tx {:old_name old-name :new_name new-name})
+  nil)
+
+
 ;; Deleting
 
 (defn delete!

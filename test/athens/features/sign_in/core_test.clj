@@ -258,3 +258,16 @@
     (doseq [configured [nil "pinned-secret"]
             given      [nil "" "  "]]
       (is (not (sign-in/setup-token? configured given)) (pr-str configured given)))))
+
+
+(deftest ending-every-session-of-an-account
+  (helpers/with-store
+    (fn [store]
+      (let [handler (app store)
+            start!  #(token (ask handler nil {:session (sign-in/start {:user/uid %})}))
+            who     #(get-in (ask handler %) [:body :user/uid])
+            [a b c] (map start! ["ann" "ann" "bob"])]
+        (is (= ["ann" "ann" "bob"] (map who [a b c])))
+        (jdbc/with-transaction [tx (:datasource store)]
+                               (is (nil? (sign-in/end-all! tx "ann"))))
+        (is (= [nil nil "bob"] (map who [a b c])))))))

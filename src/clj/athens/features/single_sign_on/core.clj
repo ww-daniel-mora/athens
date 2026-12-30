@@ -22,6 +22,7 @@
     [athens.features.accounts.core        :as accounts]
     [athens.features.membership.core      :as membership]
     [athens.features.provider-groups.core :as provider-groups]
+    [athens.features.provisioning.core    :as provisioning]
     [athens.features.sign-in.core         :as sign-in]
     [athens.lib.logging.core              :as log]
     [clojure.string                       :as str]
@@ -48,22 +49,27 @@
 
 
 (defn- follow-provider!
-  "Signing in does not depend on it: what cannot be done now is done at the next sign-in."
-  [store rename! {:user/keys [uid display-name] :as account} {:keys [email email-verified? name]}]
-  (when email-verified?
-    (accounts/follow-address! store uid email))
-  (when-not (or (str/blank? name) (= display-name (str/trim name)))
-    (try
-      (rename! account name #(accounts/follow-name! store uid name))
-      (catch Exception ex
-        ;; Not its message, which can hold the name.
-        (log/warn "Someone keeps the old name for now." {:error (.getName (class ex))})))))
+  "Signing in does not depend on it: what cannot be done now is done at the next sign-in.
+  When a directory knows the person, what it says counts."
+  [store {:keys [rename! directory?]} {:user/keys [uid display-name] :as account} {:keys [email email-verified?] :as identity}]
+  (let [of-directory (when directory? (provisioning/name-of store uid))
+        name         (or of-directory (:name identity))]
+    (when (and email-verified? (not of-directory))
+      (accounts/follow-address! store uid email))
+    (when-not (or (str/blank? name) (= display-name (str/trim name)))
+      (try
+        (rename! account name #(accounts/follow-name! store uid name))
+        (catch Exception ex
+          ;; Not its message, which can hold the name.
+          (log/warn "Someone keeps the old name for now." {:error (.getName (class ex))}))))))
 
 
 (defn- complete-or-login!
-  [store {:keys [issuer sign-up? first-graph? welcome! rename!]} invite-token {:keys [email email-verified? name subject] :as identity}]
-  (if-some [account (accounts/of-identity store issuer subject)]
-    (do (follow-provider! store rename! account identity)
+  [store {:keys [issuer sign-up? first-graph? welcome! directory?] :as settings} invite-token {:keys [email email-verified? name subject] :as identity}]
+  (if-some [account (or (accounts/of-identity store issuer subject)
+                        (when directory?
+                          (provisioning/of-identity! store (assoc identity :issuer issuer))))]
+    (do (follow-provider! store settings account identity)
         (accounts/active store (:user/uid account)))
     (let [claim {:email           email
                  :email-verified? email-verified?
@@ -160,7 +166,8 @@
   [store {:keys [provider who-signed-in]} settings]
   (fn [{:keys [session] :as request}]
     (if provider
-      (if-let [identity (who-signed-in (get-in request [:oauth2/access-tokens :oidc :token]))]
+      (if-let [identity (let [{:keys [token id-token]} (get-in request [:oauth2/access-tokens :oidc])]
+                          (who-signed-in token id-token))]
         (if (:oidc/connect-until session)
           (connect! store settings identity session)
           (sign-in! store settings identity (:oidc/invite-token session)))
@@ -183,6 +190,9 @@
   - `:sign-up?`, whether someone without an account and an invite gets an account, as
     `membership/sign-up!` makes it. An invite that does not work is still refused.
   - `:first-graph?`, whether such an account is in the first graph
+  - `:directory?`, whether a directory says who has an account. Someone then signs in to the
+    account that `provisioning/of-identity!` gives them, and keeps the name and the address
+    that the directory has for them.
   - `:welcome!`, a function of the store and the uid of each new account
   - `:remember-groups!`, a function of the store, the uid of an account and the names of its
     groups, called at each sign-in where the provider says them. It has to do what

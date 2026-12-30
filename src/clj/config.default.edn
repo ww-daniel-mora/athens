@@ -74,6 +74,13 @@
                   :page-suggestions? false
                   :ask?              false
                   :mcp-url           nil}
+ ;; Lets a directory that speaks SCIM 2.0, such as Okta or Microsoft Entra, say who has an
+ ;; account and what groups there are, at /scim/v2. Off without a :token, which the directory
+ ;; has to send. It can come from SCIM_TOKEN. Whoever has it can lock people out, so make a
+ ;; long random one. :id-claim names the claim of the ID token of :oidc that has the id under
+ ;; which the directory knows someone, its externalId. Without it that is the subject.
+ :scim       {:token    nil
+              :id-claim nil}
  :in-memory? false
  ;; :nrepl      {:port 8877}
  }

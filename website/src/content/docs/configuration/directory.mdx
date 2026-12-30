@@ -1,0 +1,169 @@
+---
+title: Connect a directory
+description: Let Okta or Microsoft Entra create and remove the accounts in Athens, and decide who is in what group.
+sidebar:
+  label: Directory (SCIM)
+---
+
+import { Steps } from '@astrojs/starlight/components'
+import Setting from '../../../components/Setting.astro'
+
+If your company keeps its people in a directory, such as Okta or Microsoft Entra ID, the directory can
+manage the accounts in Athens. When someone joins, they get an account. When someone leaves, they lose
+access at once. Athens supports SCIM 2.0, the standard that these directories use.
+
+## Before you begin
+
+You need:
+
+- [Single sign-on](/athens/configuration/single-sign-on/) through the same directory. SCIM creates accounts, but
+  people sign in to them with single sign-on.
+- An address for Athens that the directory can reach. If a proxy in front of Athens asks people to sign in,
+  let requests to `/scim/v2` pass without that. Athens checks their token itself.
+- The administrator account of Athens. The directory can't create the first account.
+
+## Connect the directory
+
+The commands use the release name `athens` and the namespace `athens`.
+
+<Steps>
+
+1. Create a token, and save it in a secret:
+
+   ```sh
+   openssl rand -hex 32 > scim-token
+   kubectl --namespace athens create secret generic athens-scim --from-file=token=scim-token
+   ```
+
+   :::caution[Keep the token safe]
+   Whoever has the token can remove accounts and make people administrators. Delete the file when you
+   have entered the token at your directory.
+   :::
+
+2. Add the secret to your values, and
+   [upgrade the release](/athens/get-started/kubernetes/#change-the-configuration):
+
+   ```yaml title="values.yaml"
+   extraEnv:
+     - name: SCIM_TOKEN
+       valueFrom:
+         secretKeyRef:
+           name: athens-scim
+           key: token
+   ```
+
+3. Set up your directory, as described for [Okta](#okta) or [Microsoft Entra ID](#microsoft-entra-id).
+
+4. Assign one person first, and check that they appear in Athens under **Settings**. Then assign everyone else.
+
+</Steps>
+
+Without the Helm chart, set the environment variable `SCIM_TOKEN` to the token.
+
+### Okta
+
+Use the OpenID Connect app that you made for single sign-on, if you made it with the App Integration Wizard.
+Turn on SCIM provisioning for the app, and enter:
+
+| Option | Value |
+|---|---|
+| SCIM connector base URL | `https://athens.example.com/scim/v2` |
+| Unique identifier field for users | `userName` |
+| Supported provisioning actions | Push New Users, Push Profile Updates, Push Groups |
+| Authentication Mode | HTTP Header, with the token |
+
+Then, in the settings of the app for provisioning **To App**, allow Okta to create users, update user
+attributes, and deactivate users. To use groups, push them under **Push Groups**.
+
+### Microsoft Entra ID
+
+Entra offers no provisioning for an app registration, which is what single sign-on uses. So you need a second
+app next to it:
+
+<Steps>
+
+1. Under **Enterprise apps**, create your own app, and choose the option for an app that you don't
+   find in the gallery. Assign the same people and groups to it as to the first one.
+
+2. Turn on automatic provisioning, and enter:
+
+   | Option | Value |
+   |---|---|
+   | Tenant URL | `https://athens.example.com/scim/v2` |
+   | Secret Token | The token |
+
+3. In the attribute mapping for users, map `externalId` to `objectId`.
+
+4. Tell Athens that the ID token has this ID in the claim `oid`. Add [:id-claim](#id-claim) to your values:
+
+   ```yaml title="values.yaml"
+   extraEnv:
+     - name: SCIM
+       value: '{:id-claim "oid"}'
+   ```
+
+   A list in your values replaces the one from before, so keep the other variables in it.
+
+</Steps>
+
+Entra looks for changes about every 40 minutes. It can take that long until someone is removed.
+
+## What the directory decides
+
+- **Accounts.** A new person gets an account as a member, and joins the first graph unless
+  [:join-first-graph?](/athens/configuration/single-sign-on/#join-first-graph) is `false`.
+- **Names and email addresses.** Athens uses those of the directory.
+- **Groups.** The groups of the directory replace those of single sign-on. The owner of a graph can
+  [open it to a group](/athens/configuration/single-sign-on/#open-graphs-to-groups), and changes to the
+  group count at once. If you rename a group at the directory, it keeps its graphs.
+
+Athens doesn't store anything else about people, such as phone numbers or departments.
+
+### People who already have an account
+
+The directory finds people by their email address. When you assign someone who already has an account with
+that address, they keep the account, with everything in it. When they next sign in with single sign-on, the
+password of the account stops working.
+
+### Remove someone
+
+When the directory deactivates a person, Athens ends their sessions, revokes their API tokens, and closes
+their open pages. What they wrote stays. If you activate them again, they get the same account back,
+without the old API tokens.
+
+When the directory deletes a person, their account is gone for good. A new person with the same email address
+gets a new account.
+
+Athens refuses to remove its last administrator. Only someone who has the role in Athens itself counts, and
+not someone who has it through a group. Keep one such account for the case that the directory stops working.
+
+## Settings
+
+The environment variable `SCIM` holds these settings, for example `{:id-claim "oid"}`.
+
+### :token
+
+<Setting type="string" />
+
+The token that the directory sends. Set it with the environment variable `SCIM_TOKEN`, so that it can stay in a
+secret. Without a token, Athens doesn't answer directories.
+
+### :id-claim
+
+<Setting type="string" />
+
+The claim of the ID token that has the ID of the person in the directory, which the directory sends as
+`externalId`. Without this setting, Athens uses the subject (`sub`), which is right for Okta. If the
+ID matches nobody, Athens looks for the verified email address.
+
+## If something fails
+
+| Problem | What to do |
+|---|---|
+| The directory reports `401` | The token is wrong, or a proxy in front of Athens asks for its own sign-in. |
+| The directory reports `404` for every request | Athens has no token. Check `SCIM_TOKEN`, and restart Athens. |
+| The directory reports `409` | Someone else that the directory added has the same email address, user name, or ID. For a group, another group has the same name. |
+| Athens needs the email address of this person | Map an email address, or use one as the user name. |
+| Athens has no account yet | Create the first account with the setup token. |
+| A person can't sign in | Check that `externalId` and [:id-claim](#id-claim) are the same ID, or that the provider returns `email_verified` as `true`. |
+| A graph stays closed to a group | At Okta, push the group to Athens under **Push Groups**. Assigning it isn't enough. |

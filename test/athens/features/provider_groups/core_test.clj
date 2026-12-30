@@ -68,8 +68,25 @@
       (provider-groups/remember! store "ann" ["dnd" "keepers"])
       (provider-groups/remember! store "bob" ["dnd"])
       (testing "leaves the groups as they were"
-        (is (nil? (provider-groups/configure! store {:on? true :admin-group "keepers"})))
+        (is (nil? (provider-groups/configure! store {:source :sign-in :admin-group "keepers"})))
         (is (= [["dnd" "keepers"] ["dnd"]] (map #(provider-groups/of store %) ["ann" "bob"]))))
       (testing "takes everyone out of their groups when groups are not used"
-        (is (nil? (provider-groups/configure! store {:on? false :admin-group "dnd"})))
+        (is (nil? (provider-groups/configure! store {:source nil :admin-group "dnd"})))
         (is (= [[] []] (map #(provider-groups/of store %) ["ann" "bob"])))))))
+
+
+;; What a directory says itself is in the contract of athens.features.provisioning.
+(deftest groups-of-a-directory-instead
+  (with-people
+    (fn [store]
+      (provider-groups/remember! store "ann" ["dnd"])
+      (testing "take those of the sign-ins away"
+        (provider-groups/configure! store {:source :directory})
+        (is (= [] (provider-groups/of store "ann"))))
+      (testing "and nothing that a sign-in says counts any more"
+        (provider-groups/remember! store "ann" ["dnd"])
+        (is (= [] (provider-groups/of store "ann"))))
+      (testing "until the configuration says so"
+        (provider-groups/configure! store {:source :sign-in})
+        (provider-groups/remember! store "ann" ["dnd"])
+        (is (= ["dnd"] (provider-groups/of store "ann")))))))
