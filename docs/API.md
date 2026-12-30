@@ -158,6 +158,9 @@ answer as `before`, its `text` and the uids of its `blocks`, the model looks fur
 again. `ask` in `GET /auth/session` has the name of the model and the computer it runs on, or is
 `null` when there is no Ask.
 
+Athens answers one question of a person at a time. A new one stops the one before, which gets the
+status 409.
+
 ## Change the graph
 
 All changes to pages and blocks are operations. Send up to 500 at once. Athens makes all of

@@ -167,7 +167,7 @@ export interface paths {
         put?: never;
         /**
          * Answer a question about the graph
-         * @description A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. Whether there is a model for this is part of the session.
+         * @description A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. A new question stops your question before. Whether there is a model for this is part of the session.
          */
         post: operations["answer"];
         delete?: never;
@@ -2242,6 +2242,15 @@ export interface operations {
             };
             /** @description There is no such thing. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This does not go together with how things are now. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

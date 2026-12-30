@@ -119,6 +119,29 @@
           (is (some #{"Someone."} (map :content (:messages @asked)))))))))
 
 
+(deftest a-newer-question
+  (let [reading (promise)
+        go-on   (promise)
+        model   (fn [{:keys [body] :as request}]
+                  (when (string/includes? (:content (last (:messages body))) "Question: first")
+                    (deliver reading true)
+                    (deref go-on 10000 nil))
+                  ((saying "Tomas [1].") request))]
+    (with-api {:model model}
+      (fn [ask store]
+        (helpers/insert-account! store {:uid "bob" :email "bob@example.com" :display-name "Bob"})
+        (testing "stops the one before of the same person at once, and not that of someone else"
+          (let [first-one (future (ask {:question "first"}))]
+            (is (true? (deref reading 5000 false)))
+            (ask {:question "second"} :session {:user/uid "bob"})
+            (is (= :waits (deref first-one 200 :waits)))
+            (is (= 200 (:status (ask {:question "second"}))))
+            (is (= [409 "You asked something else after this."] (detail (deref first-one 2000 nil))))))
+        (testing "that comes after an answer finds nothing to stop"
+          (is (= [200 200] (repeatedly 2 #(:status (ask {:question "second"}))))))
+        (deliver go-on true)))))
+
+
 (deftest no-answer
   (testing "without an account, or with a token"
     (with-api {}

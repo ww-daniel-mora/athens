@@ -2,12 +2,10 @@
   "Ask: questions about the notes, which a language model answers from the blocks that fit.
 
   There is one question at a time. It stays, with its answer, until the next one, also
-  while its view is closed. A question is a map:
+  while the search box is closed. A question is a map:
 
   - `:text`: the question.
   - `:stage`: `:working` until the server says something, then `:answered`, or `:failed`.
-  - `:found`: the blocks that fit best, as `athens.features.find.core` describes them. They
-    come before the answer, and only where Athens can search by meaning.
   - `:answer`: its `:text`, and the `:blocks` that the numbers in it are for, `[1]` for the
     first. Each block has its `:uid`, its `:string` and its `:page`, a title. The text is nil
     when nothing in the notes fits.
@@ -17,7 +15,6 @@
 
   Changes nothing in the graph."
   (:require
-    [athens.features.find.core    :as find]
     [athens.features.graphs.core  :as graphs]
     [athens.features.session.core :as session]
     [athens.lib.dates.core        :as dates]
@@ -25,7 +22,12 @@
     [re-frame.core                :as rf]))
 
 
-(def ^:private found-shown 5)
+(defn question?
+  "Checks whether a text reads as a question and not as the name of a page: it ends in a
+  question mark, or has three words or more and starts with one that asks, in English."
+  [text]
+  (boolean (or (re-find #"[?？؟]\s*$" text)
+               (re-find #"(?i)^\s*(who|whose|what|when|where|why|how|which)(['’]s)?\s+\S+\s+\S" text))))
 
 
 (defn enabled?
@@ -61,21 +63,13 @@
    :on-failure [::failed id]})
 
 
-(rf/reg-fx
-  ::find!
-  (fn [[id text]]
-    (find/blocks-like! ::found text {:limit    found-shown
-                                     :on-found #(rf/dispatch [::found id %])})))
-
-
 (rf/reg-event-fx
   ::ask
   (fn [{:keys [db]} [_ id text]]
     (let [text (str/trim text)]
       (when (and (enabled? db) (not= "" text))
-        {:db     (assoc db ::question {:id id :text text :stage :working})
-         :api    (send! id {:question text})
-         ::find! [id text]}))))
+        {:db  (assoc db ::question {:id id :text text :stage :working})
+         :api (send! id {:question text})}))))
 
 
 (defn ask!
@@ -91,9 +85,6 @@
   (if (= id (:id (::question db)))
     (assoc db ::question (apply f (::question db) arguments))
     db))
-
-
-(rf/reg-event-db ::found (fn [db [_ id blocks]] (change db id assoc :found blocks)))
 
 
 (rf/reg-event-db

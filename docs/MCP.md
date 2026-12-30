@@ -36,6 +36,9 @@ Ask in the search box answers questions with the language model of the installat
 things up through this server. Set `languageModel.ask` in the chart. Without the chart, set `:ask? true`
 and `:mcp-url` in `:language-model`. It works in the graphs that you open to agents, and only reads.
 
+A question that is in no page title is asked by itself, one second after the last key. So the model
+gets it, and the notes that fit, before anybody presses Enter.
+
 ## Several graphs
 
 An agent works in the graphs that you open to it, under Settings, AI agents. The

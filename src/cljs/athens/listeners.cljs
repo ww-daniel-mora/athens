@@ -3,7 +3,6 @@
     ["/components/utils/isTextField" :refer [isTextField]]
     [athens.common-db                   :as common-db]
     [athens.db                          :as db]
-    [athens.features.ask.core           :as ask]
     [athens.features.bottom-bar.core    :as bottom-bar]
     [athens.features.comments.core      :as comments]
     [athens.features.copy-text.core     :as copy-text]
@@ -196,10 +195,6 @@
                                  (comments/compose! (embeds/own-uid editing-uid)))
         :search                (do
                                  (dispatch [:athena/toggle])
-                                 (.. e preventDefault))
-        ;; Without it the keys stay those of the browser.
-        :ask                   (when (ask/enabled? db)
-                                 (dispatch [:athena/toggle-ask])
                                  (.. e preventDefault))
         (:undo :redo)          (do
                                  ;; Disable the default undo behaviour.

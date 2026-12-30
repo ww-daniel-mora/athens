@@ -107,7 +107,7 @@ OpenAI's API:
 |---|---|---|
 | Clean up corrects a block, and Summarize says it in a sentence or two | `languageModel.textCleanup`, on | The blocks that people use them on |
 | After a dictation, Athens suggests new pages, for example for a person or a book | `languageModel.pageSuggestions`, off | Every dictated text |
-| Ask answers a question from the notes, and says from which blocks | `languageModel.ask`, off. Also needs `mcp.enabled` | Each question, and the blocks and pages that fit it |
+| Ask answers a question from the notes, and says from which blocks | `languageModel.ask`, off. Also needs `mcp.enabled` | Each question, also one that somebody only typed, and the blocks and pages that fit it |
 
 All of them are off until you do one of these:
 

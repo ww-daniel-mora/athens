@@ -38,17 +38,9 @@
 (def ^:private last-question #(peek (sent "/answers")))
 
 
-(defn- at-once
-  "Calls `f` without the pause in which find waits for someone who types."
-  [f]
-  (let [wait js/setTimeout]
-    (set! js/setTimeout (fn [g] (g)))
-    (try (f) (finally (set! js/setTimeout wait)))))
-
-
 (defn- with-ask
   "Calls `f` with someone signed in. `agents` is what agents may do in the graph."
-  [{:keys [services agents] :or {services {:ask {:model "Small" :host "models.test"} :searchByMeaningEnabled true} agents "read"}} f]
+  [{:keys [services agents] :or {services {:ask {:model "Small" :host "models.test"}} agents "read"}} f]
   (rf-test/run-test-sync
     (reset! asked [])
     (rf/reg-fx :api #(swap! asked conj %))
@@ -83,6 +75,14 @@
           (is (empty? (sent "/answers"))))))))
 
 
+(deftest what-reads-as-a-question
+  (doseq [text ["Boiler?" "Wo ist der Schlüssel? " "ボイラーは？" "who fixed the gate" "What's the boiler price"
+                "How to bake bread" "whose turn is it"]]
+    (is (true? (ask/question? text)) text))
+  (doseq [text ["" "greenhouse" "How" "What now" "Whole wheat bread" "The who and why" "Is it so" "What? No"]]
+    (is (false? (ask/question? text)) text)))
+
+
 (deftest a-question
   (testing "is sent without the space around it, with the day of today"
     (with-ask {}
@@ -91,17 +91,13 @@
         (is (= "What did the boiler cost?" (:question (:body (last-question)))))
         (is (re-find #"^\w+ \d\d, \d{4}$" (:today (:body (last-question)))))
         (is (= {:text "What did the boiler cost?" :stage :working}
-               (select-keys (ask/question) [:text :stage :found :answer]))))))
+               (select-keys (ask/question) [:text :stage :answer]))))))
   (testing "that is blank is none"
     (with-ask {} (fn [] (ask/ask! "  ") (is (nil? (ask/question))))))
-  (testing "shows what fits while the model reads, and then the answer with its blocks"
+  (testing "has the answer with its blocks"
     (with-ask {}
       (fn []
-        (at-once #(ask/ask! "What did the boiler cost?"))
-        (let [{:keys [read on-success]} (peek (sent "/blocks"))]
-          (rf/dispatch (conj on-success (read {:data [block]}))))
-        (is (= [["b1" "Boiler"]] (map (juxt :block/open (comp :node/title :block/page)) (:found (ask/question)))))
-        (is (= :working (:stage (ask/question))))
+        (ask/ask! "What did the boiler cost?")
         (answer! (last-question) answered)
         (is (= {:stage  :answered
                 :answer {:text   "It cost 240 euros [1]."
