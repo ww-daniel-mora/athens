@@ -45,6 +45,27 @@
         "required" : [ "uid", "email", "displayName", "role", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
         "type" : "object"
       },
+      "Answer" : {
+        "properties" : {
+          "blocks" : {
+            "description" : "The blocks that the numbers are for, in their order from 1.",
+            "items" : {
+              "$ref" : "#/components/schemas/Block"
+            },
+            "type" : "array"
+          },
+          "text" : {
+            "description" : "A few sentences. A number in square brackets, like `[1]`, says from which of the `blocks` a statement is. Null when nothing in the graph fits the question.",
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "text", "blocks" ],
+        "type" : "object"
+      },
       "Asset" : {
         "properties" : {
           "contentType" : {
@@ -1247,6 +1268,25 @@
       },
       "Session" : {
         "properties" : {
+          "ask" : {
+            "description" : "Who answers questions about a graph that you opened to agents. Null when nobody does.",
+            "oneOf" : [ {
+              "properties" : {
+                "host" : {
+                  "description" : "Where it runs, which is where a question and the blocks that fit it go.",
+                  "type" : "string"
+                },
+                "model" : {
+                  "description" : "The name of the language model.",
+                  "type" : "string"
+                }
+              },
+              "required" : [ "model", "host" ],
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "instanceFeatures" : {
             "$ref" : "#/components/schemas/Features"
           },
@@ -1278,7 +1318,7 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled", "ask" ],
         "type" : "object"
       },
       "SuggestedPages" : {
@@ -2454,6 +2494,159 @@
         } ],
         "summary" : "Every account, by email address. For an admin",
         "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/answers" : {
+      "post" : {
+        "description" : "A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. Whether there is a model for this is part of the session.",
+        "operationId" : "answer",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "before" : {
+                    "additionalProperties" : false,
+                    "description" : "The answer before. The model then looks further for a fuller one, which takes longer.",
+                    "properties" : {
+                      "blocks" : {
+                        "description" : "The uids of its `blocks`.",
+                        "items" : {
+                          "maxLength" : 200,
+                          "minLength" : 1,
+                          "type" : "string"
+                        },
+                        "maxItems" : 200,
+                        "type" : "array"
+                      },
+                      "text" : {
+                        "maxLength" : 10000,
+                        "minLength" : 1,
+                        "type" : "string"
+                      }
+                    },
+                    "required" : [ "text", "blocks" ],
+                    "type" : "object"
+                  },
+                  "question" : {
+                    "allOf" : [ {
+                      "maxLength" : 1000,
+                      "minLength" : 1,
+                      "type" : "string"
+                    }, {
+                      "pattern" : "\\S",
+                      "type" : "string"
+                    } ]
+                  },
+                  "today" : {
+                    "description" : "The day it is for whoever asks, like `June 30, 2026`. The day in UTC when you leave it out.",
+                    "maxLength" : 40,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "question" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Answer"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "502" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "A service that Athens uses did not take what Athens sent."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "Answer a question about the graph",
+        "tags" : [ "Writing" ]
       }
     },
     "/api/v1/assets" : {

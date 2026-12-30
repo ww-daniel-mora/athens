@@ -82,6 +82,16 @@
                (:everyone (second (graphs/all)))))))))
 
 
+(deftest agents-in-the-open-graph
+  (testing "may read it when the person lets them read, or read and write"
+    (with-graphs "/" [notes book diary] #(is (true? (graphs/open-to-agents?))))
+    (with-graphs "/g/d1/" [notes book diary] #(is (true? (graphs/open-to-agents?)))))
+  (testing "may not when the person does not, or before the server has said"
+    (with-graphs "/g/k7m2/" [notes book diary] #(is (false? (graphs/open-to-agents?))))
+    (with-graphs "/" nil #(is (false? (graphs/open-to-agents?))))
+    (is (false? (graphs/open-to-agents? {})))))
+
+
 (deftest the-color-of-the-page
   (testing "is that of the open graph"
     (with-graphs "/g/k7m2/" [notes book]

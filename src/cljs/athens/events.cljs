@@ -60,7 +60,18 @@
 (reg-event-fx
   :athena/toggle
   (fn [{:keys [db]} _]
-    {:db (update db :athena/open not)}))
+    ;; `:athena/open` is `:search`, `:ask` or false. The keys of the one that is not open
+    ;; lead to it from the other.
+    {:db (if (= :search (:athena/open db))
+           (assoc db :athena/open false)
+           (cond-> (assoc db :athena/open :search)
+             (not (:athena/open db)) (assoc :athena/words "")))}))
+
+
+(reg-event-db
+  :athena/typed
+  (fn [db [_ words]]
+    (assoc db :athena/words words)))
 
 
 (reg-event-db

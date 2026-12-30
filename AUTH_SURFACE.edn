@@ -179,5 +179,8 @@
  {:method :post :path "/api/v1/transcriptions"               :auth :dual-auth
   :justification "Turns a recording into text with the configured speech service - any active account, no role gate, like uploading a file. Reads and changes nothing in the graph. The key of the service stays on the server, and no error repeats what the service said."}
 
+ {:method :post :path "/api/v1/answers"                      :auth :dual-auth
+  :justification "Answers a question from the graph with the configured language model - any active account that is in the graph and opened it to agents. Reads through the MCP server with a token that can only read, that api-tokens/lend makes for this one request and stops after it, so it sees no more than an agent of the same person. The graph is filled in by the server, never by the model. Changes nothing. The key of the service stays on the server, and no error repeats what a service said."}
+
  {:method :post :path "/api/v1/rewrites"                     :auth :dual-auth
   :justification "Writes a given text again with the configured language model - any active account, no role gate, like dictation. Reads and changes nothing in the graph. The key of the service stays on the server, and no error repeats what the service said."}]

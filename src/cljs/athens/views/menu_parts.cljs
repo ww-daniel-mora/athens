@@ -11,7 +11,8 @@
     ["/components/MenuParts/PartButton" :refer [PartButton]]
     ["/components/MenuParts/PartsMenu" :refer [PartsMenu]]
     ["/components/MenuParts/Tabs" :refer [Tabs]]
-    ["@chakra-ui/react" :refer [Box Button ButtonGroup VStack]]
+    ["@chakra-ui/react" :refer [Box Button ButtonGroup HStack VStack]]
+    [athens.features.ask.core :as ask]
     [athens.features.comments.core :as comments]
     [athens.features.dictation.core :as dictation]
     [athens.features.graph.core :as graph]
@@ -46,14 +47,22 @@
   (let [{:keys [label word icon route go]} (ways id)
         here? (and (some? route) (= route @(rf/subscribe [:current-route/name])))]
     (if (= :row shape)
-      [:> Button (merge {:data-active    (when here? true)
-                         :justifyContent "flex-start"
-                         :onClick        (fn [_] (go))}
-                        (if (= :find id)
-                          {:variant "outline" :fontSize "var(--athens-menu-size)"}
-                          {:variant "ghost" :layerStyle "menuRow" :textAlign "start"}))
-       [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}} [:> icon]]
-       label]
+      (let [row [:> Button (merge {:data-active    (when here? true)
+                                   :justifyContent "flex-start"
+                                   :onClick        (fn [_] (go))}
+                                  (if (= :find id)
+                                    {:variant "outline" :fontSize "var(--athens-menu-size)" :flex "1 1 0" :minWidth 0}
+                                    {:variant "ghost" :layerStyle "menuRow" :textAlign "start"}))
+                 [:span {:style {:display "inline-flex" :marginInlineEnd "0.5rem"}} [:> icon]]
+                 label]]
+        (if (and (= :find id) (ask/enabled?))
+          [:> HStack {:gap 1}
+           row
+           [:> Button {:variant  "outline"
+                       :fontSize "var(--athens-menu-size)"
+                       :onClick  #(rf/dispatch [:athena/toggle-ask])}
+            "Ask"]]
+          row))
       [:> PartButton {:shape   (name shape)
                       :word    (if (= :find id) word (if (= :bar shape) word label))
                       :name    (if (= :find id) label (if (= :bar shape) word label))

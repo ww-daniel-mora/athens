@@ -30,6 +30,12 @@ A graph can hold text from others that tries to give an agent orders. Give a tok
 only read to an agent that also reads what you do not trust, or that can send things
 elsewhere.
 
+## Ask, in Athens itself
+
+Ask in the search box answers questions with the language model of the installation, and looks
+things up through this server. Set `languageModel.ask` in the chart. Without the chart, set `:ask? true`
+and `:mcp-url` in `:language-model`. It works in the graphs that you open to agents, and only reads.
+
 ## Several graphs
 
 An agent works in the graphs that you open to it, under Settings, AI agents. The

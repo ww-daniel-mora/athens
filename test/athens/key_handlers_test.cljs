@@ -72,7 +72,7 @@
   (testing "while a block is edited"
     (check watched "e" window-press!
            [["M" KeyCodes.M ".... .... ..CC ..CC" ".... ..CC .... ..CC"]
-            ["K" KeyCodes.K ".... .... SSSS SSSS" ".... SSSS .... SSSS"]
+            ["K" KeyCodes.K ".... .... S.S. S.S." ".... S.S. .... S.S."]
             ["Z" KeyCodes.Z ".... .... URUR URUR" ".... URUR .... URUR"]
             ["O" KeyCodes.O ".... .... PPZZ PPZZ" ".... PPZZ .... PPZZ"]
             ["backslash" KeyCodes.BACKSLASH ".... .... LrLr LrLr" ".... LrLr .... LrLr"]
@@ -95,7 +95,7 @@
   (testing "while nothing is edited"
     (check watched nil window-press!
            [["M" KeyCodes.M never never]
-            ["K" KeyCodes.K ".... .... SSSS SSSS" ".... SSSS .... SSSS"]
+            ["K" KeyCodes.K ".... .... S.S. S.S." ".... S.S. .... S.S."]
             ["left" KeyCodes.LEFT ".... .... <<<< <<<<" "..<< ..<< ..<< ..<<"]
             ["right" KeyCodes.RIGHT ".... .... >>>> >>>>" "..>> ..>> ..>> ..>>"]
             ["up" KeyCodes.UP "^^^^ ^^^^ ^^^^ ^^^^" "^^^^ ^^^^ ^^^^ ^^^^"]

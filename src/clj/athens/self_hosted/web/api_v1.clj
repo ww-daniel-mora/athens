@@ -10,12 +10,14 @@
     [athens.common.utils :as utils]
     [athens.lib.ai-service.core             :as ai-service]
     [athens.lib.links.core :as links]
+    [athens.lib.mcp-client.core             :as mcp-client]
     [athens.lib.problem.core                :as problem]
     [athens.self-hosted.graph-api           :as graph-api]
     [athens.self-hosted.near                :as near]
     [athens.self-hosted.tracing             :as tracing]
     [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.admin    :as v1-admin]
+    [athens.self-hosted.web.api-v1.answers  :as v1-answers]
     [athens.self-hosted.web.api-v1.assets   :as v1-assets]
     [athens.self-hosted.web.api-v1.auth     :as v1-auth]
     [athens.self-hosted.web.api-v1.collection :as collection]
@@ -301,7 +303,7 @@
   [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of]}]
   (let [graph (:graph (:connection op-log))
         api (graph-api/new-graph-api datascript op-log asset-store meaning)
-        {:keys [text-cleanup? page-suggestions?] :as settings} (-> config :config :language-model)
+        {:keys [text-cleanup? page-suggestions? ask? mcp-url] :as settings} (-> config :config :language-model)
         language-model (ai-service/service settings)]
     (ring/router
       [;; Without an account: how to use the API is no secret.
@@ -456,6 +458,7 @@
         (v1-mentions/routes api)
         (v1-suggested-pages/routes api (when page-suggestions? language-model))
         (v1-rewrites/routes (when text-cleanup? language-model))
+        (v1-answers/routes api secure-store graph (when ask? language-model) (mcp-client/server mcp-url))
         (v1-transcriptions/routes (ai-service/service (-> config :config :transcription)))]])))
 
 

@@ -116,6 +116,7 @@
                :boot/ready?          false
                :loading?            true
                :athena/open         false
+               :athena/words        ""
                :athena/recent-items '()
                :mouse-down          false
                :daily-notes/items   []

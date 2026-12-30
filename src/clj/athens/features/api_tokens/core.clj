@@ -109,14 +109,39 @@
   nil)
 
 
+;; From the hash of each token that `lend` gave out to the store and the account it is for.
+;; In memory, so that none is left when the server stops in the middle.
+(defonce ^:private lent (atom {}))
+
+
+(defn lend
+  "Calls `f` with a new token that can only read, for this account, and returns what `f`
+  returns. The token stops when `f` returns or throws. It is for Athens itself, when it asks
+  another program to read for someone. It is not saved, and `mine` does not list it."
+  [store user-uid f]
+  (let [raw-token  (secrets/new-token token-start)
+        token-hash (secrets/hash-token raw-token)]
+    (swap! lent assoc token-hash [(:datasource store) user-uid])
+    (try
+      (f raw-token)
+      (finally (swap! lent dissoc token-hash)))))
+
+
+(defn- lent-token
+  [store token-hash]
+  (let [[datasource user-uid] (get @lent token-hash)]
+    (when (and user-uid (identical? datasource (:datasource store)))
+      {:user-uid user-uid :access "read"})))
+
+
 (defn account-of
   "Returns the account of a token, as `athens.features.accounts.core` describes it, with
   what the token may do at `:token/access`. Returns nil when the token is unknown, blank or
   revoked, and when its account was taken away."
   [store raw-token]
   (when (and (string? raw-token) (not (str/blank? raw-token)))
-    (when-some [{:keys [user-uid access]} (queries/working-api-token
-                                            (sqlite/connectable store)
-                                            {:token_hash (secrets/hash-token raw-token)})]
-      (some-> (accounts/active store user-uid)
-              (assoc :token/access (keyword access))))))
+    (let [token-hash (secrets/hash-token raw-token)]
+      (when-some [{:keys [user-uid access]} (or (lent-token store token-hash)
+                                                (queries/working-api-token (sqlite/connectable store) {:token_hash token-hash}))]
+        (some-> (accounts/active store user-uid)
+                (assoc :token/access (keyword access)))))))
