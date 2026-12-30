@@ -157,7 +157,7 @@ test('deleting the open page from the phone\'s drawer leaves that page', async (
     await createPage(page, titles[1]);
     await openCurrentPageInSidebar(page, titles[1]);
     await sidebar.getByRole('button', { name: 'Page menu' }).first().tap();
-    await page.getByRole('menuitem', { name: 'Delete Page' }).tap();
+    await page.getByRole('menuitem', { name: 'Delete page' }).tap();
     await waitForRemoteIdle(page);
     await expect(page.locator('main h1.page-title').first()).toContainText(titles[0]);
     await expect.poll(() => page.url()).not.toContain(encodeURIComponent(titles[1]));
@@ -243,3 +243,24 @@ for (const [first, second] of [['main', '#right-sidebar'], ['#right-sidebar', 'm
         await expect(body('main').locator('span.block')).toHaveText('hello one two');
     });
 }
+
+test('an open page has its title once, and a closed one keeps it', async ({ page }) => {
+    await bootWithFeatures(page, {});
+    const title = `sidebar title ${Date.now().toString(36)}`;
+    await createPage(page, title);
+    await openCurrentPageInSidebar(page, title);
+    const sidebar = page.getByRole('complementary', { name: 'Right sidebar' });
+    await expect(sidebar.getByText('Sidebar', { exact: true })).toHaveCount(0);
+    const header = sidebar.getByRole('button', { name: title, exact: true });
+    const inHeader = async () => (await header.getByText(title).boundingBox())!.width;
+    await expect(sidebar.locator('h1.page-title')).toContainText(title);
+    await expect.poll(inHeader).toBeLessThan(2);
+
+    await header.click({ position: { x: 8, y: 10 } });
+    await expect(sidebar.locator('h1.page-title')).toHaveCount(0);
+    await expect.poll(inHeader).toBeGreaterThan(20);
+
+    await header.locator('..').getByRole('button', { name: 'Remove from sidebar' }).click();
+    await expect(header).toHaveCount(0);
+    await waitForRemoteIdle(page);
+});

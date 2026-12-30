@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
 import {
-    deleteCurrentPage, inputInAthena, pageTitleLocator, athenaInputFieldLocator, waitForPageNavigation, waitForBoot, bootWithFeatures, waitForRemoteIdle
+    createPage, deleteCurrentPage, inputInAthena, pageTitleLocator, athenaInputFieldLocator, waitForPageNavigation, waitForBoot, bootWithFeatures, waitForRemoteIdle
 } from './utils';
 
 
@@ -29,7 +29,24 @@ test('clearing the search box clears the results and leaves the caret in it', as
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(page.locator(athenaInputFieldLocator)).toHaveValue('');
   await expect(page.locator(athenaInputFieldLocator)).toBeFocused();
-  await expect(page.getByText('Recent', { exact: true })).toBeVisible();
+  await expect(page.getByText('Results', { exact: true })).toHaveCount(0);
+});
+
+test('Enter on half a name opens the page that has it, and the new page is the row below', async ({ page }) => {
+  const id = Date.now();
+  await waitForBoot(page);
+  await createPage(page, `Greenhouse${id}`);
+  await inputInAthena(page, `house${id}`);
+  const rows = page.locator('.athena-modal').getByRole('button').filter({ hasText: `house${id}` });
+  await expect(rows).toHaveText([`Greenhouse${id}`, `Create pagehouse${id}`]);
+  await page.press(athenaInputFieldLocator, 'Enter');
+  await waitForPageNavigation(page, `Greenhouse${id}`);
+
+  await inputInAthena(page, `house${id}`);
+  await expect(rows).toHaveCount(2);
+  await page.press(athenaInputFieldLocator, 'ArrowDown');
+  await page.press(athenaInputFieldLocator, 'Enter');
+  await expect(page.locator(pageTitleLocator).first()).toHaveText(`house${id}`);
 });
 
 test('athena create new page then click create page', async ({ page }) => {
@@ -48,10 +65,7 @@ test('athena search block then enter on result', async ({ page }) => {
   await waitForBoot(page);
   await inputInAthena(page, title);
 
-  // The one row after "Create page". Blocks are looked up on the server.
   await page.locator('.athena-modal').getByRole('button', { name: title }).waitFor();
-  // Press ArrowDown
-  await page.press(athenaInputFieldLocator, 'ArrowDown');
   // Press Enter
   await page.press(athenaInputFieldLocator, 'Enter');
 

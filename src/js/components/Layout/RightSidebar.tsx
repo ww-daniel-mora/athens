@@ -3,7 +3,7 @@ import { LayoutContext, layoutAnimationProps, layoutAnimationTransition } from "
 import { AnimatePresence, motion } from 'framer-motion';
 import { RightSidebarResizeControl } from "./RightSidebarResizeControl";
 import { XmarkIcon, ChevronDownIcon, ArrowLeftOnBoxIcon, MenuIcon } from '@/Icons/Icons';
-import { Flex, ButtonGroup, Button, Heading, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
+import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, BoxProps } from '@chakra-ui/react';
 import { useBackCloses } from '../hooks/useBackCloses';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
@@ -73,6 +73,8 @@ export const RightSidebar = (props: RightSidebarProps) => {
           height={isNarrowViewport ? "var(--screen-height)" : "var(--panel-height)"}
           position="fixed"
           id="right-sidebar"
+          role="complementary"
+          aria-label="Right sidebar"
           top="var(--panel-gap)"
           bottom="var(--panel-gap)"
           left="auto"
@@ -94,13 +96,12 @@ export const RightSidebar = (props: RightSidebarProps) => {
             <Flex
               as="header"
               alignItems="center"
+              justifyContent="flex-end"
               flexShrink={0}
               height={`calc(${toolbarHeight} + var(--safe-area-inset-top))`}
               pt="var(--safe-area-inset-top)"
-              pl={5}
-              pr={3}
+              px={3}
             >
-              <Heading flex={1} size="sm">Sidebar</Heading>
               <IconButton
                 aria-label="Close right sidebar"
                 variant="ghost"
@@ -128,6 +129,8 @@ export const RightSidebar = (props: RightSidebarProps) => {
 };
 
 export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigate, headerDragProps, dragHandleProps, children }) => {
+  // An open page or block begins with its own title, so the header does not say it too.
+  const isTitleBelow = isOpen && type !== "graph";
   const className = { "page": "node-page", "block": "block-page", "graph": "graph-page" }[type];
   return (
     <VStack
@@ -181,6 +184,7 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
             transitionTimingFunction="ease-in-out"
             justifySelf="center" />
           <Text
+            srOnly={isTitleBelow}
             noOfLines={0}
             overflow="hidden"
             textOverflow="ellipsis"

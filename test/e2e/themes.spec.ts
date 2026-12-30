@@ -48,7 +48,7 @@ test('a theme can be added, saved and removed', async ({ page }) => {
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(207, 230, 234)');
 
     const saved = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'Save a copy of Sea' }).click();
+    await page.getByRole('button', { name: 'Download Sea' }).click();
     const file = await saved;
     expect(file.suggestedFilename()).toBe('Sea.css');
     expect(readFileSync(await file.path(), 'utf8')).toBe(sea);

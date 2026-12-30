@@ -1,6 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { athenaInputFieldLocator, bootWithFeatures, createPage, inputInAthena, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { visit } from './state-utils';
+import { athenaInputFieldLocator, bootWithFeatures, createPage, deleteCurrentPage, inputInAthena, saveLastBlockAndEnter, waitForBoot, waitForPageNavigation, waitForRemoteIdle } from './utils';
 
 // A day page's uid comes from its title. A renamed day page keeps it, so a page
 // with the day's title cannot be made again.
@@ -56,4 +57,14 @@ test('the page of a block that is referred to shows who refers to it', async ({ 
   await page.locator('main').getByRole('button', { name: /Linked References/ }).click();
 
   await expect(page.locator('main').getByText('look at')).toBeVisible();
+});
+
+test('an address without a page offers to create it', async ({ page }) => {
+  await waitForBoot(page);
+  const title = `not there ${Date.now().toString(36)}`;
+  await visit(page, `/page-t/${encodeURIComponent(title)}`);
+  await expect(page.getByRole('heading', { name: `There is no page “${title}”` })).toBeVisible();
+  await page.getByRole('button', { name: 'Create this page' }).click();
+  await waitForPageNavigation(page, title);
+  await deleteCurrentPage(page);
 });

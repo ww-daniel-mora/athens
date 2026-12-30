@@ -27,6 +27,14 @@
 (def pinned-key (str prefix "pinned"))
 
 
+(def settings-keys
+  "What the drawn query says itself, in its sentence, its conditions, the order of its
+  columns, and the entry of its menu that pins it."
+  (into [":entity/type" where-key pinned-key]
+        (map #(str prefix %))
+        ["select" "layout" "sort/by" "sort/direction" "group/by" "column-order"]))
+
+
 (defn update-query-column-order!
   "Wholesale-replaces a query block's column-order property's children
   with one child per value in `new-order` (the kanban columns, reordered

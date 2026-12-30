@@ -67,14 +67,14 @@
                        :onClick  #(right-sidebar/open-item! [:page title])
                        :disabled (right-sidebar/shows? [:page title])}
           [:> ArrowRightOnBoxIcon]
-          "Open in Sidebar"]
+          "Open in right sidebar"]
          (if shortcut?
            [:> MenuItem {:value "remove-shortcut" :onClick #(rf/dispatch [:left-sidebar/remove-shortcut title])}
             [:> BookmarkFillIcon]
-            "Remove Shortcut"]
+            "Remove shortcut"]
            [:> MenuItem {:value "add-shortcut" :onClick #(rf/dispatch [:left-sidebar/add-shortcut title])}
             [:> BookmarkIcon]
-            "Add Shortcut"])
+            "Add shortcut"])
          [:> MenuItem {:value "copy-link" :onClick #(copy-link! title)}
           [:> LinkIcon]
           "Copy link to page"]
@@ -82,11 +82,11 @@
          (types/page-menu-items title)
          [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
           [:> GraphIcon]
-          "Show Local Map"]
+          "Show local map"]
          [:> MenuItem {:value "page-history" :onClick #(page-history/open! title)}
           [:> TimeNowIcon]
           "Page history"]]
         [:> (.-Separator Menu)]
         [:> MenuItem {:value "delete-page" :onClick #(delete! title uid)}
          [:> TrashIcon]
-         "Delete Page"]]]]]))
+         "Delete page"]]]]]))

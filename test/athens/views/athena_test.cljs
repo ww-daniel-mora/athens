@@ -21,3 +21,16 @@
       (is (empty? (athena/related {:results [nil] :like like}))))
     (testing "are none when nothing came"
       (is (empty? (athena/related {:results [nil] :words-found? true}))))))
+
+
+(deftest what-enter-opens
+  (let [page  (fn [title] {:block/uid title :node/title title})
+        graph {:address "/g/abc/" :name "Green"}]
+    (testing "is the closest page, and a new page is made from the row below the pages"
+      (is (= [(page "Greenhouse") (page "Evergreen") nil graph]
+             (athena/listed "green" nil [(page "Greenhouse") (page "Evergreen")] [graph]))))
+    (testing "is a new page when no page matches"
+      (is (= [nil graph] (athena/listed "green" nil [] [graph]))))
+    (testing "is the page with that very title, which cannot be made again"
+      (is (= [{:block/uid "g" :node/title "green"} (page "Greenhouse")]
+             (athena/listed "green" "g" [(page "Greenhouse")] []))))))

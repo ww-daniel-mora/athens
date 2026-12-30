@@ -458,7 +458,8 @@
           [:<>
            (when (and @properties-enabled?
                       (seq properties))
-             (for [prop (common-db/sort-block-properties properties)
+             (for [prop (remove #(-> % :block/key :node/title ((set (types/page-slots title))))
+                                (common-db/sort-block-properties properties))
                    :let  [prop-uid (:block/uid prop)]]
                ^{:key prop-uid}
                [:f> outline/tree prop]))]

@@ -487,23 +487,30 @@
 
 (defn- pages-matching*
   [database text except]
-  (let [pattern (re-pattern (str "(?i)" (text/escape-regex text)))]
+  (let [literal (text/escape-regex text)
+        found   (re-pattern (str "(?i)" literal))
+        starts  (re-pattern (str "(?i)^" literal))
+        word    (re-pattern (str "(?i)[\\s\"'(\\[{/.,:;_&+-]" literal))]
     (into []
-          (comp (filter (fn [{title :v}]
-                          (and (not= except title)
-                               (re-find pattern title))))
-                (take most-matches)
+          (comp (take most-matches)
                 (map (fn [{id :e title :v}]
                        {:block/uid  (:block/uid (d/entity database id))
                         :node/title title})))
-          ;; The titles as they are stored: nothing is read beyond the last match.
-          (d/datoms database :aevt :node/title))))
+          (sort-by (fn [{title :v}]
+                     [(cond (re-find starts title) 0 (re-find word title) 1 :else 2)
+                      (count title)
+                      title])
+                   (filter (fn [{title :v}]
+                             (and (not= except title)
+                                  (re-find found title)))
+                           (d/datoms database :aevt :node/title))))))
 
 
 (defn pages-matching
   "Returns the pages that have `text` in their title, ignoring case, as a vector of
-  `{:block/uid :node/title}`. It has 20 pages at most, in no set order. Do not rely on
-  which ones it has when there are more. Leaves out the page whose title is exactly
+  `{:block/uid :node/title}`. It has the closest 20 at most, the closest first: titles
+  that start with `text`, then those with a word that does, then the others, and of each
+  the shorter ones first. Leaves out the page whose title is exactly
   `except`. Returns an empty vector when `text` is blank, and when no title has it."
   ([text]
    (pages-matching text nil))

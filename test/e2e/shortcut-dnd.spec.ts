@@ -19,7 +19,7 @@ const shortcut = (page, title: string) =>
 
 const addCurrentPageAsShortcut = async (page, title: string) => {
   await openPageMenu(page);
-  await page.getByRole('menuitem', { name: 'Add Shortcut' }).click();
+  await page.getByRole('menuitem', { name: 'Add shortcut' }).click();
   await waitForRemoteIdle(page);
   // Shortcuts are listed in the left sidebar, a closed drawer on a phone.
   await openLeftSidebar(page);
@@ -29,7 +29,7 @@ const addCurrentPageAsShortcut = async (page, title: string) => {
 
 test('sidebar shortcuts can be reordered and retain their order', async ({ page, browserName, hasTouch }) => {
   // Fresh titles: a shortcut left by an earlier attempt or project would
-  // already be one, and the page menu would not offer "Add Shortcut".
+  // already be one, and the page menu would not offer "Add shortcut".
   const id = Date.now().toString(36);
   const firstTitle = `dnd-shortcut-first-${id}`;
   const secondTitle = `dnd-shortcut-second-${id}`;
@@ -92,7 +92,7 @@ test('sidebar shortcuts can be reordered and retain their order', async ({ page,
   await second.click();
   await waitForPageNavigation(page, secondTitle);
   await openPageMenu(page);
-  await page.getByRole('menuitem', { name: 'Remove Shortcut' }).click();
+  await page.getByRole('menuitem', { name: 'Remove shortcut' }).click();
   await waitForRemoteIdle(page);
   await deleteCurrentPage(page);
   await waitForRemoteIdle(page);
@@ -101,7 +101,7 @@ test('sidebar shortcuts can be reordered and retain their order', async ({ page,
   await first.click();
   await waitForPageNavigation(page, firstTitle);
   await openPageMenu(page);
-  await page.getByRole('menuitem', { name: 'Remove Shortcut' }).click();
+  await page.getByRole('menuitem', { name: 'Remove shortcut' }).click();
   await waitForRemoteIdle(page);
   await deleteCurrentPage(page);
   await waitForRemoteIdle(page);

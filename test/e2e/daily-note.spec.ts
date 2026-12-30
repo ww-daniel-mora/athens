@@ -36,14 +36,14 @@ test('a day in the feed opens as its own page from its menu', async ({ page }) =
     const title = (await day.locator(pageTitleLocator).innerText()).trim();
     await day.getByRole('button', { name: 'Page menu' }).click();
     await expect(page.getByRole('menuitem').first()).toHaveText('Open page');
-    await expect(page.getByRole('menuitem').nth(1)).toHaveText('Open in Sidebar');
+    await expect(page.getByRole('menuitem').nth(1)).toHaveText('Open in right sidebar');
     await page.getByRole('menuitem', { name: 'Open page' }).click();
 
     // Only the day's own page has this list.
     await expect(page.getByText('Edited on this day')).toBeVisible();
     await expect(page.locator(pageTitleLocator).first()).toHaveText(title);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await expect(page.getByRole('menuitem', { name: 'Open in Sidebar' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Open in right sidebar' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Open page' })).toHaveCount(0);
 });
 

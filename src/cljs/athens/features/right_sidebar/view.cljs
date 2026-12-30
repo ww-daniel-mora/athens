@@ -10,6 +10,7 @@
     [athens.features.right-sidebar.core :as sidebar]
     [athens.parse-renderer :as parse-renderer]
     [athens.router :as router]
+    [athens.screen :as screen]
     [reagent.core :as r]))
 
 
@@ -47,7 +48,11 @@
      (if (empty? items)
        [:> Empty {:size "lg" :mt 4}
         [:> EmptyIcon {:Icon RightSidebarAddIcon}]
-        [:> EmptyMessage "Hold " [:kbd "shift"] " when clicking a page link to view the page in the sidebar."]]
+        [:> EmptyMessage "Put a page here to read it beside another: choose “Open in right sidebar” in its menu"
+         ;; There is no shift key to hold without a keyboard.
+         (when-not (screen/coarse-pointer?)
+           [:<> ", or hold " [:kbd "shift"] " and click a link to it"])
+         "."]]
        [:> List {:items              (mapv (partial list-item draw) items)
                  :onUpdateItemsOrder (fn [id other-id old-index new-index]
                                        (sidebar/move-item! id (if (< old-index new-index) :after :before) other-id))}])]))

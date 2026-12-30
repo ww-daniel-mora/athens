@@ -136,7 +136,7 @@ test('toolbar, drawers and bottom-anchored elements stay clear of safe-area inse
     await test.step('right drawer', async () => {
         await visitPage(page, title);
         await page.getByRole('button', { name: 'Page menu' }).first().click();
-        await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+        await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
         const drawer = page.locator('#right-sidebar');
         await expect(drawer.getByText('row 8', { exact: true }).first()).toBeAttached();
         await waitForRemoteIdle(page);

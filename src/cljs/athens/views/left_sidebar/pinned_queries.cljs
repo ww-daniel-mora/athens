@@ -2,7 +2,6 @@
   "Pinned queries (ADR-0008): every query pinned to the sidebar gets a section
   here with its rows, a count and an empty state."
   (:require
-    ["/components/Empty/Empty"   :refer [Empty EmptyMessage EmptyTitle]]
     ["/components/Widget/Widget" :refer [Widget WidgetBody WidgetHeader WidgetTitle WidgetToggle]]
     ["@chakra-ui/react"          :refer [HStack Link Text VStack]]
     [athens.features.graph.core  :as graph]
@@ -54,7 +53,7 @@
       (when-not on-its-way
         [:> Text {:fontSize "xs" :color "foreground.secondary" :className "pinned-query-count"} (count rows)])
       [:> WidgetToggle {:onClick #(rf/dispatch [:left-sidebar.widgets/toggle-widget widget-key])}]]
-     [:> WidgetBody {:as VStack :pl 6 :pr 4 :gap 0 :align "stretch"}
+     [:> WidgetBody {:as VStack :pl 6 :pr 4 :gap 0 :alignItems "stretch"}
       (cond
         (seq rows)
         [:<>
@@ -69,9 +68,7 @@
         (into [loading/lines] on-its-way)
 
         :else
-        [:> Empty {:size "sm" :pl 0}
-         [:> EmptyTitle "All caught up"]
-         [:> EmptyMessage "Nothing matches this query right now."]])]]))
+        [:> Text {:fontSize "sm" :py 1 :color "foreground.secondary"} "Nothing matches now"])]]))
 
 
 (defn pinned-queries

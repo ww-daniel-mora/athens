@@ -68,7 +68,7 @@ const newPage = async (page: Page, title: string) => {
 const openInSidebar = async (page: Page) => {
     await visitPage(page, NESTED_PAGE);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+    await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
     await expect(page.locator('#right-sidebar').getByText('Books to read this year').first()).toBeInViewport();
 };
 
@@ -151,7 +151,7 @@ const createFixtures = async (page: Page) => {
         await editor.click();
         await editor.pressSequentially('/query');
         await page.getByRole('button', { name: 'Query', exact: true }).click();
-        await chooseOption(page, 'entity-type', `[[${TYPE}]]`);
+        await chooseOption(page, 'entity-type', TYPE);
         if (layout === 'board') await chooseOption(page, 'group-by', PROPERTIES[0]);
         await chooseOption(page, 'layout', layout);
     }
