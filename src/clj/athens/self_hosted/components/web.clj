@@ -16,6 +16,7 @@
     [athens.self-hosted.components.oidc    :as oidc]
     [athens.self-hosted.directory          :as directory]
     [athens.self-hosted.health             :as health]
+    [athens.self-hosted.renaming           :as renaming]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
     [athens.self-hosted.web.datascript     :as datascript]
@@ -334,9 +335,9 @@
 
   `first-api` answers what is not about a graph, so that signing in works at each address,
   with one limit for all. The files of the client are those of the first graph, so that a
-  browser keeps one copy of them. `graph-handler` makes the handler of a graph from its
-  components."
-  [first-api secure-store read-access-token graphs graph-handler]
+  browser keeps one copy of them. `handler-of` returns the handler of a graph, given its uid
+  and its ledger."
+  [first-api secure-store read-access-token handler-of]
   (fn [{address :uri :as request}]
     (when-some [{:keys [graph uri]} (graph-address/parse address)]
       (let [request (assoc request :uri uri)]
@@ -358,7 +359,7 @@
                          (when-not (and access (= :none (graph-access/agent-access secure-store graph uid)))
                            (:ledger (graph-access/ledger secure-store graph uid))))]
             (cond
-              ledger                ((graphs/open! graphs graph ledger graph-handler) request)
+              ledger                ((handler-of graph ledger) request)
               (:websocket? request) (refuse-websocket request)
               :else                 (problem/not-found "There is no such graph."))))))))
 
@@ -456,29 +457,40 @@
                         (if (= graph-access/first-graph uid)
                           (graphs/count-blocks @(:conn datascript))
                           (graphs/blocks-in graphs uid ledger)))
-        graph-handler (fn [{:keys [datascript op-log meaning files]}]
+        graph-handler (fn [{:keys [datascript op-log meaning files]} & [rename!]]
                         {:ws  (make-ws-route datascript op-log secure-store)
                          :api (api-v1/make-handler datascript op-log config files secure-store invitation-mailer
                                                    {:read-access-token (:read-access-token oidc)
                                                     :meaning           (:meaning meaning)
                                                     :blocks-of         blocks-of
-                                                    :erase-deleted!    #(erase-deleted! graphs secure-store)})})
-        {:keys [ws api]} (graph-handler first-graph)]
+                                                    :erase-deleted!    #(erase-deleted! graphs secure-store)
+                                                    :rename!           rename!})})
+        open-graph    (fn [graph ledger]
+                        (graphs/open! graphs graph ledger
+                                      (fn [{:keys [datascript op-log] :as parts}]
+                                        (let [{:keys [ws api]} (graph-handler parts)]
+                                          {:parts   parts
+                                           :handler (compojure/routes (make-health-check-route datascript op-log secure-store)
+                                                                      ws
+                                                                      api)}))))
+        ;; What is about an account is asked of the first graph, so only its handler gets this.
+        rename!       (partial renaming/rename! secure-store
+                               (fn [graph ledger]
+                                 (if (= graph-access/first-graph graph)
+                                   first-graph
+                                   (:parts (open-graph graph ledger)))))
+        {:keys [ws api]} (graph-handler first-graph rename!)]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
-                          (let [{:keys [issuer allow-sign-up? join-first-graph?] :or {join-first-graph? true}} (-> config :config :oidc)]
+                          (let [{:keys [issuer join-first-graph?] :or {join-first-graph? true} :as settings} (-> config :config :oidc)]
                             (single-sign-on/routes secure-store oidc {:issuer   issuer
-                                                                      ;; A text such as "false" lets nobody in.
-                                                                      :sign-up? (true? allow-sign-up?)
+                                                                      :sign-up? (single-sign-on/sign-up? settings)
                                                                       :first-graph? (true? join-first-graph?)
                                                                       :welcome! directory/welcome!
-                                                                      :remember-groups! directory/remember-groups!}))
+                                                                      :remember-groups! directory/remember-groups!
+                                                                      :rename!  rename!}))
                           (web.errors/wrap-unavailable
-                            (make-graphs-handler api secure-store (:read-access-token oidc) graphs
-                                                 #(let [{:keys [ws api]} (graph-handler %)]
-                                                    (compojure/routes (make-health-check-route (:datascript %) (:op-log %) secure-store)
-                                                                      ws
-                                                                      api))))
+                            (make-graphs-handler api secure-store (:read-access-token oidc) (comp :handler open-graph)))
                           ws
                           api)
         (single-sign-on/wrap oidc)

@@ -863,7 +863,7 @@ export interface paths {
         head?: never;
         /**
          * Change an account
-         * @description Everyone can change their own name. The rest is for an admin.
+         * @description Everyone can change their own name, unless it comes from single sign-on. The page of the person, such as `@Ada`, gets the new name too. The rest is for an admin.
          */
         patch: operations["updateUser"];
         trace?: never;
@@ -1394,6 +1394,8 @@ export interface components {
             pageSuggestionsEnabled: boolean;
             /** @description Whether Athens can find blocks by what they mean, with `like`. */
             searchByMeaningEnabled: boolean;
+            /** @description Whether everyone whom that service lets in gets an account when they first sign in. */
+            signUpEnabled: boolean;
             /** @description Whether Athens can send invites by email. */
             smtpEnabled: boolean;
             /** @description Whether Athens can write a text again. */

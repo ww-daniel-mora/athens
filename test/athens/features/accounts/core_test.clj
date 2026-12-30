@@ -397,3 +397,87 @@
             (is (= [:member :member] (roles-with {:on? true :admin-group none})) (pr-str none))))
         (testing "is worth nothing when groups are not used"
           (is (= [:member :member] (roles-with {:on? false :admin-group "dnd"}))))))))
+
+
+(deftest following-the-address-at-the-provider
+  (helpers/with-store
+    (fn [store]
+      (add! store {:uid "sso" :email "s@x" :display-name "S" :role :member :issuer idp :subject "s"})
+      (member! store)
+      (add! store {:uid "gone" :email "gone@x" :display-name "G" :role :member :issuer idp :subject "g"})
+      (admin! store)
+      (remove! store "root" "gone")
+      (let [email #(:user/email (accounts/active store %))]
+        (testing "gives the account the new address, also for looking it up, and changes nothing else"
+          (let [before (accounts/active store "sso")]
+            (is (nil? (accounts/follow-address! store "sso" " New@X ")))
+            (is (= "New@X" (email "sso")))
+            (is (= "sso" (:user/uid (accounts/of-address store "new@x"))))
+            (is (nil? (accounts/of-address store "s@x")))
+            (is (= (dissoc before :user/email :user/updated-at)
+                   (dissoc (accounts/active store "sso") :user/email :user/updated-at)))))
+        (testing "changes nothing for the address that it has"
+          (let [before (accounts/active store "sso")]
+            (accounts/follow-address! store "sso" "New@X")
+            (is (= before (accounts/active store "sso")))))
+        (testing "changes nothing when another account has the address, also one that was taken away"
+          (doseq [taken ["ANN@example.com" "gone@x"]]
+            (is (nil? (accounts/follow-address! store "sso" taken)))
+            (is (= "New@X" (email "sso")) taken)))
+        (testing "changes nothing for what is no address"
+          (doseq [nothing [nil "" "  " "somebody"]]
+            (is (nil? (accounts/follow-address! store "sso" nothing)))
+            (is (= "New@X" (email "sso")) (pr-str nothing))))
+        (testing "leaves alone an account that has a password, was taken away or is unknown"
+          (doseq [uid ["ann" "gone" "nobody"]]
+            (is (nil? (accounts/follow-address! store uid "free@x"))))
+          (is (= "ann@Example.com" (email "ann")))
+          (is (nil? (accounts/of-address store "free@x"))))))))
+
+
+(deftest the-name-at-the-provider
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (add! store {:uid "sso" :email "s@x" :display-name "S" :role :member :issuer idp :subject "s"})
+      (let [called #(:user/display-name (accounts/active store %))]
+        (testing "is the only name of an account with single sign-on"
+          (doseq [actor ["sso" "root"]
+                  refuse [accounts/change! accounts/require-change!]]
+            (is (= :name-of-provider (refused #(refuse store actor "sso" {:display-name "Mine"})))))
+          (is (= "S" (called "sso"))))
+        (testing "can be sent back as it is, with another change"
+          (is (= [:admin "S"] ((juxt :user/role :user/display-name)
+                               (accounts/change! store "root" "sso" {:display-name "S" :role :admin})))))
+        (testing "is taken over"
+          (is (nil? (accounts/follow-name! store "sso" " Sam ")))
+          (is (= "Sam" (called "sso"))))
+        (testing "changes nothing when it is blank, or for an account that has a password or is unknown"
+          (doseq [[uid named] {"sso" " " "ann" "Other" "nobody" "Other"}]
+            (is (nil? (accounts/follow-name! store uid named))))
+          (is (= ["Sam" "ann Name"] (map called ["sso" "ann"]))))
+        (testing "stays when the account was taken away"
+          (remove! store "root" "sso")
+          (is (nil? (accounts/follow-name! store "sso" "Other"))))))))
+
+
+(deftest asking-whether-a-change-is-possible
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (testing "returns the account as it is, and changes nothing"
+        (let [before (accounts/active store "ann")]
+          (is (= before (accounts/require-change! store "root" "ann" {:display-name "New" :role :admin})))
+          (is (= before (accounts/active store "ann")))))
+      (testing "refuses what the change refuses"
+        (doseq [[kind actor target changes] [[:not-active "nobody" "ann" {}]
+                                             [:admin-required "ann" "root" {}]
+                                             [:admin-required "ann" "ann" {:role :admin}]
+                                             [:not-found "root" "nobody" {}]
+                                             [:invalid-role "root" "ann" {:role :owner}]
+                                             [:self-target "root" "root" {:role :member}]
+                                             [:invalid-display-name "ann" "ann" {:display-name " "}]]
+                refuse [accounts/change! accounts/require-change!]]
+          (is (= kind (refused #(refuse store actor target changes))) (pr-str kind)))))))

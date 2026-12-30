@@ -300,7 +300,7 @@
 
 
 (defn make-router
-  [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of erase-deleted!]}]
+  [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of erase-deleted! rename!]}]
   (let [graph (:graph (:connection op-log))
         api (graph-api/new-graph-api datascript op-log asset-store meaning)
         {:keys [text-cleanup? page-suggestions? ask? mcp-url] :as settings} (-> config :config :language-model)
@@ -449,7 +449,7 @@
         (v1-tokens/routes secure-store)
         (v1-admin/routes secure-store invitation-mailer datascript op-log config (or blocks-of (constantly nil)))
         (v1-instance-features/routes secure-store)
-        (v1-users/routes secure-store graph)
+        (v1-users/routes secure-store graph (or rename! (fn [_ _ change-name!] (change-name!))))
         (v1-graphs/routes secure-store (-> config :config :fluree :ledger) (or erase-deleted! (constantly nil)))
         (v1-telemetry/routes)
         (v1-assets/routes datascript asset-store api
@@ -477,7 +477,8 @@
   `athens.features.meaning.core/follow!` gives. Without it there is no search by meaning.
   `:blocks-of` is for `api-v1.admin/routes`. Without it no graph has a size.
   `:erase-deleted!` is for `api-v1.graphs/routes`. Without it the content of a deleted graph
-  stays until it is erased in another way."
+  stays until it is erased in another way. `:rename!` is for
+  `api-v1.users/routes`. Without it no page follows the name of a person."
   [datascript op-log config asset-store secure-store invitation-mailer & [optional]]
   (ring/ring-handler
     (make-router datascript op-log config asset-store secure-store invitation-mailer optional)

@@ -7,9 +7,10 @@
   `:oidc`, and `:user/status` is the state of the account. `:user/admin-by-group` is true
   when a group of single sign-on makes them an admin.
 
-  A service is one of `:single-sign-on`, `:groups`, `:email`, `:dictation`,
+  A service is one of `:single-sign-on`, `:groups`, `:sign-up`, `:email`, `:dictation`,
   `:search-by-meaning`, `:text-cleanup`, `:page-suggestions` and `:ask`. `:groups` are those
-  of single sign-on.
+  of single sign-on. With `:sign-up`, everyone whom single sign-on lets in gets an account
+  when they first sign in.
 
   The parts are a map from `:queries`, `:reactions`, `:notifications`, `:properties`,
   `:cover-photo` and `:comments` to whether that part is on.
@@ -125,11 +126,11 @@
 (defn signed-in
   "Returns the app state with someone signed in. `answer` is what `read-answer` returns:
   the account as `:user`, the parts as `:instance-features`, and for each service whether
-  it is there, as `:oidc-enabled`, `:groups-enabled`, `:smtp-enabled`,
+  it is there, as `:oidc-enabled`, `:groups-enabled`, `:sign-up-enabled`, `:smtp-enabled`,
   `:transcription-enabled`, `:search-by-meaning-enabled`, `:text-cleanup-enabled` and
   `:page-suggestions-enabled`. `:ask` is what `who-answers` returns.
   It replaces all that the server said before."
-  [db {:keys [user instance-features oidc-enabled groups-enabled smtp-enabled transcription-enabled
+  [db {:keys [user instance-features oidc-enabled groups-enabled sign-up-enabled smtp-enabled transcription-enabled
               search-by-meaning-enabled text-cleanup-enabled page-suggestions-enabled ask]}]
   (-> db
       (assoc ::status :signed-in
@@ -137,6 +138,7 @@
              ::parts instance-features)
       (with-services {:single-sign-on    oidc-enabled
                       :groups            groups-enabled
+                      :sign-up           sign-up-enabled
                       :email             smtp-enabled
                       :dictation         transcription-enabled
                       :search-by-meaning search-by-meaning-enabled

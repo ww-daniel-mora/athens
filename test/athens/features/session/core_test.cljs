@@ -10,7 +10,7 @@
 
 
 (def ^:private services
-  [:single-sign-on :groups :email :dictation :search-by-meaning :text-cleanup :page-suggestions :ask])
+  [:single-sign-on :groups :sign-up :email :dictation :search-by-meaning :text-cleanup :page-suggestions :ask])
 
 
 (def ^:private ada
@@ -27,6 +27,7 @@
    :instanceFeatures        {:comments true :coverPhoto true :queries false}
    :oidcEnabled             true
    :groupsEnabled           true
+   :signUpEnabled           true
    :smtpEnabled             true
    :transcriptionEnabled    true
    :searchByMeaningEnabled  true
@@ -39,6 +40,7 @@
 (def ^:private answer-fields
   {:single-sign-on    :oidc-enabled
    :groups            :groups-enabled
+   :sign-up           :sign-up-enabled
    :email             :smtp-enabled
    :dictation         :transcription-enabled
    :search-by-meaning :search-by-meaning-enabled

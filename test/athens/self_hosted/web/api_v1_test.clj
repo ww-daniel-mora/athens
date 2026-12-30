@@ -20,7 +20,8 @@
     [clojure.string                                  :as string]
     [clojure.test                                    :as t :refer [deftest is testing]]
     [datascript.core                                 :as d]
-    [malli.core                                      :as m])
+    [malli.core                                      :as m]
+    [next.jdbc                                       :as jdbc])
   (:import
     (java.nio.file
       Files)
@@ -755,6 +756,20 @@
       (is (true? (get-in (request! with-mailer :get "/api/v1/auth/session" {:session session}) [:body :smtpEnabled]))))))
 
 
+(deftest v1-session-says-whether-people-can-sign-up
+  (let [admin   (helpers/bootstrap-admin! *secure-store*)
+        session {:user/uid (:user/uid admin)}
+        said    (fn [oidc]
+                  (get-in (request! (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
+                                                         (assoc-in in-memory-config [:config :oidc] oidc)
+                                                         (test-asset-store) *secure-store* (disabled-mailer))
+                                    :get "/api/v1/auth/session" {:session session})
+                          [:body :signUpEnabled]))]
+    (is (true? (said {:allow-sign-up? true})))
+    (is (false? (said {:allow-sign-up? "false"})))
+    (is (false? (said nil)))))
+
+
 (deftest v1-auth-logout-clears-session
   (let [conn    (common-db/create-conn)
         handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
@@ -920,6 +935,28 @@
     (is (= 409 (:status (request! handler :patch "/api/v1/users/admin-uid"
                                   {:session admin :body-params {:role "member"}}))))
     (is (= 409 (:status (request! handler :delete "/api/v1/users/admin-uid" {:session admin}))))))
+
+
+(deftest v1-a-new-display-name
+  (let [conn    (common-db/create-conn)
+        session (new-session! conn "ann-uid" :member)
+        saved   (atom [])
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log)
+                                     in-memory-config (test-asset-store) *secure-store* (disabled-mailer)
+                                     {:rename! (fn [account new-name change-name!]
+                                                 (swap! saved conj [(:user/uid account) new-name])
+                                                 (change-name!))})
+        change! #(request! handler :patch "/api/v1/users/ann-uid" {:session session :body-params %})]
+    (testing "goes through `:rename!`"
+      (is (= [200 "Anna"] ((juxt :status (comp :displayName :body)) (change! {:displayName "Anna"}))))
+      (is (= [["ann-uid" "Anna"]] @saved)))
+    (testing "is refused for an account with single sign-on, before anything is renamed"
+      (jdbc/execute-one! (:datasource *secure-store*)
+                         ["UPDATE accounts SET auth_method = 'oidc', password_hash = NULL, oidc_issuer = 'i', oidc_subject = 's'
+                           WHERE user_uid = 'ann-uid'"])
+      (is (= [409 "urn:athens:problem:name-of-provider"] ((juxt :status (comp :type :body)) (change! {:displayName "Mine"}))))
+      (is (= 200 (:status (change! {:displayName "Anna"}))))
+      (is (not-any? #{"Mine"} (map second @saved))))))
 
 
 (deftest v1-users-account-update-non-admin-cannot-touch-another-account

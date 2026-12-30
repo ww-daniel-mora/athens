@@ -14,8 +14,9 @@ export interface GraphPerson {
   groups?: string[];
 }
 
-/** How far an invite for someone without an account is. */
+/** What to do for someone without an account, or how far their invite is. */
 export type GraphInvite =
+  | { state: 'sign-in-first'; email: string }
   | { state: 'offered'; email: string; 'by-email?': boolean }
   | { state: 'link'; url: string }
   | { state: 'sent'; email: string };
@@ -61,6 +62,12 @@ const PersonMenu = ({ person, onRole, onRemove }: { person: GraphPerson } & Pick
 
 const InviteNote = ({ invite, onInvite, onCopy }: { invite: GraphInvite } & Pick<GraphPeopleProps, 'onInvite' | 'onCopy'>) => {
   switch (invite.state) {
+    case 'sign-in-first':
+      return (
+        <Text fontSize="sm">
+          {invite.email} has no account here yet. They get one when they first sign in with single sign-on. Then you can add them.
+        </Text>
+      );
     case 'offered':
       return (
         <>

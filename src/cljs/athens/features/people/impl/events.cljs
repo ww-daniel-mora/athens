@@ -5,6 +5,7 @@
   It comes from GET /api/v1/users, which any account can read. The one for admins
   also has the email, the status and the invitation of each account."
   (:require
+    [athens.features.session.core :as session]
     [athens.features.sync.core :as sync]
     [athens.lib.logging.core   :as log]
     [athens.lib.wire.core      :as wire]
@@ -38,7 +39,11 @@
 (rf/reg-event-db
   ::loaded
   (fn [db [_ users]]
-    (assoc db :users/directory users)))
+    (let [me       (session/me db)
+          new-name (some #(when (= (:user/uid me) (:user/uid %)) (:user/display-name %)) users)]
+      ;; Your name can change elsewhere, and your page goes along with it.
+      (cond-> (assoc db :users/directory users)
+        new-name (session/account-changed (assoc me :user/display-name new-name))))))
 
 
 (rf/reg-event-fx

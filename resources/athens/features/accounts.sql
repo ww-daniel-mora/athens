@@ -60,6 +60,20 @@ SET display_name = :display_name,
 WHERE user_uid = :user_uid
   AND status = 'active';
 
+-- :name update-account-address! :! :n
+UPDATE accounts
+SET email = :email,
+    email_normalized = :email_normalized,
+    updated_at = :now
+WHERE user_uid = :user_uid
+  AND status = 'active'
+  AND auth_method = 'oidc'
+  AND email <> :email
+  AND NOT EXISTS (SELECT 1
+                  FROM accounts AS other
+                  WHERE other.email_normalized = :email_normalized
+                    AND other.user_uid <> :user_uid);
+
 -- :name connect-account-to-oidc! :! :n
 UPDATE accounts
 SET auth_method = 'oidc',
