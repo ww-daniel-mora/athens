@@ -226,11 +226,6 @@ test('An owner deletes a graph, and it is gone for everyone who has it open', as
     const stamp = Date.now();
     const name = `Old plans ${stamp}`;
     await bootWithFeatures(page);
-    await openSettings(page, 'Name and color');
-    await expect(page.getByLabel('Name', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Delete this graph' }), 'not for the first graph').toHaveCount(0);
-    await page.keyboard.press('Escape');
-
     await newGraph(page, name, 'red');
     const address = new URL(page.url()).pathname;
     const graph = address.split('/')[2];
@@ -262,4 +257,10 @@ test('An owner deletes a graph, and it is gone for everyone who has it open', as
     await expect(bo.getByText('You are not in a graph')).toBeVisible({ timeout: 30_000 });
     expect((await page.request.get(`${address}api/v1/pages`)).status()).toBe(404);
     await bo.context().close();
+
+    // The first graph stays.
+    await page.reload();
+    await openSettings(page, 'Name and color');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Athens');
+    await expect(page.getByRole('button', { name: 'Delete this graph' })).toHaveCount(0);
 });

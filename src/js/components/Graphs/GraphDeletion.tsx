@@ -42,8 +42,9 @@ export const GraphDeletion = ({ name, others, isDeleting, error, onDelete }: Gra
   }
   return (
     <chakra.form onSubmit={submit} display="flex" flexDirection="column" gap={3}>
+      <Text fontWeight="medium" fontSize="sm">Delete this graph</Text>
       <Text fontSize="sm">
-        {whoLosesIt(others)}, with every page, its history and its uploaded files. Nobody can bring it back, no admin either.
+        {whoLosesIt(others)}, with every page, its history and its uploaded files. Nobody can bring it back, not even an admin.
       </Text>
       <Field.Root>
         <Field.Label display="block" overflowWrap="anywhere">Type <b>{name}</b> to delete it</Field.Label>
@@ -59,7 +60,7 @@ export const GraphDeletion = ({ name, others, isDeleting, error, onDelete }: Gra
       </Field.Root>
       {error && <Text role="alert" color="error" fontSize="sm">{error}</Text>}
       <ButtonGroup>
-        <Button type="submit" size="sm" minHeight="44px" colorPalette="red" disabled={!isSame} loading={isDeleting} loadingText="Deleting">
+        <Button type="submit" size="sm" minHeight="44px" variant="outline" color="error" borderColor="error" disabled={!isSame} loading={isDeleting} loadingText="Deleting">
           Delete for good
         </Button>
         <Button type="button" size="sm" minHeight="44px" variant="ghost" disabled={isDeleting} onClick={() => show(false)}>Keep it</Button>
