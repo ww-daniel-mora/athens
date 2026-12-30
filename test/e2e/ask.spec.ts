@@ -1,7 +1,7 @@
 import { expect, Page, Route } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { athenaInputFieldLocator, csrfHeaders, menuButtonLocator, pretendServices, setFeatures, waitForBoot } from './utils';
+import { athenaInputFieldLocator, csrfHeaders, pretendServices, setFeatures, waitForBoot } from './utils';
 
 // The server of these tests has no language model, so its answers are made here.
 
@@ -9,8 +9,10 @@ const model = { model: 'Small-4B', host: 'models.test' };
 const question = 'What did the new boiler cost?';
 
 const box = (page: Page) => page.getByRole('dialog');
-const field = (page: Page) => box(page).getByRole('textbox', { name: 'Your question' });
-const lineTo = (page: Page, name: RegExp) => box(page).getByRole('button', { name });
+const field = (page: Page) => page.locator(athenaInputFieldLocator);
+const answerTo = (page: Page) => box(page).getByRole('group', { name: 'Answer' });
+const rows = (page: Page) => box(page).locator('[data-results] [data-row]');
+const askRow = (page: Page) => box(page).getByRole('button', { name: 'Ask your notes' });
 
 const letAgents = async (page: Page, access: 'none' | 'read') => {
   const { data: [graph] } = await (await page.request.get('/api/v1/graphs')).json();
@@ -58,7 +60,7 @@ const violations = async (page: Page) =>
 
 test.afterEach(async ({ page }) => letAgents(page, 'none'));
 
-test('a question goes from search to Ask, gets an answer and then a fuller one', async ({ page }) => {
+test('a question gets an answer after a pause, in a place that is there before, and then a fuller one', async ({ page }) => {
   const asked: { question: string, before?: object, today: string }[] = [];
   let source: { uid: string, string: string };
   let send = () => {};
@@ -72,63 +74,91 @@ test('a question goes from search to Ask, gets an answer and then a fuller one',
   source = await note(page);
 
   await page.keyboard.press('ControlOrMeta+k');
-  await page.fill(athenaInputFieldLocator, question);
-  await expect(lineTo(page, /^Ask/)).toContainText(question);
+  await expect(field(page)).toBeFocused();
+  // Half of it is a question as well. Nobody asks for that.
+  await page.keyboard.type(question, { delay: 20 });
+  await expect(answerTo(page)).toBeVisible();
+  const createPage = box(page).getByRole('button', { name: 'Create page' });
+  const place = await createPage.boundingBox();
+  await expect.poll(() => asked).toEqual([{ question, today: expect.stringMatching(/^\w+ \d\d, \d{4}$/) }]);
+  await expect(answerTo(page)).toContainText('Asking Small-4B at models.test');
   expect(await violations(page)).toEqual([]);
-  await page.keyboard.press('ControlOrMeta+Shift+k');
-
-  // The question is on its way at once, without a second Enter.
-  await expect(field(page)).toHaveValue(question);
-  await expect(box(page).getByRole('status')).toContainText('Reading what fits');
   send();
-  await expect(box(page).getByRole('status')).toContainText('It cost 240 euros 1.');
-  await expect(box(page).getByRole('status')).toContainText('By Small-4B');
-  expect(asked).toEqual([{ question, today: expect.stringMatching(/^\w+ \d\d, \d{4}$/) }]);
+  await expect(answerTo(page)).toContainText('It cost 240 euros 1.');
+  await expect(answerTo(page)).toContainText('By Small-4B');
+  expect(await createPage.boundingBox()).toEqual(place);
+  await expect(field(page)).toBeFocused();
   expect(await violations(page)).toEqual([]);
+
+  // Enter makes no page of a question, and does not ask it again.
+  await page.keyboard.press('Enter');
+  await expect(answerTo(page)).toBeVisible();
+  expect(asked).toHaveLength(1);
 
   await box(page).getByRole('button', { name: 'Look further' }).click();
-  await expect(box(page).getByRole('status')).toContainText('It was 300 euros with the work');
+  await expect(answerTo(page)).toContainText('It was 300 euros with the work');
   expect(asked[1]).toMatchObject({ question, before: { text: 'It cost 240 euros [1].', blocks: [source.uid] } });
 
-  // The answer is there again after the box was closed.
-  await page.keyboard.press('Escape');
-  await expect(box(page)).toHaveCount(0);
-  await page.keyboard.press('ControlOrMeta+Shift+k');
-  await expect(box(page).getByRole('status')).toContainText('It was 300 euros with the work');
-
-  await box(page).getByRole('region', { name: 'From these blocks' }).getByRole('button').click();
+  // A block closes the box, and the answer is one press away after that.
+  await answerTo(page).getByRole('button', { name: source.string }).last().click();
   await expect(box(page)).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`${source.uid}$`));
+  await page.keyboard.press('ControlOrMeta+k');
+  await box(page).getByRole('group', { name: 'Recent' }).getByRole('button', { name: question }).click();
+  await expect(field(page)).toHaveValue(question);
+  await expect(answerTo(page)).toContainText('It was 300 euros with the work');
+  expect(asked).toHaveLength(2);
 });
 
-test('the keys and the last line lead from one view to the other, with the words', async ({ page }) => {
-  await withAsk(page, route => route.fulfill({ json: { text: null, blocks: [] } }));
-
-  await page.keyboard.press('ControlOrMeta+Shift+k');
-  await expect(field(page)).toBeFocused();
-  await expect(box(page)).toContainText('models.test');
-  await page.keyboard.type('boiler');
-  await page.keyboard.press('ControlOrMeta+k');
-  await expect(page.locator(athenaInputFieldLocator)).toHaveValue('boiler');
-  await expect(page.locator(athenaInputFieldLocator)).toBeFocused();
-  await expect(box(page)).toContainText(/Create page\s*boiler/);
-
-  await lineTo(page, /^Ask/).click();
-  await expect(box(page).getByRole('status')).toContainText('Nothing in your notes fits this question.');
-  await lineTo(page, /^Search for/).click();
-  await expect(page.locator(athenaInputFieldLocator)).toHaveValue('boiler');
-
-  // Enter belongs to search here.
-  await page.keyboard.press('Enter');
-  await expect(box(page)).toHaveCount(0);
+test('only a question that is in no title is asked by itself', async ({ page }) => {
+  const asked: string[] = [];
+  await withAsk(page, async route => {
+    asked.push(route.request().postDataJSON().question);
+    await route.fulfill({ json: { text: null, blocks: [] } });
+  });
+  const { page: { title } } = await note(page);
 
   await page.keyboard.press('ControlOrMeta+k');
-  await expect(page.locator(athenaInputFieldLocator)).toHaveValue('');
-  await page.keyboard.press('ControlOrMeta+k');
-  await expect(box(page)).toHaveCount(0);
+  await field(page).fill(title);
+  await expect(rows(page).first()).toHaveText(title);
+  await expect(askRow(page)).toBeVisible();
+  // Longer than the pause.
+  await page.waitForTimeout(1_500);
+  expect(asked).toEqual([]);
+
+  // A person can ask about any words.
+  await askRow(page).click();
+  await expect(answerTo(page)).toContainText('Nothing in your notes fits this question.');
+  expect(asked).toEqual([title]);
+
+  // Other words, and it is a list again.
+  await field(page).fill('boiler');
+  await expect(answerTo(page)).toHaveCount(0);
+  await expect(askRow(page)).toBeVisible();
 });
 
-test('a server without an answer says so, and the question can be asked again or dropped', async ({ page }) => {
+test('Enter asks at once, and typing on drops the answer that is on its way', async ({ page }) => {
+  const asked: string[] = [];
+  let send = () => {};
+  const read = new Promise<void>(resolve => { send = resolve; });
+  await withAsk(page, async route => {
+    const { question: text } = route.request().postDataJSON();
+    asked.push(text);
+    if (text === 'Who came?') await read;
+    await route.fulfill({ json: { text: `About ${text}`, blocks: [] } });
+  });
+  await page.keyboard.press('ControlOrMeta+k');
+  await field(page).fill('Who came?');
+  await field(page).press('Enter');
+  await expect.poll(() => asked, { timeout: 800 }).toEqual(['Who came?']);
+
+  await field(page).fill('Who came on Friday?');
+  send();
+  await expect(answerTo(page)).toContainText('About Who came on Friday?');
+  expect(asked).toEqual(['Who came?', 'Who came on Friday?']);
+});
+
+test('a server without an answer says so, and the question can be asked again or stopped', async ({ page }) => {
   let answers = 0;
   await withAsk(page, async route => {
     answers += 1;
@@ -140,26 +170,23 @@ test('a server without an answer says so, and the question can be asked again or
     }
     // The second question gets no answer.
   });
-  await page.keyboard.press('ControlOrMeta+Shift+k');
-  await expect(field(page)).toBeFocused();
-  await page.keyboard.type(question);
-  await page.keyboard.press('Enter');
-  await expect(box(page).getByRole('status')).toContainText('The language model did not answer. Try again later.');
+  await page.keyboard.press('ControlOrMeta+k');
+  await field(page).fill(question);
+  await expect(answerTo(page)).toContainText('The language model did not answer. Try again later.');
   await box(page).getByRole('button', { name: 'Try again' }).click();
-  await expect(box(page).getByRole('status')).toContainText('Reading what fits');
+  await expect(answerTo(page)).toContainText('Asking Small-4B');
   await box(page).getByRole('button', { name: 'Stop' }).click();
-  await expect(box(page).getByRole('status')).toContainText('models.test');
+  await expect(answerTo(page)).toHaveCount(0);
+  await expect(askRow(page)).toBeVisible();
   await expect(field(page)).toHaveValue(question);
 });
 
 const expectNoAsk = async (page: Page) => {
-  await page.keyboard.press('ControlOrMeta+Shift+k');
-  await page.waitForTimeout(300);
-  await expect(box(page)).toHaveCount(0);
   await page.keyboard.press('ControlOrMeta+k');
-  await page.fill(athenaInputFieldLocator, 'boiler');
-  await expect(box(page)).toContainText(/Create page\s*boiler/);
-  await expect(lineTo(page, /^Ask/)).toHaveCount(0);
+  await field(page).fill(question);
+  await expect(rows(page).first()).toHaveText('Create page');
+  await expect(askRow(page)).toHaveCount(0);
+  await expect(answerTo(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
 };
 
@@ -171,12 +198,4 @@ test('there is no Ask in a graph that is closed to agents, or without a language
   await letAgents(page, 'none');
   await waitForBoot(page);
   await expectNoAsk(page);
-});
-
-test('the menu leads to Ask', async ({ page }) => {
-  await withAsk(page, route => route.fulfill({ json: { text: null, blocks: [] } }));
-  const ask = page.getByRole('button', { name: 'Ask', exact: true });
-  if (!await ask.isVisible()) await page.locator(menuButtonLocator).first().click();
-  await ask.click();
-  await expect(field(page)).toBeVisible();
 });

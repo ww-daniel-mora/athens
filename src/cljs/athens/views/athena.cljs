@@ -1,11 +1,10 @@
 (ns athens.views.athena
   (:require
-    ["/components/Ask/AskView" :refer [ASK_FIELD AskView]]
-    ["/components/Ask/BoxLine" :refer [BoxLine]]
+    ["/components/Ask/AnswerCard" :refer [AnswerCard]]
     ["/components/Icons/Icons" :refer [AskIcon PageAddIcon XmarkIcon ArrowRightIcon ChevronLeftIcon]]
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
-    ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text Box]]
+    ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Textarea Heading Text Box]]
     [athens.features.ask.core :as ask]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
@@ -17,7 +16,7 @@
     [athens.lib.text.core :as text]
     [athens.router       :as router]
     [athens.subs]
-    [athens.util         :refer [is-mac? scroll-into-view]]
+    [athens.util         :refer [scroll-into-view]]
     [clojure.string      :as str]
     [goog.dom            :refer [getElement]]
     [goog.events         :as events]
@@ -68,19 +67,82 @@
 
 
 (defn listed
-  "The rows that are there at once for `query`, of which Enter opens the first. nil is the
-  row that creates the page. It is below the pages that match, so that a name typed by half
-  opens the page and does not make another, and it is missing when the page exists."
-  [query uid pages graphs]
-  (-> (if uid [{:block/uid uid :node/title query}] [])
-      (into pages)
-      (into (when-not uid [nil]))
-      (into graphs)))
+  "The rows that are there at once for `query`, of which Enter takes the first.
+
+  - nil is the row that creates the page. It is below the pages that match, so that a name
+    typed by half opens the page and does not make another, and it is missing when the page
+    exists.
+  - `:ask` is the row that asks a language model. It is there when `can-ask?` says so. It
+    is the first for a question that is in no title, so that Enter answers it and makes no
+    page of it."
+  [query uid pages graphs can-ask?]
+  (let [pages      (into (if uid [{:block/uid uid :node/title query}] []) pages)
+        ask-first? (and can-ask? (empty? pages) (ask/question? query))]
+    (-> (if ask-first? [:ask] [])
+        (into pages)
+        (into (when-not uid [nil]))
+        (into (when (and can-ask? (not ask-first?)) [:ask]))
+        (into graphs))))
+
+
+;; Asking
+
+(def ^:private pause-ms
+  "How long someone does not type before a question counts as finished."
+  1000)
+
+
+(defn- asked
+  "The question of the state when it was asked, with its answer. Else nil."
+  [{:keys [query]}]
+  (let [question (ask/question)]
+    (when (and query (= (str/trim query) (:text question)))
+      question)))
+
+
+(defn- forget-pause!
+  [state]
+  (js/clearTimeout (:pause @state))
+  (swap! state dissoc :pause))
+
+
+(defn- ask-now!
+  [state]
+  (forget-pause! state)
+  (ask/ask! (:query @state)))
+
+
+(defn- ask-after-pause!
+  "Asks by itself, as Ask is the first row. A paid model costs money, so it does not ask
+  again what has an answer."
+  [state]
+  (when (and (= :ask (first (:results @state))) (not (asked @state)))
+    (swap! state assoc :pause (js/setTimeout #(ask-now! state) pause-ms))))
+
+
+(defn- ask-by-hand!
+  "Asks what is typed, when that was not asked yet."
+  [state]
+  (when (contains? #{nil :failed} (:stage (asked @state)))
+    (ask-now! state)
+    ;; The keyboard of a phone would cover the answer.
+    (when (.-matches (js/window.matchMedia "(pointer: coarse)"))
+      (.blur (getElement "athena-input")))))
+
+
+(defn- stop-asking!
+  [state]
+  (forget-pause! state)
+  (ask/stop!))
 
 
 (defn create-search-handler
   [state]
   (fn [query]
+    (forget-pause! state)
+    ;; An answer to other words is of no use, and the model has less to do.
+    (when-not (asked {:query query})
+      (ask/stop!))
     (if (str/blank? query)
       (do (find/forget! ::search)
           (find/forget! ::related)
@@ -94,7 +156,9 @@
                          :results (listed query
                                           (graph/page-uid query)
                                           (graph/pages-matching query query)
-                                          (graphs/matching query))})
+                                          (graphs/matching query)
+                                          (ask/enabled?))})
+          (ask-after-pause! state)
           (find/blocks! ::search {:text query}
                         {:limit    word-limit
                          :on-found #(swap! state (fn [now] (-> now (update :results into %) (assoc :words-found? true))))})
@@ -109,8 +173,15 @@
   (.. input-el (closest ".athena-modal") (querySelector "[data-results]")))
 
 
+(defn- row-elements
+  [result-el]
+  (array-seq (.querySelectorAll result-el "[data-row]")))
+
+
 (defn key-down-handler
   [e state]
+  ;; The field shows long words on several lines, and has no line of its own to end.
+  (when (= KeyCodes.ENTER (.-keyCode e)) (.preventDefault e))
   (let [key                           (.. e -keyCode)
         shift?                        (.. e -shiftKey)
         {:keys [index query]}         @state
@@ -118,9 +189,14 @@
         item                          (get results index)
         navigate-uid                  (or (:block/open item) (:block/uid item))]
     (cond
+      ;; Enter also ends a word in an input method, for example for Japanese.
+      (and (= KeyCodes.ENTER key) (.. e -nativeEvent -isComposing)) nil
       (= KeyCodes.ENTER key) (cond
                                (and (nil? item) (str/blank? query))
                                nil
+
+                               (= :ask item)
+                               (ask-by-hand! state)
 
                                ;; if page doesn't exist, create and open
                                (nil? item)
@@ -157,7 +233,7 @@
               input-el  (.. e -target)
               result-el (result-list input-el)
               ;; Get next element in the result list
-              next-el   (nth (array-seq (.querySelectorAll result-el "button")) cur-index)]
+              next-el   (nth (row-elements result-el) cur-index)]
           ;; Check if next el is beyond the bounds of the result list and scroll if so
           (scroll-into-view next-el result-el (not= cur-index (dec (count results))))))
 
@@ -168,7 +244,7 @@
         (let [cur-index (:index @state)
               input-el  (.. e -target)
               result-el (result-list input-el)
-              next-el   (nth (array-seq (.querySelectorAll result-el "button")) cur-index)]
+              next-el   (nth (row-elements result-el) cur-index)]
           (scroll-into-view next-el result-el (zero? cur-index))))
 
       :else nil)))
@@ -180,6 +256,7 @@
 (defn result-el
   [{:keys [title preview prefix icon query on-click on-hover active?]}]
   [:> Button {:variant "ghost"
+              :data-row ""
               :justifyContent "flex-start"
               :fontWeight "normal"
               :display "flex"
@@ -232,54 +309,81 @@
      [:> Box {:as "span" :className "icon"} icon])])
 
 
-(defn results-el
-  [state]
-  (let [no-query? (str/blank? (:query @state))
-        recent-items @(subscribe [:athena/get-recent])]
-    [:<> {}
-     ;; Without a question and without recent pages there is no list to name.
-     (when (or (not no-query?) (seq recent-items))
-       [:> HStack {:flexShrink 0
-                   :fontSize "sm"
-                   :px 6
-                   :py 2
-                   :color "foreground.secondary"
-                   :borderTop "1px solid"
-                   :borderColor "separator.divider"
-                   :justifyContent "space-between"}
-        [:> Heading {:size "xs"}
-         (if no-query? "Recent" "Results")]
-        ;; There is no shift key to press without a keyboard.
-        [:> Text {:css {"@media (pointer: coarse)" {:display "none"}}}
-         "Press "
-         [:kbd "shift + enter"]
-         " to open in right sidebar."]])
-     (when no-query?
-       [:> VStack {:align "stretch"
-                   :gap 1
-                   :borderTopWidth "1px"
-                   :borderTopStyle "solid"
-                   :borderColor "separator.divider"
-                   :p 4
-                   :overflowY "auto"
-                   :css {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}
-                   :_empty {:display "none"}}
-        (doall
-          (for [[i x] (map-indexed list recent-items)]
-            (when x
-              (let [{:keys [query :node/title :block/string]} x]
-                [result-el {:key      i
-                            :title title
-                            :query query
-                            :preview string
-                            :on-click (fn [e]
-                                        (dispatch [:athena/close])
-                                        (router/navigate-page title e))}]))))])]))
+(defn- list-heading
+  [id text]
+  [:> Heading {:id    id
+               :size  "xs"
+               :color "foreground.secondary"
+               :px    3
+               :pt    3
+               :pb    1}
+   text])
+
+
+(defn- recent-el
+  "What to go back to while nothing is typed: the last answer and pages. `on-type` gets the
+  question of the answer."
+  [_on-type]
+  (let [recent-items (subscribe [:athena/get-recent])]
+    (fn [on-type]
+      (let [{:keys [text stage]} (ask/question)
+            answered?            (and (= :answered stage) (ask/enabled?))]
+        (when (or answered? (seq @recent-items))
+          [:> VStack {:align "stretch"
+                      :gap 1
+                      :borderTopWidth "1px"
+                      :borderTopStyle "solid"
+                      :borderColor "separator.divider"
+                      :p 4
+                      :role "group"
+                      :aria-labelledby "athena-recent"
+                      :overflowY "auto"
+                      :css {"@supports (overflow-y: overlay)" {:overflowY "overlay"}}}
+           [list-heading "athena-recent" "Recent"]
+           (when answered?
+             [result-el {:title    text
+                         :icon     (r/as-element [:> AskIcon])
+                         :on-click #(on-type text)}])
+           (doall
+             (for [[i x] (map-indexed list @recent-items)]
+               (when x
+                 (let [{:keys [query :node/title :block/string]} x]
+                   ^{:key i}
+                   [result-el {:title title
+                               :query query
+                               :preview string
+                               :on-click (fn [e]
+                                           (dispatch [:athena/close])
+                                           (router/navigate-page title e))}]))))])))))
+
+
+(defn- open-source!
+  "Opens a block that an answer is from."
+  [uid event]
+  (dispatch [:athena/close])
+  (router/navigate-uid uid event))
+
+
+(defn- answer-el
+  [{:keys [stage answer further problem]} on-ask on-stop]
+  (let [{:keys [model host]} (session/who-answers)]
+    [:> AnswerCard {:model     model
+                    :host      host
+                    ;; During the pause it looks as if it had begun.
+                    :stage     (name (or stage :working))
+                    :answer    (:text answer)
+                    :sources   (map (fn [{:keys [uid string page]}] {:uid uid :text string :page page}) (:blocks answer))
+                    :further   (some-> further name)
+                    :problem   problem
+                    :onAgain   on-ask
+                    :onFurther ask/look-further!
+                    :onStop    on-stop
+                    :onOpen    open-source!}]))
 
 
 (defn- result-rows
   "The rows of `results`, of which the first is number `from` in the whole list."
-  [{:keys [query index on-hover]} from results]
+  [{:keys [query index pause on-hover on-ask on-stop] :as state} from results]
   (doall
     (for [[i x] (map-indexed (fn [n x] [(+ from n) x]) results)
           :let  [page   (:block/page x)
@@ -288,6 +392,18 @@
                  uid    (:block/uid (or page x))
                  string (:block/string x)]]
       (cond
+        (and (= :ask x) (or pause (asked state)))
+        ^{:key i}
+        [answer-el (asked state) on-ask on-stop]
+
+        (= :ask x)
+        ^{:key i}
+        [result-el {:title    "Ask your notes"
+                    :icon     (r/as-element [:> AskIcon])
+                    :active?  (= i index)
+                    :on-hover #(on-hover i)
+                    :on-click on-ask}]
+
         (:address x)
         ^{:key i}
         [result-el {:title    (:name x)
@@ -304,8 +420,7 @@
         (nil? x)
         ^{:key i}
         [result-el {:key      i
-                    :title    query
-                    :prefix   "Create page"
+                    :title    "Create page"
                     :preview  nil
                     :type     :page
                     :query    nil
@@ -355,42 +470,35 @@
                  :gap             1
                  :role            "group"
                  :aria-labelledby "athena-related"}
-      [:> Heading {:id    "athena-related"
-                   :size  "xs"
-                   :color "foreground.secondary"
-                   :px    3
-                   :pt    3
-                   :pb    1}
-       "Related"]
+      [list-heading "athena-related" "Related"]
       (result-rows state (count results) found)])])
 
 
-(defn- focus!
-  "Puts the cursor behind what is in the field with this id."
-  [id]
-  (when-let [field (getElement id)]
-    (.focus field)
-    (.setSelectionRange field (count (.-value field)) (count (.-value field)))))
+(defn- type!
+  "Puts words into the field, with the cursor behind them."
+  [words]
+  (doto (getElement "athena-input")
+    (-> .-value (set! words))
+    (.focus)
+    (.setSelectionRange (count words) (count words))))
 
 
 (defn- search-view
-  "Search, which begins with the words that are there already."
-  [words]
+  []
   (let [state          (r/atom {:index   0
                                 :query   nil
                                 :results []})
         search-handler (create-search-handler state)
-        on-typed       (fn [typed]
-                         (dispatch [:athena/typed typed])
-                         (search-handler typed))]
+        type-and-find! (fn [words]
+                         (type! words)
+                         (search-handler words))]
     (r/create-class
       {:display-name "search-view"
-       :component-did-mount
+       :component-will-unmount
        (fn [_]
-         (focus! "athena-input")
-         (when-not (str/blank? words) (search-handler words)))
+         (stop-asking! state))
        :reagent-render
-       (fn [words]
+       (fn []
          [:<> {}
           ;; From md up a click beside the dialog closes it; a full screen has no
           ;; beside.
@@ -404,8 +512,10 @@
                           :left "calc(var(--safe-area-inset-left) + 0.5rem)"
                           :onClick #(dispatch [:athena/close])}
            [:> ChevronLeftIcon {:boxSize 6}]]
-          [:> Input
-           {:type "search"
+          [:> Textarea
+           {:aria-label "Search"
+            :rows 1
+            :autoresize true
             :inputMode "search"
             :enterKeyHint "search"
             :autoCapitalize "off"
@@ -414,7 +524,7 @@
             ;; A long list below takes nothing from this, so its rows stay where they are.
             :flexShrink 0
             :border 0
-            :fontSize {:base "2xl" :md "4xl"}
+            :fontSize {:base "xl" :md "2xl"}
             :fontWeight "300"
             :lineHeight "1.3"
             :letterSpacing "-0.03em"
@@ -422,16 +532,15 @@
             :background "none"
             :borderRadius 0
             :height "auto"
-            :padding {:base "1.5rem 4rem 1.5rem 3.5rem" :md "1.5rem 4rem 1.5rem 1.5rem"}
+            :maxHeight "9rem"
+            :maxLength 1000
+            :padding {:base "1.5rem 4rem 1.5rem 3.5rem" :md "1.5rem 4rem 1.5rem 1.75rem"}
             :cursor "text"
             :id "athena-input"
-            :required true
             :_focus {:outline "none"}
-            :css {"::placeholder" {:color "foreground.secondary"}
-                  "::-webkit-search-cancel-button" {:display "none"}}
+            :css {"::placeholder" {:color "foreground.secondary"}}
             :placeholder "Search"
-            :default-value words
-            :on-change   (fn [e] (on-typed (.. e -target -value)))
+            :on-change   (fn [e] (search-handler (.. e -target -value)))
             :on-key-down (fn [e] (key-down-handler e state))}]
           (when (:query @state)
             [:> IconButton {:aria-label "Clear search"
@@ -448,111 +557,40 @@
                             :width "2.5rem"
                             :borderRadius "full"
                             :display "flex"
-                            :top {:base "calc(var(--safe-area-inset-top) + 1.25rem)" :md "2rem"}
-                            :onClick (fn []
-                                       (on-typed "")
-                                       (doto (getElement "athena-input")
-                                         (-> .-value (set! ""))
-                                         (.focus)))}
+                            :top {:base "calc(var(--safe-area-inset-top) + 1.125rem)" :md "1.25rem"}
+                            :onClick #(type-and-find! "")}
              [:> XmarkIcon {:boxSize 6}]])
-          [results-el state]
-          [search-results-el (assoc @state :on-hover #(swap! state assoc :index %))]
-          (when (ask/enabled?)
-            [:> BoxLine {:icon     AskIcon
-                         :does     (if (str/blank? (:query @state)) "Ask a question" "Ask")
-                         :words    (str/trim (or (:query @state) ""))
-                         :keys     (if (is-mac?) "⇧⌘K" "Ctrl+Shift+K")
-                         :isTinted true
-                         :onClick  #(dispatch [:athena/toggle-ask])}])])})))
-
-
-(defn- open-source!
-  "Opens a block that an answer is from."
-  [uid event]
-  (dispatch [:athena/close])
-  (router/navigate-uid uid event))
-
-
-(defn- ask-view
-  "Ask, which shows the last question and its answer. `words` are in the field at first."
-  [_words]
-  (r/create-class
-    {:display-name "ask-view"
-     :component-did-mount
-     (fn [_]
-       (if (= :working (:stage (ask/question)))
-         ;; The question of someone who comes from search is on its way. In the field, the
-         ;; keyboard of a phone would cover the answer.
-         (.focus (.closest (getElement ASK_FIELD) "[role=dialog]"))
-         (focus! ASK_FIELD)))
-     :reagent-render
-     (fn [words]
-       (let [{:keys [text stage found answer further problem]} (ask/question)
-             {:keys [model host]} (session/who-answers)
-             source (fn [{:keys [uid string page]}] {:uid uid :text string :page page})]
-         [:> AskView {:graphName  (:name (graphs/here))
-                      :model      model
-                      :host       host
-                      :words      words
-                      :stage      (some-> stage name)
-                      :question   text
-                      :found      (map #(source {:uid (:block/open %) :string (:block/string %) :page (:node/title (:block/page %))}) found)
-                      :answer     (:text answer)
-                      :sources    (map source (:blocks answer))
-                      :further    (some-> further name)
-                      :problem    problem
-                      :searchKeys (if (is-mac?) "⌘K" "Ctrl+K")
-                      :onAsk      ask/ask!
-                      :onFurther  ask/look-further!
-                      :onStop     ask/stop!
-                      :onOpen     open-source!
-                      :onType     #(dispatch [:athena/typed %])
-                      :onSearch   #(dispatch [:athena/toggle])
-                      :onClose    #(dispatch [:athena/close])}]))}))
-
-
-(rf/reg-event-fx
-  :athena/toggle-ask
-  (fn [{:keys [db]} _]
-    (let [{:athena/keys [open words]} db
-          before (:text (ask/question db))
-          asks? (and (= :search open) (not (str/blank? words)))]
-      (cond
-        (= :ask open)            {:db (assoc db :athena/open false)}
-        (not (ask/enabled? db))  nil
-        ;; The words of search are the question. It is on its way before the view is there.
-        asks?                    {:db (assoc db :athena/open :ask)
-                                  ::ask! words}
-        :else                    {:db (assoc db :athena/open :ask :athena/words (or before ""))}))))
-
-
-(rf/reg-fx ::ask! ask/ask!)
+          (when (str/blank? (:query @state))
+            [recent-el type-and-find!])
+          [search-results-el (assoc @state
+                                    :on-hover #(swap! state assoc :index %)
+                                    :on-ask   #(ask-by-hand! state)
+                                    :on-stop  #(stop-asking! state))]])})))
 
 
 (defn athena-component
-  "The box for search and for Ask, which are two views of it."
+  "The box that finds pages and blocks, and answers questions about them."
   []
-  (let [view  @(subscribe [:athena/open])
-        words @(subscribe [:athena/words])]
+  (let [open? @(subscribe [:athena/open])]
     ;; v3's Modal -> Dialog rename: isOpen/onClose -> open/onOpenChange, closeOnEsc ->
     ;; closeOnEscape. Dialog.Root renders no DOM itself, so the style props Modal used to take
     ;; directly (maxHeight/display/outline) move onto Dialog.Content, the actual visible
     ;; surface.
     [:<>
-     [:> BackCloses {:open    (boolean view)
+     [:> BackCloses {:open    open?
                      :onClose #(dispatch [:athena/close])}]
      [:> (.-Root Dialog) {:scrollBehavior "inside"
                           :size           "md"
                           :motionPreset   "none"
                           :closeOnEscape  true
-                          :initialFocusEl #(getElement (if (= :ask view) ASK_FIELD "athena-input"))
-                          :open           (boolean view)
+                          :initialFocusEl #(getElement "athena-input")
+                          :open           open?
                           :onOpenChange   (fn [details]
                                             (when-not (.-open details)
                                               (dispatch [:athena/close])))}
       [:> (.-Backdrop Dialog)]
       [:> (.-Positioner Dialog)
-       [:> (.-Content Dialog) (merge {:aria-label (if (= :ask view) "Ask about your notes" "Find or create a page")
+       [:> (.-Content Dialog) (merge {:aria-label "Find or create a page"
                                       :display "flex"
                                       :outline "none"
                                       :width {:base "100%" :md "45rem"}
@@ -563,7 +601,5 @@
                                      (-> (js->clj fullScreenBelowMd :keywordize-keys true)
                                          (assoc-in [:maxWidth :md] "calc(100vw - 4rem)")
                                          (assoc-in [:maxHeight :md] "60vh")))
-        (case view
-          :search [search-view words]
-          :ask    [ask-view words]
-          nil)]]]]))
+        (when open?
+          [search-view])]]]]))

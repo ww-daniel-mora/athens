@@ -2556,7 +2556,7 @@
     },
     "/api/v1/answers" : {
       "post" : {
-        "description" : "A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. Whether there is a model for this is part of the session.",
+        "description" : "A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. A new question stops your question before. Whether there is a model for this is part of the session.",
         "operationId" : "answer",
         "requestBody" : {
           "content" : {
@@ -2660,6 +2660,16 @@
               }
             },
             "description" : "There is no such thing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
           },
           "502" : {
             "content" : {

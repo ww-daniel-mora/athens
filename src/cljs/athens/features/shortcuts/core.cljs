@@ -30,7 +30,6 @@
   []
   (let [navigate (if (util/is-mac?) "mod" "alt")]
     [{:id :search, :name "Toggle Search", :keys "mod+k", :group "App"}
-     {:id :ask, :name "Toggle Ask", :keys "mod+shift+k", :group "App"}
      {:id :left-sidebar, :name "Toggle Left Sidebar", :keys "mod+\\", :group "App"}
      {:id :right-sidebar, :name "Toggle Right Sidebar", :keys "mod+shift+\\", :group "App"}
      {:id :text-bigger, :name "Increase Text Size", :keys "mod+plus", :group "App"}
@@ -104,7 +103,7 @@
                KeyCodes.B         :bold
                KeyCodes.H         :highlight
                KeyCodes.I         :italic
-               KeyCodes.K         (if shift :ask :search)
+               KeyCodes.K         (when-not shift :search)
                KeyCodes.M         (when alt :comment)
                KeyCodes.O         (if alt :zoom-out :open-link)
                KeyCodes.T         :developer-tools

@@ -85,11 +85,10 @@ test.describe('on a narrow screen', () => {
             await expect(item(page, /^Today$/)).toHaveAttribute('aria-current', 'page');
 
             await item(page, /^Search$/).tap();
-            const input = search(page).getByRole('searchbox');
+            const input = search(page).getByRole('textbox', { name: 'Search' });
             await expect(input).toBeFocused();
             await expect(input).toHaveAttribute('enterkeyhint', 'search');
             await fillsTheScreen(page, search(page));
-            await expect(search(page).getByText('shift + enter')).toBeHidden();
             await input.fill(pageName);
             await search(page).getByRole('button', { name: new RegExp(pageName) }).first().tap();
             await expect(search(page)).toBeHidden();

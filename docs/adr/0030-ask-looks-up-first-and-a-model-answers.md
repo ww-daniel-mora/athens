@@ -43,8 +43,9 @@ corrected 2 of its 3 wrong answers.
 - The page shows an answer as text only. A link or a picture that a note talked the model
   into would carry something out of the graph.
 - Every answer says which model wrote it, that it can be wrong, and from which blocks it is.
-- Search and Ask are two views of one box, each with its own keys. Enter in search never asks.
-  Without a language model nothing in the app mentions Ask.
+- Search and Ask are one box and one list, as decided in
+  [31](0031-one-box-finds-pages-and-answers-questions.md). Without a language model nothing in the
+  app mentions Ask.
 - Ask has a switch of its own (`languageModel.ask`) and is off by itself, as it sends notes to the
   model.
 
