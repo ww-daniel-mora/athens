@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.51 (2026-12-30)
+
+### Feat
+
+- **sign-in**: the provider can let people in without an invite
+
 ## v3.0.0-beta.50 (2026-12-30)
 
 ### Feat
