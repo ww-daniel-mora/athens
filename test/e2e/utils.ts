@@ -228,8 +228,9 @@ export const bootWithFeatures = async (page: Page, overrides: Record<string, boo
 const openMenuLocator = '[aria-label="Show navigation"], .navigation-bar [data-item="menu"]';
 export const menuButtonLocator = `${openMenuLocator}, [aria-label="Hide navigation"]`;
 export const athenaInputFieldLocator = '#athena-input';
-// Below md the navigation bar has a Search of its own.
-export const searchRow = (page: Page) => page.locator('[data-way="find"]');
+// Below md the navigation bar has a Search of its own. By its role, as a menu
+// that is closing still shows the row but no longer offers it.
+export const searchRow = (page: Page) => page.getByRole('button').and(page.locator('[data-way="find"]'));
 // NOTE: the `.page-header` ancestor class was removed from the page-title
 // component's markup back in 2022 (rfct: new page components, 22ac1e48) -
 // this locator was left stale since, silently breaking every e2e test that
