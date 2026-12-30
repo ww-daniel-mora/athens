@@ -6,8 +6,9 @@
   keywords. `:user/role` is `:admin` or `:member`, `:user/auth-method` is `:password` or
   `:oidc`, and `:user/status` is the state of the account.
 
-  A service is one of `:single-sign-on`, `:email`, `:dictation`, `:search-by-meaning`,
-  `:text-cleanup`, `:page-suggestions` and `:ask`.
+  A service is one of `:single-sign-on`, `:sign-up`, `:email`, `:dictation`,
+  `:search-by-meaning`, `:text-cleanup`, `:page-suggestions` and `:ask`. With `:sign-up`,
+  everyone whom single sign-on lets in gets an account when they first sign in.
 
   The parts are a map from `:queries`, `:reactions`, `:notifications`, `:properties`,
   `:cover-photo` and `:comments` to whether that part is on.
@@ -123,17 +124,19 @@
 (defn signed-in
   "Returns the app state with someone signed in. `answer` is what `read-answer` returns:
   the account as `:user`, the parts as `:instance-features`, and for each service whether
-  it is there, as `:oidc-enabled`, `:smtp-enabled`, `:transcription-enabled`,
-  `:search-by-meaning-enabled`, `:text-cleanup-enabled` and `:page-suggestions-enabled`.
+  it is there, as `:oidc-enabled`, `:sign-up-enabled`, `:smtp-enabled`,
+  `:transcription-enabled`, `:search-by-meaning-enabled`, `:text-cleanup-enabled` and
+  `:page-suggestions-enabled`.
   `:ask` is what `who-answers` returns.
   It replaces all that the server said before."
-  [db {:keys [user instance-features oidc-enabled smtp-enabled transcription-enabled
+  [db {:keys [user instance-features oidc-enabled sign-up-enabled smtp-enabled transcription-enabled
               search-by-meaning-enabled text-cleanup-enabled page-suggestions-enabled ask]}]
   (-> db
       (assoc ::status :signed-in
              ::account user
              ::parts instance-features)
       (with-services {:single-sign-on    oidc-enabled
+                      :sign-up           sign-up-enabled
                       :email             smtp-enabled
                       :dictation         transcription-enabled
                       :search-by-meaning search-by-meaning-enabled

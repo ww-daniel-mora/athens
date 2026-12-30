@@ -18,7 +18,8 @@
 
 (defn load
   "Returns the event that asks the server for the active accounts. Without an answer, the
-  list stays as it was. The server also sends the list by itself when someone joins."
+  list stays as it was. The server also sends the list by itself when someone joins or gets
+  another name. When that is you, `me` follows."
   []
   [::events/load])
 

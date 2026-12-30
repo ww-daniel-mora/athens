@@ -51,11 +51,17 @@ turns it on.
 - An owner can take someone out of the first graph. Signing in again does not bring them
   back.
 - Groups and roles of the provider do not count.
+- The page for adding people to a graph offers no invitation. The API still makes them.
 - An address or an identity that an account has is refused. So someone who was removed in
   Athens cannot sign up again with either of them.
 - An invitation that does not work is still refused.
 - Nobody can sign up before the first account exists. That one is an administrator and
   needs the setup token.
+
+At each sign-in, signed up or invited, the account takes over the email address of the provider,
+when that is verified and no other account has it. It also takes over the name, and
+`self-hosted.renaming` renames the page of the person in each of their graphs first. A sign-in
+never fails because of either.
 
 Removing someone at the provider does not end their session in Athens. Remove them in Athens
 too.

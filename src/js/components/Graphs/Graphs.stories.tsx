@@ -146,6 +146,15 @@ export const AddingSomeone = meta.story({
   },
 });
 
+export const AddingSomeoneWhoSignsInFirst = meta.story({
+  render: () => <People isOwner invite={{ state: 'sign-in-first', email: 'bo@example.com' }} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Add a person' }));
+    await expect(canvas.getByText(/first sign in with single sign-on/)).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: /invite/ })).toBeNull();
+  },
+});
+
 export const Refused = meta.story({
   render: () => <People isOwner error="This person is in the graph already." />,
   play: async ({ canvas }) => {

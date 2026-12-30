@@ -39,20 +39,42 @@
   (.toEpochMilli (Instant/now)))
 
 
+(defn sign-up?
+  "Checks whether everyone whom the provider lets in gets an account, given the settings
+  of single sign-on. Only `true` counts: a text such as \"false\" lets nobody in."
+  [{:keys [allow-sign-up?]}]
+  (true? allow-sign-up?))
+
+
+(defn- follow-provider!
+  "Signing in does not depend on it: what cannot be done now is done at the next sign-in."
+  [store rename! {:user/keys [uid display-name] :as account} {:keys [email email-verified? name]}]
+  (when email-verified?
+    (accounts/follow-address! store uid email))
+  (when-not (or (str/blank? name) (= display-name (str/trim name)))
+    (try
+      (rename! account name #(accounts/follow-name! store uid name))
+      (catch Exception ex
+        ;; Not its message, which can hold the name.
+        (log/warn "Someone keeps the old name for now." {:error (.getName (class ex))})))))
+
+
 (defn- complete-or-login!
-  [store {:keys [issuer sign-up? welcome!]} invite-token {:keys [email email-verified? name subject]}]
-  (or (accounts/of-identity store issuer subject)
-      (let [claim {:email           email
-                   :email-verified? email-verified?
-                   ;; A provider need not give a name.
-                   :display-name    (if (str/blank? name) (first (str/split (str email) #"@")) name)
-                   :issuer          issuer
-                   :subject         subject}]
-        (when-some [user (cond
-                           invite-token (membership/accept! store invite-token claim)
-                           sign-up?     (membership/sign-up! store claim))]
-          (welcome! store (:user/uid user))
-          user))))
+  [store {:keys [issuer sign-up? welcome! rename!]} invite-token {:keys [email email-verified? name subject] :as identity}]
+  (if-some [account (accounts/of-identity store issuer subject)]
+    (do (follow-provider! store rename! account identity)
+        (accounts/active store (:user/uid account)))
+    (let [claim {:email           email
+                 :email-verified? email-verified?
+                 ;; A provider need not give a name.
+                 :display-name    (if (str/blank? name) (first (str/split (str email) #"@")) name)
+                 :issuer          issuer
+                 :subject         subject}]
+      (when-some [user (cond
+                         invite-token (membership/accept! store invite-token claim)
+                         sign-up?     (membership/sign-up! store claim))]
+        (welcome! store (:user/uid user))
+        user))))
 
 
 (def ^:private connect-time-ms
@@ -151,8 +173,12 @@
   - `:sign-up?`, whether someone without an account and an invite gets an account, as
     `membership/sign-up!` makes it. An invite that does not work is still refused.
   - `:welcome!`, a function of the store and the uid of each new account
+  - `:rename!`, a function of an account, its new name, and a function without arguments that
+    saves that name. It calls this function, or throws when the name must stay for now.
 
-  Someone without a name at the provider gets the part of their email address before the `@`."
+  Someone without a name at the provider gets the part of their email address before the `@`.
+  At each later sign-in, the account gets the address that the provider has verified, as
+  `accounts/follow-address!` does it. It also gets the name that the provider has, if any."
   [store oidc settings]
   (compojure/routes
     (compojure/GET "/oidc/invite" request ((make-invite-start-handler) request))

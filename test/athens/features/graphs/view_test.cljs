@@ -91,6 +91,17 @@
                           (is (empty? (named body "button" "Make an invite link"))))))))))
 
 
+(deftest where-people-sign-up-nobody-is-invited
+  (async done
+         (with-graph [graphs.view/people] (signed-in ada {:sign-up-enabled true}) done
+           (fn [body]
+             (-> (type-address! body "cy@athens.test")
+                 (.then no-account!)
+                 (.then (fn []
+                          (is (str/includes? (text body) "cy@athens.test has no account here yet. They get one when they first sign in"))
+                          (is (empty? (named body "button" "Make an invite link"))))))))))
+
+
 (deftest agents-and-refusals
   (async done
          (with-graph [graphs.view/agents] (signed-in) done

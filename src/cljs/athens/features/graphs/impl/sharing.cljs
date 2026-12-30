@@ -56,13 +56,17 @@
              :on-failure [::not-added graph email]})))
 
 
-;; Only an admin makes accounts. Anyone else is told what the server says.
+;; Where people make their account by signing in, nobody is invited. Elsewhere only an admin
+;; makes accounts, and anyone else is told what the server says.
 (rf/reg-event-db
   ::not-added
   (fn [db [_ graph email {:keys [body] :as response}]]
     (cond
       (not= "urn:athens:problem:no-account" (:type body))
       (assoc db ::error (problem/detail response))
+
+      (session/can? db :sign-up)
+      (assoc db ::invite {:state :sign-in-first :email email})
 
       (= :admin (:user/role (session/me db)))
       (assoc db ::invite {:state :offered :graph graph :email email :by-email? (session/can? db :email)})

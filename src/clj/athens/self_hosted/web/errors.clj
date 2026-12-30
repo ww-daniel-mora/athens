@@ -58,6 +58,7 @@
    :not-found              404
    :target-not-active      409
    :conflict               409
+   :name-of-provider       409
    :invite-unavailable     409
    :invite-email-mismatch  400
    :last-admin             409

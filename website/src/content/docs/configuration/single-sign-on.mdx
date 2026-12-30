@@ -82,14 +82,23 @@ If you already manage people at your provider, you can let everyone there in. Ad
 Update the secret, and restart Athens. Each person then gets an account when they first sign in, and joins the
 first graph as a member. The first graph is the one that Athens created when you installed it.
 
-Your other graphs stay closed to them. An owner can add people to those by email address, under
-**Settings** > **People**.
+Your other graphs stay closed to them. After someone has signed in once, an owner can add them to those by
+email address, under **Settings** > **People**. Athens offers no invitation there, because
+people get their account at your provider.
 
 :::caution[Everyone can read and write in the first graph]
 Everyone whom your provider lets in can read and change everything in the first graph, including what is
 already there. Don't turn this on if that graph contains private notes, or if anyone can register at your
 provider.
 :::
+
+At each sign-in, Athens takes over the name and the verified email address that your provider has for the
+person. The address stays as it was if another account already uses it. Nobody can change the name of an
+account with single sign-on in Athens.
+
+A person's page, such as `@Ada`, is renamed with them in each of their graphs, so their mentions and
+notifications stay. If there is a page with the new name already, the two pages become one. The page keeps
+its name if someone else in the graph has the old or the new name.
 
 To remove someone, revoke their account in Athens too. If you remove them only at the provider, they stay
 signed in to Athens for up to 30 days.

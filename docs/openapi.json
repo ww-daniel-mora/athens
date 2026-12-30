@@ -1300,6 +1300,10 @@
             "description" : "Whether Athens can find blocks by what they mean, with `like`.",
             "type" : "boolean"
           },
+          "signUpEnabled" : {
+            "description" : "Whether everyone whom that service lets in gets an account when they first sign in.",
+            "type" : "boolean"
+          },
           "smtpEnabled" : {
             "description" : "Whether Athens can send invites by email.",
             "type" : "boolean"
@@ -1316,7 +1320,7 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled", "ask" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "signUpEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled", "ask" ],
         "type" : "object"
       },
       "SuggestedPages" : {
@@ -6224,7 +6228,7 @@
         "tags" : [ "People" ]
       },
       "patch" : {
-        "description" : "Everyone can change their own name. The rest is for an admin.",
+        "description" : "Everyone can change their own name, unless it comes from single sign-on. The page of the person, such as `@Ada`, gets the new name too. The rest is for an admin.",
         "operationId" : "updateUser",
         "parameters" : [ {
           "in" : "path",
