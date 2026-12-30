@@ -147,7 +147,8 @@
                                            (let [known (swap! used (fn [uids] (if (some #{uid} uids) uids (conj uids uid))))]
                                              (str " [" (inc (.indexOf ^java.util.List known uid)) "]"))))
                                     string/join)))]
-    {:text   (-> text (string/replace #"\*\*|\[\[|\]\]" "") string/trim)
+    ;; Small models make up marks like [T1] as well, which are for nothing.
+    {:text   (-> text (string/replace #"\*\*|\s*(?<!\[)\[\p{L}\d+\](?!\])|\[\[|\]\]" "") string/trim)
      :blocks @used}))
 
 
