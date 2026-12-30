@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.59 (2026-12-30)
+
+### Feat
+
+- **graphs**: an admin picks a group of the directory from a list (#87)
+
 ## v3.0.0-beta.58 (2026-12-30)
 
 ### Feat
