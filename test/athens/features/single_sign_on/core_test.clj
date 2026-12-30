@@ -266,8 +266,14 @@
     (fn [store]
       (helpers/bootstrap-admin! store)
       (let [who     (atom {:email "old@example.com" :email-verified? true :name "Kim"})
+            renamed (atom [])
+            busy?   (atom true)
             return  #((single-sign-on/routes store {:provider (constantly {}) :who-signed-in (fn [_] (assoc @who :subject "kim"))}
-                                             {:issuer issuer :sign-up? true :welcome! (fn [_ _])})
+                                             {:issuer issuer :sign-up? true :welcome! (fn [_ _])
+                                              :rename! (fn [account new-name save!]
+                                                         (swap! renamed conj [(:user/display-name account) new-name])
+                                                         (when @busy? (throw (ex-info "Not now" {})))
+                                                         (save!))})
                       {:request-method :get :uri "/oidc/complete" :session {}
                        :oauth2/access-tokens {:oidc {:token "t"}}})
             account #(accounts/of-identity store issuer "kim")
@@ -283,7 +289,20 @@
                          {:email "admin@example.com" :email-verified? true}]]
             (reset! who there)
             (is (= {:user/uid uid} (:session (return))) (pr-str there))
-            (is (= "new@example.com" (:user/email (account))) (pr-str there))))))))
+            (is (= "new@example.com" (:user/email (account))) (pr-str there))))
+        (testing "changes no name that is the same, or that the provider does not say"
+          (doseq [same ["Kim" " Kim " "" nil]]
+            (reset! who {:email "new@example.com" :email-verified? true :name same})
+            (return))
+          (is (= [] @renamed)))
+        (testing "signs in with the old name when it cannot be changed now, and tries again the next time"
+          (reset! who {:email "new@example.com" :email-verified? true :name "Kim Lee"})
+          (is (= {:user/uid uid} (:session (return))))
+          (is (= "Kim" (:user/display-name (account))))
+          (reset! busy? false)
+          (is (= {:user/uid uid} (:session (return))))
+          (is (= [["Kim" "Kim Lee"] ["Kim" "Kim Lee"]] @renamed))
+          (is (= "Kim Lee" (:user/display-name (account)))))))))
 
 
 (deftest who-may-sign-up

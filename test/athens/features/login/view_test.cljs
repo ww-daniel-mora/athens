@@ -260,6 +260,9 @@
              (stage/drawn
                [view/profile]
                (fn [el]
+                 (testing "shows your name, which only the provider can change"
+                   (is (re-find #"AdaYour name and email come from single sign-on" (stage/text el)))
+                   (is (nil? (field el "input[aria-label='Display name']"))))
                  (testing "says so, and offers to connect nothing"
                    (is (re-find #"RolememberSigned in withSingle sign-on" (stage/text el)))
                    (is (= [] (stage/named el "button" "Connect single sign-on"))))

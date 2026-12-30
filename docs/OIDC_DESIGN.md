@@ -59,7 +59,9 @@ turns it on.
   needs the setup token.
 
 At each sign-in, signed up or invited, the account takes over the email address of the provider,
-when that is verified and no other account has it. A sign-in never fails because of the address.
+when that is verified and no other account has it. It also takes over the name, and
+`self-hosted.renaming` renames the page of the person in each of their graphs first. A sign-in
+never fails because of either.
 
 Removing someone at the provider does not end their session in Athens. Remove them in Athens
 too.

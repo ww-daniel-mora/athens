@@ -28,11 +28,16 @@
 
 
 (defn- update-account-handler
-  [store]
+  [store rename!]
   (fn [{:keys [actor parameters]}]
     (try
-      {:status 200
-       :body   (accounts/change! store (:user/uid actor) (get-in parameters [:path :uid]) (:body parameters))}
+      (let [{{:keys [uid]} :path {:keys [display-name] :as changes} :body} parameters
+            account (accounts/require-change! store (:user/uid actor) uid changes)
+            change! #(accounts/change! store (:user/uid actor) uid changes)]
+        {:status 200
+         :body   (if display-name
+                   (rename! account display-name change!)
+                   (change!))})
       (catch ExceptionInfo ex
         (or (errors/from-refusal ex) (throw ex))))))
 
@@ -50,8 +55,9 @@
 
 
 (defn routes
-  "`graph` is the uid of the graph whose people are listed."
-  [store graph]
+  "`graph` is the uid of the graph whose people are listed. `rename!` is that of
+  `athens.self-hosted.renaming`, given an account, its new name, and what saves it."
+  [store graph rename!]
   ["/users"
    {:tags ["People"]}
    [""
@@ -65,11 +71,11 @@
     (merge actor/session-only actor/of-account
            {:patch  {:openapi     {:operationId "updateUser"}
                      :summary     "Change an account"
-                     :description "Everyone can change their own name. The rest is for an admin."
+                     :description "Everyone can change their own name, unless it comes from single sign-on. The page of the person, such as `@Ada`, gets the new name too. The rest is for an admin."
                      :parameters  {:path v1-schema/uid-path
                                    :body v1-schema/account-update-body}
                      :responses   (merge {200 {:body v1-schema/account}} (v1-schema/problems 403 404 409))
-                     :handler     (update-account-handler store)}
+                     :handler     (update-account-handler store rename!)}
             :delete {:openapi     {:operationId "revokeUser"}
                      :summary     "Take away an account"
                      :description "Their tokens and sessions stop working at once. What they wrote stays. For an admin."

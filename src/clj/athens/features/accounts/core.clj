@@ -202,45 +202,70 @@
        (= 1 (long (:admin-count (queries/active-admin-count tx {}))))))
 
 
-(defn- change-role!
+(defn- require-role-change!
   [tx actor-uid target role]
   (let [role (require-role role)]
     (require-admin! tx actor-uid)
     (when (= actor-uid (:user-uid target))
       (fail! :self-target "You cannot change your own role."))
     (when (and (= role :member) (last-active-admin? tx target))
-      (fail! :last-admin "The last active administrator cannot be demoted."))
-    (queries/update-account-role! tx {:user_uid (:user-uid target) :role (name role) :now (now)})))
+      (fail! :last-admin "The last active administrator cannot be demoted."))))
+
+
+(defn- require-name-change!
+  [target display-name]
+  (when-not (= (require-display-name display-name) (:display-name target))
+    (when (= "oidc" (:auth-method target))
+      (fail! :name-of-provider "This name comes from single sign-on. Change it there, and then sign in again."))))
+
+
+(defn require-change!
+  "Returns the account that `change!` would change, as it is now. Refuses what `change!`
+  refuses, and changes nothing. Takes the store or an open transaction."
+  [store-or-tx actor-uid target-uid {:keys [display-name role]}]
+  (let [source (sqlite/connectable store-or-tx)]
+    (require-active! source actor-uid)
+    (when-not (= actor-uid target-uid)
+      (require-admin! source actor-uid))
+    (let [target (or (row-by-uid source target-uid)
+                     (fail! :not-found "Account not found."))]
+      (when-not (= "active" (:status target))
+        (fail! :target-not-active "This account was taken away."))
+      (when (some? role)
+        (require-role-change! source actor-uid target role))
+      (when (some? display-name)
+        (require-name-change! target display-name))
+      (->account target))))
+
+
+(defn- save-name!
+  [source user-uid display-name]
+  (queries/update-account-profile! source {:user_uid     user-uid
+                                           :display_name (require-display-name display-name)
+                                           :now          (now)}))
 
 
 (defn change!
   "Changes the `:display-name`, the `:role`, or both, of an account, and returns it.
   A key that is nil or missing stays as it is. It changes all that is asked for or nothing.
 
-  Everyone can change their own name. The rest is for an admin, and nobody changes their
-  own role. Refuses with:
+  Everyone can change their own name, unless they sign in with single sign-on. The rest is
+  for an admin, and nobody changes their own role. Refuses with:
 
   - `:not-active` when the account of `actor-uid` is not active
   - `:admin-required` when someone who is no admin changes another account or a role
   - `:not-found` for an unknown `target-uid`
   - `:target-not-active` for an account that was taken away
+  - `:name-of-provider` for another name for an account with single sign-on
   - `:invalid-role`, `:self-target` or `:invalid-display-name`"
-  [store actor-uid target-uid {:keys [display-name role]}]
+  [store actor-uid target-uid {:keys [display-name role] :as changes}]
   (jdbc/with-transaction [tx (:datasource store)]
-                         (require-active! tx actor-uid)
-                         (when-not (= actor-uid target-uid)
-                           (require-admin! tx actor-uid))
-                         (let [target (or (row-by-uid tx target-uid)
-                                          (fail! :not-found "Account not found."))]
-                           (when-not (= "active" (:status target))
-                             (fail! :target-not-active "This account was taken away."))
-                           (when (some? role)
-                             (change-role! tx actor-uid target role))
-                           (when (some? display-name)
-                             (queries/update-account-profile! tx {:user_uid     target-uid
-                                                                  :display_name (require-display-name display-name)
-                                                                  :now          (now)}))
-                           (->account (row-by-uid tx target-uid)))))
+                         (require-change! tx actor-uid target-uid changes)
+                         (when (some? role)
+                           (queries/update-account-role! tx {:user_uid target-uid :role (name (require-role role)) :now (now)}))
+                         (when (some? display-name)
+                           (save-name! tx target-uid display-name))
+                         (->account (row-by-uid tx target-uid))))
 
 
 (defn connect!
@@ -275,6 +300,17 @@
                                       :email            (str/trim email)
                                       :email_normalized (normalize-email email)
                                       :now              (now)}))
+  nil)
+
+
+(defn follow-name!
+  "Gives an account that signs in with single sign-on the name that the provider has for the
+  person. Returns nil. Changes nothing for a blank name, or when the account is unknown,
+  taken away or signs in with a password."
+  [store user-uid display-name]
+  (when (and (not (str/blank? display-name))
+             (= :oidc (:user/auth-method (active store user-uid))))
+    (save-name! (sqlite/connectable store) user-uid display-name))
   nil)
 
 

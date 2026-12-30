@@ -226,10 +226,14 @@
         [settings-card/card {}
          [:> Flex {:align "center" :gap "0.9rem"}
           [:> SimpleAvatar {:name (:user/display-name user) :bg @color}]
-          [:> SavedInput {:width "12rem"
-                          :aria-label "Display name"
-                          :value (or (:user/display-name user) "")
-                          :onSave #(dispatch [::events/save-name %])}]
+          (if (= :oidc (:user/auth-method user))
+            [:> Box {:flex "1 1 0" :minWidth 0}
+             [:> Text {:truncate true} (:user/display-name user)]
+             [:> Text {:fontSize "sm" :color "foreground.secondary"} "Your name and email come from single sign-on."]]
+            [:> SavedInput {:width "12rem"
+                            :aria-label "Display name"
+                            :value (or (:user/display-name user) "")
+                            :onSave #(dispatch [::events/save-name %])}])
           [color-picker-comp @color]]
          [:> Grid {:gridTemplateColumns "1fr 1fr" :gap "0.75rem 1.5rem"}
           [:> Box

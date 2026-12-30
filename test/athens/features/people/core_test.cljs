@@ -146,7 +146,14 @@
           (is (= ["Ada Lovelace"] (people/everyone @rf-db/app-db))))
         (testing "takes the list over"
           (rf/dispatch-sync (conj on-success [grace ada]))
-          (is (= ["grace" "Ada Lovelace"] (people/everyone @rf-db/app-db)))))
+          (is (= ["grace" "Ada Lovelace"] (people/everyone @rf-db/app-db))))
+        (testing "takes over your own name, and makes nobody of who is not signed in"
+          (is (nil? (people/me @rf-db/app-db)))
+          (reset! rf-db/app-db (state (assoc ada :user/role :admin) [ada]))
+          (rf/dispatch-sync (conj on-success [grace (assoc ada :user/display-name "Ada King")]))
+          (is (= (assoc ada :user/display-name "Ada King" :user/role :admin) (session/me @rf-db/app-db)))
+          (rf/dispatch-sync (conj on-success [grace]))
+          (is (= "Ada King" (people/me @rf-db/app-db)))))
       (finally (restore)))))
 
 

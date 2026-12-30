@@ -779,7 +779,7 @@ export interface paths {
         head?: never;
         /**
          * Change an account
-         * @description Everyone can change their own name. The rest is for an admin.
+         * @description Everyone can change their own name, unless it comes from single sign-on. The page of the person, such as `@Ada`, gets the new name too. The rest is for an admin.
          */
         patch: operations["updateUser"];
         trace?: never;

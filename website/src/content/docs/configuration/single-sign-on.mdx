@@ -92,8 +92,13 @@ already there. Don't turn this on if that graph contains private notes, or if an
 provider.
 :::
 
-At each sign-in, Athens takes over the verified email address that your provider has for the person, unless
-another account already uses it.
+At each sign-in, Athens takes over the name and the verified email address that your provider has for the
+person. The address stays as it was if another account already uses it. Nobody can change the name of an
+account with single sign-on in Athens.
+
+A person's page, such as `@Ada`, is renamed with them in each of their graphs, so their mentions and
+notifications stay. If there is a page with the new name already, the two pages become one. The page keeps
+its name if someone else in the graph has the old or the new name.
 
 To remove someone, revoke their account in Athens too. If you remove them only at the provider, they stay
 signed in to Athens for up to 30 days.

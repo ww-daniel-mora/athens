@@ -26,6 +26,7 @@
     [clojure.string                    :as string]
     [clojure.test                      :as t :refer [deftest is testing]]
     [com.stuartsierra.component        :as component]
+    [datascript.core                   :as d]
     [iapetos.collector.jvm             :as jvm]
     [iapetos.collector.ring            :as iapetos.ring]
     [iapetos.core                      :as prometheus]
@@ -379,8 +380,9 @@
 
 (defn- signs-in-at-the-provider
   "Goes through the whole server as Ann: to `start`, to the provider and back. Returns where
-  the browser ends, and the uids that were welcomed. `oidc` is added to the configuration."
-  [oidc start query]
+  the browser ends, and the uids that were welcomed. `oidc` is added to the configuration.
+  `named` is what the provider calls her, and `conn` has the first graph."
+  [oidc start query & [{:keys [named conn] :or {named "Ann" conn (common-db/create-conn)}}]]
   (let [welcomed (atom [])
         profile  {:authorize-uri "https://idp.example.com/authorize" :access-token-uri "https://idp.example.com/token"
                   :client-id "id" :client-secret "secret" :scopes [:openid]
@@ -388,7 +390,7 @@
     (with-redefs [directory/welcome!      (fn [_ uid] (swap! welcomed conj uid))
                   oauth2/get-access-token (constantly {:token "the-token"})]
       (let [handler  (web/make-handler
-                       {:graphs            {:first-graph {:datascript {:conn (common-db/create-conn)}
+                       {:graphs            {:first-graph {:datascript {:conn conn}
                                                           :op-log     (op-log-helpers/new-op-log)}}
                         :config            {:config {:in-memory? true :oidc (merge {:issuer "https://idp.example.com"} oidc)}}
                         :metrics           {:registry (test-registry)}
@@ -398,7 +400,7 @@
                                             :who-signed-in (fn [given]
                                                              (when (= "the-token" given)
                                                                {:subject "ann" :email "ann@example.com"
-                                                                :email-verified? true :name "Ann"}))}})
+                                                                :email-verified? true :name named}))}})
             cookie   (atom nil)
             visit    (fn [uri query]
                        (let [response (handler {:request-method :get :uri uri :query-string query :scheme :https
@@ -438,3 +440,14 @@
     (let [result (signs-in-at-the-provider {:allow-sign-up? true} "/oidc/login" nil)]
       (is (= {:ends-at "/" :welcomed [(:user/uid (ann))]} result))
       (is (= [:member ["first"]] [(:user/role (ann)) (map :graph/uid (graph-access/mine *secure-store* (:user/uid (ann))))])))))
+
+
+(deftest a-new-name-at-the-provider
+  (helpers/bootstrap-admin! *secure-store*)
+  (signs-in-at-the-provider {:allow-sign-up? true} "/oidc/login" nil)
+  (let [conn (common-db/create-conn)]
+    (d/transact! conn [{:node/title "@Ann" :block/uid "ann-page"}])
+    (testing "goes through the whole server, to the account and to the page of the person"
+      (is (= "/" (:ends-at (signs-in-at-the-provider {} "/oidc/login" nil {:named "Anna" :conn conn}))))
+      (is (= "Anna" (:user/display-name (ann))))
+      (is (= "ann-page" (common-db/get-page-uid @conn "@Anna"))))))
