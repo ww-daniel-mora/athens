@@ -1,4 +1,4 @@
-# 28. Ask looks up first, and a model answers from that
+# 30. Ask looks up first, and a model answers from that
 
 Date: 2026-12-30
 
@@ -9,7 +9,7 @@ Accepted.
 ## Context
 
 People want to ask their notes a question and get an answer, not only a list of blocks. Agents
-can do that already over MCP ([20](0020-an-agent-signs-in-at-the-identity-provider.md)), with
+can do that already over MCP ([20](0020-the-provider-gives-programs-access-and-athens-checks-it.md)), with
 whatever model somebody pays for. Ask is the same inside Athens, for any model that speaks
 OpenAI's API.
 

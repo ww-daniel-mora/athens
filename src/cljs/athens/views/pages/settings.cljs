@@ -188,7 +188,7 @@
       graph
       (conj {:id "graph" :title (:name graph) :graph graph :affects (str "For everyone in " (:name graph) ".")
              :sections [{:id :graph :title "Name and color" :savesItself (= :owner (:role graph)) :icon TagIcon :content (:graph cards)
-                         :settings ["Name of the graph" "Color of the graph"]}
+                         :settings ["Name of the graph" "Color of the graph" "Delete this graph"]}
                         {:id :people :title "People" :savesItself (= :owner (:role graph)) :icon PeopleIcon :content (:people cards)
                          :settings ["Add a person" "Owners" "Invite someone" "Leave this graph"]}]})
 

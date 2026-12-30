@@ -221,3 +221,46 @@ test('A new graph is closed to agents until you say otherwise', async ({ page })
     await expect(choice(name)).toHaveValue('read');
     await expect(choice('Athens')).toHaveValue(before);
 });
+
+test('An owner deletes a graph, and it is gone for everyone who has it open', async ({ page, browser }) => {
+    const stamp = Date.now();
+    const name = `Old plans ${stamp}`;
+    await bootWithFeatures(page);
+    await newGraph(page, name, 'red');
+    const address = new URL(page.url()).pathname;
+    const graph = address.split('/')[2];
+    await createPage(page, 'Plan');
+    await saveLastBlock(page, 'start over');
+    const invite = await page.request.post('/api/v1/admin/invites', {
+        data: { kind: 'link', role: 'member', graph },
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    });
+    const bo = await guest(browser, (await invite.json()).url, `Bo ${stamp}`, `bo-${stamp}@example.com`);
+    await expect(switcher(bo)).toContainText(name);
+
+    await switcher(page).click();
+    await row(page, `Settings of ${name}`).click();
+    await goToSection(page, 'Name and color');
+    const form = page.getByRole('dialog', { name: 'Settings' });
+    await form.getByRole('button', { name: 'Delete this graph' }).click();
+    await expect(form.getByText('You and the other person in it')).toBeVisible();
+    await expect(form.getByRole('button', { name: 'Delete for good' })).toBeDisabled();
+    await form.getByLabel(`Type ${name} to delete it`).fill(name);
+    await form.getByRole('button', { name: 'Delete for good' }).click();
+
+    await expect(page).toHaveURL(/localhost:\d+\/(#.*)?$/, { timeout: 30_000 });
+    await ready(page);
+    await expect(switcher(page)).toContainText('Athens');
+    await switcher(page).click();
+    await expect(row(page, 'New graph')).toBeVisible();
+    await expect(row(page, new RegExp(name))).toHaveCount(0);
+    await expect(bo.getByText('You are not in a graph')).toBeVisible({ timeout: 30_000 });
+    expect((await page.request.get(`${address}api/v1/pages`)).status()).toBe(404);
+    await bo.context().close();
+
+    // The first graph stays.
+    await page.reload();
+    await openSettings(page, 'Name and color');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue('Athens');
+    await expect(page.getByRole('button', { name: 'Delete this graph' })).toHaveCount(0);
+});

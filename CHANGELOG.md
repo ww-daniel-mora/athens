@@ -2,6 +2,36 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.51 (2026-12-30)
+
+### Feat
+
+- **sign-in**: the provider can let people in without an invite
+
+## v3.0.0-beta.50 (2026-12-30)
+
+### Feat
+
+- **search**: open the closest page with Enter, and make a new one from the row below
+- **search**: one × on a phone, a way back, and no heading over nothing
+- **pages**: an address without a page offers to create it
+- **sidebar**: the right sidebar has no heading, and an open page has its title once
+- **settings**: the page says whether a change is saved
+- **settings**: one settings page with a list and a search
+- a theme can put the references beside the page
+
+### Fix
+
+- **invites**: an invite is only for the graph that it names
+- **ui**: one way to save, everywhere: a change counts at once
+- **ui**: plain words in menus and empty lists, and rows that line up
+- **queries**: a query speaks in words and lists none of its own settings
+- **comments**: the margin for comments goes by the room the page has, not the window
+- **settings**: the answer to one save does not replace what is typed after it
+- **settings**: the rows of the list fit a finger on a tablet
+- **pages**: the link button of an unlinked reference keeps its width
+- the headings of all pages stand over their columns
+
 ## v3.0.0-beta.49 (2026-12-29)
 
 ### Feat

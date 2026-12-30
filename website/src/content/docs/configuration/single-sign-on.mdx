@@ -1,0 +1,146 @@
+---
+title: Set up single sign-on
+description: Let people sign in to Athens with your OpenID Connect provider, and decide who gets an account.
+sidebar:
+  label: Single sign-on
+---
+
+import { Steps } from '@astrojs/starlight/components'
+import Setting from '../../../components/Setting.astro'
+
+People can sign in to Athens with an OpenID Connect provider, such as Authelia, Authentik, or Keycloak.
+Athens works with any provider that supports the authorization code flow and OpenID Connect Discovery.
+
+## Before you begin
+
+You need:
+
+- An address for Athens that starts with `https://`. If a proxy handles HTTPS, it must pass on the
+  `Host` header and set `X-Forwarded-Proto: https`.
+- The administrator account of Athens. Its password is how you sign in until you connect it.
+
+## Connect Athens to your provider
+
+The commands use the release name `athens` and the namespace `athens`.
+
+<Steps>
+
+1. Register Athens as a client at your provider:
+
+   | Option | Value |
+   |---|---|
+   | Redirect URI | `https://athens.example.com/oidc/callback` |
+   | Scopes | `openid`, `email`, `profile` |
+   | Client authentication | `client_secret_post` |
+   | PKCE | `S256` |
+
+2. Write the settings in a file, on one line:
+
+   ```clojure title="oidc.edn"
+   {:issuer "https://auth.example.com" :client-id "athens" :client-secret "your-secret"}
+   ```
+
+3. Save the file in a secret, and then delete the file:
+
+   ```sh
+   kubectl --namespace athens create secret generic athens-oidc --from-file=oidc=oidc.edn
+   ```
+
+4. Add the secret to your values, and
+   [upgrade the release](/athens/get-started/kubernetes/#change-the-configuration):
+
+   ```yaml title="values.yaml"
+   extraEnv:
+     - name: OIDC
+       valueFrom:
+         secretKeyRef:
+           name: athens-oidc
+           key: oidc
+   ```
+
+   The login page now shows **Continue with OIDC**.
+
+5. To use single sign-on for your own account, sign in with your password and connect the account in
+   **Settings**. Its password then stops working, and you can't undo this.
+
+</Steps>
+
+Without the Helm chart, set the environment variable `OIDC` to the content of the file.
+
+## Choose who gets an account
+
+By default, a new person needs an invitation from Athens, even if your provider lets them in. The
+invitation also adds them to a graph.
+
+If you already manage people at your provider, you can let everyone there in. Add
+[:allow-sign-up?](#allow-sign-up) to the settings:
+
+```clojure title="oidc.edn"
+{:issuer "https://auth.example.com" :client-id "athens" :client-secret "your-secret" :allow-sign-up? true}
+```
+
+Update the secret, and restart Athens. Each person then gets an account when they first sign in, and joins the
+first graph as a member. The first graph is the one that Athens created when you installed it.
+
+Your other graphs stay closed to them. An owner can add people to those by email address, under
+**Settings** > **People**.
+
+:::caution[Everyone can read and write in the first graph]
+Everyone whom your provider lets in can read and change everything in the first graph, including what is
+already there. Don't turn this on if that graph contains private notes, or if anyone can register at your
+provider.
+:::
+
+To remove someone, revoke their account in Athens too. If you remove them only at the provider, they stay
+signed in to Athens for up to 30 days.
+
+## Settings
+
+### :issuer
+
+<Setting type="string" required="yes" />
+
+The address of the provider, exactly as the provider names itself, and without a slash at the end. Athens
+finds everything else at `/.well-known/openid-configuration` under this address.
+
+### :client-id
+
+<Setting type="string" required="yes" />
+
+The ID of the client that you registered for Athens.
+
+### :client-secret
+
+<Setting type="string" required="yes" />
+
+The secret of that client, in plain text.
+
+### :scopes
+
+<Setting type="list" default='["openid" "email" "profile"]' />
+
+What Athens asks the provider for. Athens needs the email address, and whether it is verified.
+
+### :allow-sign-up?
+
+<Setting type="boolean" default="false" />
+
+Creates an account for everyone who signs in at the provider, without an invitation, and lets them read
+and write in the first graph. Any value other than `true` leaves it off.
+
+### :resource
+
+<Setting type="string" />
+
+The address that programs use to access Athens with a token from the provider. See
+[AI agents](https://github.com/ww-daniel-mora/athens/blob/main/docs/MCP.md).
+
+## If signing in fails
+
+| Message | What to do |
+|---|---|
+| No account here uses that sign-in | The person needs an invitation, or [:allow-sign-up?](#allow-sign-up) is off. |
+| The single sign-on service has not confirmed your email address | The provider must return `email_verified` as `true`. |
+| An account here already has your email address | Sign in with the password of that account, and connect it in **Settings**. If the account was revoked, the person can't sign up again. |
+| This Athens has no admin yet | Create the first account with the setup token. |
+| The single sign-on service does not answer | Check `:issuer`, and that Athens can reach it. The log of Athens says more. |
