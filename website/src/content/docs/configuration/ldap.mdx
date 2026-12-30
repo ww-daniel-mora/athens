@@ -75,8 +75,10 @@ Without the Helm chart, set the environment variables `LDAP` and `LDAP_PASSWORD`
   the first graph unless [:join-first-graph?](/athens/configuration/single-sign-on/#join-first-graph) is
   `false`.
 - **Names and email addresses.** Athens uses those of the directory. Everyone needs an email address.
-- **Groups.** The groups of the directory replace those of single sign-on. If you rename a group, it
-  keeps its graphs. Athens doesn't look into groups that are members of other groups.
+- **Groups.** The groups of the directory replace those of single sign-on. An administrator who owns a
+  graph picks the group from a list of all groups that Athens read. Anyone else picks from the groups
+  they're in. If you rename a group, it keeps its graphs. Athens doesn't look into groups that are
+  members of other groups.
 
 Athens reads nothing else about people, and never their passwords.
 

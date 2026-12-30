@@ -617,6 +617,9 @@
           (is (= [{:external-id "i" :why "Another one here has this name, address or id already."}]
                  (follow! people {:id "h" :name "Crew" :member-ids ["x-cy"]} {:id "i" :name "Crew" :member-ids ["x-di"]} {:id "j" :name "New" :member-ids ["x-di"]})))
           (is (= [[true false] ["New"]] [(in?) (provider-groups/of store di-uid)])))
+        (testing "can be chosen from by an administrator, also a new one with nobody in it"
+          (follow! people {:id "h" :name "Crew" :member-ids ["x-cy"]} {:id "k" :name "Empty" :member-ids []})
+          (is (= ["Crew" "Empty"] (graph-access/groups-to-choose store "root"))))
         (testing "open nothing once they are gone"
           (is (= [] (follow! people)))
           (is (= [[false false] []] [(in?) (provider-groups/of store cy-uid)])))))))
