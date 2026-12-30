@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.55 (2026-12-30)
+
+### Feat
+
+- **sign-in**: new accounts can stay out of the first graph
+- **graphs**: groups of the single sign-on provider open graphs
+
 ## v3.0.0-beta.54 (2026-12-30)
 
 ### Feat
