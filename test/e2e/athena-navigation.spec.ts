@@ -24,12 +24,12 @@ test('athena create new page then enter', async ({ page }) => {
 test('clearing the search box clears the results and leaves the caret in it', async ({ page }) => {
   await waitForBoot(page);
   await inputInAthena(page, 'welcome');
-  await expect(page.getByText('Results', { exact: true })).toBeVisible();
+  await expect(page.locator('[data-results] [data-row]').first()).toBeVisible();
 
   await page.getByRole('button', { name: 'Clear search' }).click();
   await expect(page.locator(athenaInputFieldLocator)).toHaveValue('');
   await expect(page.locator(athenaInputFieldLocator)).toBeFocused();
-  await expect(page.getByText('Results', { exact: true })).toHaveCount(0);
+  await expect(page.locator('[data-results] [data-row]')).toHaveCount(0);
 });
 
 test('Enter on half a name opens the page that has it, and the new page is the row below', async ({ page }) => {
@@ -37,8 +37,8 @@ test('Enter on half a name opens the page that has it, and the new page is the r
   await waitForBoot(page);
   await createPage(page, `Greenhouse${id}`);
   await inputInAthena(page, `house${id}`);
-  const rows = page.locator('.athena-modal').getByRole('button').filter({ hasText: `house${id}` });
-  await expect(rows).toHaveText([`Greenhouse${id}`, `Create pagehouse${id}`]);
+  const rows = page.locator('[data-results] [data-row]');
+  await expect(rows).toHaveText([`Greenhouse${id}`, 'Create page']);
   await page.press(athenaInputFieldLocator, 'Enter');
   await waitForPageNavigation(page, `Greenhouse${id}`);
 
@@ -54,7 +54,7 @@ test('athena create new page then click create page', async ({ page }) => {
   await waitForBoot(page);
   await inputInAthena(page, title);
 
-  await page.click('text=Create page' + title);
+  await page.getByRole('dialog').getByRole('button', { name: 'Create page' }).click();
   await waitForPageNavigation(page, title);
 
   await deleteCurrentPage(page);
@@ -100,7 +100,7 @@ test('"Create page" with the title of a day makes the day and opens it', async (
   // A day of its own for each run: the backend keeps its pages between tests.
   const title = `April 14, ${2100 + (Date.now() % 7000)}`;
   await inputInAthena(page, title);
-  await page.click('text=Create page' + title);
+  await page.getByRole('dialog').getByRole('button', { name: 'Create page' }).click();
 
   await expect(page).toHaveURL(new RegExp(`/page/04-14-`));
   await expect(page.locator(pageTitleLocator).first()).toHaveText(title);

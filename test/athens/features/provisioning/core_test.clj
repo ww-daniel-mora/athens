@@ -355,6 +355,10 @@
         (testing "let their people into the graphs that they open, at once"
           (is (= [["Staff"] true] [(provider-groups/of store cy-uid) (in? cy-uid)]))
           (is (= [[:moved graph #{"root"} #{"root" cy-uid}]] @told)))
+        (testing "can be chosen from, also those with nobody in them, by an administrator only"
+          (add! scim "/Groups" {:schemas [scim/group] :displayName "Empty"})
+          (is (= ["Empty" "Staff"] (provider-groups/of-directory store) (graph-access/groups-to-choose store "root")))
+          (is (= :admin-required (:refused (try (graph-access/groups-to-choose store "ann") (catch clojure.lang.ExceptionInfo ex (ex-data ex)))))))
         (testing "get and lose people"
           (change {:op "Add" :path "members" :value (members "ann")} {:op "Remove" :path "members" :value (members cy-uid)})
           (is (= [true false] (map in? ["ann" cy-uid])))

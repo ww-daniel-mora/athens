@@ -28,9 +28,19 @@
         graph {:address "/g/abc/" :name "Green"}]
     (testing "is the closest page, and a new page is made from the row below the pages"
       (is (= [(page "Greenhouse") (page "Evergreen") nil graph]
-             (athena/listed "green" nil [(page "Greenhouse") (page "Evergreen")] [graph]))))
+             (athena/listed "green" nil [(page "Greenhouse") (page "Evergreen")] [graph] false))))
     (testing "is a new page when no page matches"
-      (is (= [nil graph] (athena/listed "green" nil [] [graph]))))
+      (is (= [nil graph] (athena/listed "green" nil [] [graph] false))))
     (testing "is the page with that very title, which cannot be made again"
       (is (= [{:block/uid "g" :node/title "green"} (page "Greenhouse")]
-             (athena/listed "green" "g" [(page "Greenhouse")] []))))))
+             (athena/listed "green" "g" [(page "Greenhouse")] [] false))))
+    (testing "is an answer for a question that is in no title"
+      (is (= [:ask nil graph] (athena/listed "Who is it?" nil [] [graph] true))))
+    (testing "is the page all the same when the question is in a title, or the text is no question"
+      (is (= [(page "Who is it? A play") nil :ask]
+             (athena/listed "Who is it?" nil [(page "Who is it? A play")] [] true)))
+      (is (= [{:block/uid "q" :node/title "Who is it?"} :ask]
+             (athena/listed "Who is it?" "q" [] [] true)))
+      (is (= [nil :ask graph] (athena/listed "green" nil [] [graph] true))))
+    (testing "is a new page for a question where nobody can ask"
+      (is (= [nil] (athena/listed "Who is it?" nil [] [] false))))))

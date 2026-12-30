@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups of the directory, by name. For an admin
+         * @description All that the directory sent with SCIM, also those that nobody here is in. None without a directory, as single sign-on only says what groups one person is in.
+         */
+        get: operations["listDirectoryGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/instance": {
         parameters: {
             query?: never;
@@ -167,7 +187,7 @@ export interface paths {
         put?: never;
         /**
          * Answer a question about the graph
-         * @description A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. Whether there is a model for this is part of the session.
+         * @description A language model answers from the blocks that fit. Changes nothing in the graph. The model gets the question and those blocks, so this needs a graph that you opened to agents. A new question stops your question before. Whether there is a model for this is part of the session.
          */
         post: operations["answer"];
         delete?: never;
@@ -1385,7 +1405,9 @@ export interface components {
                 /** @description The name of the language model. */
                 model: string;
             } | null;
-            /** @description Whether that service says what groups people are in. */
+            /** @description Whether a directory says with SCIM who has an account and what groups there are. */
+            directoryEnabled: boolean;
+            /** @description Whether that service, or a directory, says what groups people are in. */
             groupsEnabled: boolean;
             instanceFeatures: components["schemas"]["Features"];
             /** @description Whether people can sign in with another service. */
@@ -1681,6 +1703,83 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listDirectoryGroups: {
+        parameters: {
+            query?: {
+                /** @description How many items to answer with, at most. */
+                limit?: number;
+                /** @description The `nextCursor` of the answer before this one. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Group"][];
+                        meta: {
+                            /** @description Asks for what follows. Null at the end of the list. */
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
                 };
             };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
@@ -2242,6 +2341,15 @@ export interface operations {
             };
             /** @description There is no such thing. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This does not go together with how things are now. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

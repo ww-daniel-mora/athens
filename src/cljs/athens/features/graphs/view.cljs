@@ -80,23 +80,25 @@
 
 
 (defn- groups-card
-  [_]
-  (dispatch [::sharing/load-my-groups])
-  (fn [{:keys [uid groups]}]
+  "`from-all?` says whether to choose from all groups, and not from your own."
+  [_ from-all?]
+  (dispatch [(if from-all? ::sharing/load-all-groups ::sharing/load-my-groups)])
+  (fn [{:keys [uid groups]} _]
     [settings-card/card {:title "Groups"}
      [:> GraphGroups
-      {:groups   (clj->js (vec groups))
-       :mine     (clj->js @(subscribe [::sharing/my-groups]))
-       :isAdmin  (session/admin?)
-       :error    @(subscribe [::sharing/group-error])
-       :onAdd    #(dispatch [::sharing/add-group uid %])
-       :onRemove #(dispatch [::sharing/remove-group uid %])
-       :onForget #(dispatch [::sharing/forget])}]]))
+      (cond-> {:groups   (clj->js (vec groups))
+               :mine     (clj->js @(subscribe [::sharing/my-groups]))
+               :isAdmin  (session/admin?)
+               :error    @(subscribe [::sharing/group-error])
+               :onAdd    #(dispatch [::sharing/add-group uid %])
+               :onRemove #(dispatch [::sharing/remove-group uid %])
+               :onForget #(dispatch [::sharing/forget])}
+        from-all? (assoc :all (clj->js @(subscribe [::sharing/all-groups]))))]]))
 
 
 (defn people
-  "Draws who is in the open graph in Settings. Where single sign-on says who is in which
-  group, its owner also sees which groups can use it."
+  "Draws who is in the open graph in Settings. Where single sign-on or a directory says who is
+  in which group, its owner also sees which groups can use it."
   []
   (dispatch [::sharing/forget])
   (fn []
@@ -116,7 +118,8 @@
           :onLeave  #(dispatch [::sharing/leave uid])
           :onForget #(dispatch [::sharing/forget])}]]
        (when (and (= :owner role) (session/can? :groups))
-         [groups-card graph])])))
+         (let [from-all? (and (session/admin?) (session/can? :directory))]
+           ^{:key from-all?} [groups-card graph from-all?]))])))
 
 
 (defn agents

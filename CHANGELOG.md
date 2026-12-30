@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.58 (2026-12-30)
+
+### Feat
+
+- **ask**: one box finds pages and answers questions (#86)
+
 ## v3.0.0-beta.57 (2026-12-30)
 
 ### Feat

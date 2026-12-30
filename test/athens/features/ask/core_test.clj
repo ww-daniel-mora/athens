@@ -102,6 +102,8 @@
              (:answer (ask (str "His number is 555 0177. [" phone "] He fixed the gate [" gate "], [" gate "; " phone "]") "Who?"))))))
   (testing "loses a number that is for no block"
     (is (= {:text "Tomas." :blocks []} (:answer (ask "Tomas [99] [0]." "Who?")))))
+  (testing "loses a mark that the model made up"
+    (is (= {:text "Tomas. In." :blocks []} (:answer (ask "[T1] Tomas [N12]. In [2026]." "Who?")))))
   (testing "has no markup"
     (is (= {:text "Tomas Reyes in 2026" :blocks []} (:answer (ask "**[[Tomas Reyes]]** in [[2026]]" "Who?")))))
   (testing "is nil when the model says nothing"

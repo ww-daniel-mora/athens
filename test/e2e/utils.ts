@@ -269,8 +269,9 @@ export const waitForPageNavigation = async (page: Page, title: string) => {
     await page.locator(`${pageTitleLocator}:has-text("${title}")`).waitFor();
 }
 
+/** The row of the page with this title, or the one that makes it. */
 const titlePattern = (title: string) =>
-    new RegExp(`^(Create page)?${title.trim().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/\s+/g, '\\s+')}$`);
+    new RegExp(`^(Create page|${title.trim().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/\s+/g, '\\s+')})$`);
 
 export const createPage = async (page: Page, title: string) => {
     await inputInAthena(page, title);

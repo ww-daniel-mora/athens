@@ -52,7 +52,7 @@ exists. For the others, the last column says where that code is.
 | `features/shortcuts/` | the one list of keyboard shortcuts, and which one a key press is | in place |
 | `features/search/` | finding or making a page | `views/athena.cljs` |
 | `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
-| `features/ask/` | questions about the notes that a language model answers: the question, its answer, looking further | in place |
+| `features/ask/` | questions about the notes that a language model answers: what counts as one, its answer, looking further | in place |
 | `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |
 | `features/link_offers/` | links to the pages that a new text mentions, and to new ones: the card that offers them, and putting them in | in place |
 | `features/rewriting/` | Clean up and Summarize: a language model writes the text of a block again | in place |

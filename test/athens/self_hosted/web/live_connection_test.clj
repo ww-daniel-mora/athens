@@ -8,6 +8,8 @@
     [athens.features.accounts.core :as accounts]
     [athens.features.api-tokens.core :as api-tokens]
     [athens.features.graph-access.core            :as graph-access]
+    [athens.features.provider-groups.core         :as provider-groups]
+    [athens.features.provisioning.core            :as provisioning]
     [athens.features.records.core                 :as records]
     [athens.features.sign-in.core                 :as sign-in]
     [athens.lib.secrets.core                      :as secrets]
@@ -21,6 +23,7 @@
     [athens.self-hosted.op-log                    :as op-log]
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
     [athens.self-hosted.parts                     :as parts]
+    [athens.self-hosted.scim-test-helpers         :as scim]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.data.json                            :as json]
     [clojure.test                                 :refer [deftest is testing use-fixtures]]
@@ -661,6 +664,28 @@
               (let [{:keys [received] :as client} (connect session nil)]
                 (say! client (common-events/build-presence-hello-event {:username "alice" :color "#fff"} nil))
                 (is (eventually #(= [:not-authenticated] (keep (comp :auth-error :reject/data) @received))))))))))))
+
+
+(deftest the-groups-of-a-directory
+  (let [alice  (login "alice")
+        writer {"Authorization" (str "Bearer " (:token/value (api-tokens/make! *store* "alice" {:access :write})))}
+        path   "/api/v1/admin/groups"
+        names  #(map :name (:data (body (request "GET" (str path %) alice nil))))
+        handler (provisioning/handler *store* "the-token" {:moved! (fn [& _])})]
+    (is (= [] (names "")) "there are none without a directory")
+    (is (false? (:directoryEnabled (body (request "GET" "/api/v1/auth/session" alice nil)))))
+    (provider-groups/configure! *store* {:source :directory})
+    (doseq [group ["Staff" "Board"]]
+      (scim/ask handler :post "/Groups" {:schemas [scim/group] :displayName group}))
+    (testing "are listed by name for an admin in a browser"
+      (is (= ["Board" "Staff"] (names "")))
+      (let [{:keys [data meta]} (body (request "GET" (str path "?limit=1") alice nil))]
+        (is (= [{:name "Board"}] data))
+        (is (= ["Staff"] (names (str "?limit=1&cursor=" (:nextCursor meta)))))))
+    (testing "and for nobody else"
+      (is (= 403 (status "GET" path (login "bob") nil)))
+      (is (= 403 (status "GET" path nil nil writer)))
+      (is (= 401 (status "GET" path nil nil))))))
 
 
 (deftest a-group-in-a-graph
