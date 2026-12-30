@@ -1,6 +1,7 @@
 (ns athens.features.single-sign-on.core-test
   (:require
     [athens.features.accounts.core                :as accounts]
+    [athens.features.graph-access.core            :as graph-access]
     [athens.features.membership.core              :as membership]
     [athens.features.single-sign-on.core          :as single-sign-on]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
@@ -58,7 +59,7 @@
   (let [who-signed-in (fn [token]
                         (when (= "token-of-this-sign-in" token)
                           {:subject subject :email "other@example.com" :email-verified? true :name "Someone"}))]
-    ((single-sign-on/routes store {:provider (constantly {}) :who-signed-in who-signed-in} issuer (fn [_ _]))
+    ((single-sign-on/routes store {:provider (constantly {}) :who-signed-in who-signed-in} {:issuer issuer :welcome! (fn [_ _])})
      {:request-method :get :uri "/oidc/complete" :session session
       :oauth2/access-tokens {:oidc {:token "token-of-this-sign-in"}}})))
 
@@ -153,7 +154,7 @@
 
 
 (deftest nobody-is-signed-in-when-the-provider-does-not-say-who-it-was
-  (let [routes   (single-sign-on/routes nil {:provider (constantly {}) :who-signed-in (constantly nil)} issuer (fn [_ _]))
+  (let [routes   (single-sign-on/routes nil {:provider (constantly {}) :who-signed-in (constantly nil)} {:issuer issuer :sign-up? true})
         response (routes {:request-method :get :uri "/oidc/complete" :session {:user/uid "someone" :oidc/connect-until 1}})]
     (is (= "unavailable" (outcome response)))
     (is (= {:user/uid "someone"} (:session response)))))
@@ -174,14 +175,13 @@
                         :who-signed-in (fn [subject]
                                          {:subject subject :email "oidc@example.com" :email-verified? @verified
                                           :name    "OIDC User"})}
-                       issuer
-                       (fn [a-store uid] (swap! welcomed conj [a-store uid])))
+                       {:issuer issuer :welcome! (fn [a-store uid] (swap! welcomed conj [a-store uid]))})
             return   (fn [session subject]
                        (routes {:request-method :get :uri "/oidc/complete" :session session
                                 :oauth2/access-tokens {:oidc {:token subject}}}))
             invited  {:oidc/invite-token @token}]
         (testing "needs an address that the provider verified"
-          (is (= "not-invited" (outcome (return invited "subject-123"))))
+          (is (= "unverified-address" (outcome (return invited "subject-123"))))
           (is (nil? (accounts/of-identity store issuer "subject-123")))
           (is (empty? @welcomed)))
         (reset! verified true)
@@ -202,8 +202,67 @@
               (is (nil? (:session response))))))))))
 
 
+(deftest signing-up
+  (helpers/with-store
+    (fn [store]
+      (let [who      (atom {:email "new@example.com" :email-verified? true :name "New Person"})
+            welcomed (atom [])
+            return   (fn [settings session subject]
+                       ((single-sign-on/routes
+                          store
+                          {:provider (constantly {}) :who-signed-in #(assoc @who :subject %)}
+                          (merge {:issuer issuer :welcome! (fn [a-store uid] (swap! welcomed conj [a-store uid]))} settings))
+                        {:request-method :get :uri "/oidc/complete" :session session
+                         :oauth2/access-tokens {:oidc {:token subject}}}))
+            open     (partial return {:sign-up? true} {})
+            account  #(accounts/of-identity store issuer %)]
+        (testing "waits for the first account"
+          (is (= "not-set-up" (outcome (open "new"))))
+          (is (not (accounts/any? store))))
+        (let [admin (helpers/bootstrap-admin! store)]
+          (testing "is off unless the settings say so"
+            (doseq [settings [{} {:sign-up? false}]]
+              (is (= "not-invited" (outcome (return settings {} "new"))))
+              (is (nil? (account "new")))))
+          (testing "makes a member of whoever the provider lets in, signs them in and welcomes them"
+            (let [response (open "new")]
+              (is (= "/" (get-in response [:headers "Location"])))
+              (is (= ["new@example.com" "New Person" :member :oidc]
+                     ((juxt :user/email :user/display-name :user/role :user/auth-method) (account "new"))))
+              (is (= {:user/uid (:user/uid (account "new"))} (:session response)))
+              (is (:recreate (meta (:session response))))
+              (is (= [[store (:user/uid (account "new"))]] @welcomed))))
+          (testing "is done once: the next time it is the same account, without a welcome"
+            (is (= {:user/uid (:user/uid (account "new"))} (:session (open "new"))))
+            (is (= 2 (count (accounts/all store (:user/uid admin)))))
+            (is (= 1 (count @welcomed))))
+          (testing "does not bring someone back into the graph that they were taken out of"
+            (let [uid (:user/uid (account "new"))]
+              (graph-access/remove-person! store (:user/uid admin) "first" uid)
+              (open "new")
+              (is (= [] (graph-access/mine store uid)))))
+          (testing "says that another account has the address, and signs nobody in"
+            (let [response (open "impostor")]
+              (is (= "address-taken" (outcome response)))
+              (is (nil? (:session response)))))
+          (testing "says that the address is not verified, or that there is none"
+            (reset! who {:email "b@example.com" :email-verified? false :name "B"})
+            (is (= "unverified-address" (outcome (open "b"))))
+            (reset! who {:email nil :email-verified? true :name "B"})
+            (is (= "unverified-address" (outcome (open "b")))))
+          (testing "takes the start of the address for who has no name"
+            (doseq [[subject no-name] {"kim" nil "lee" " "}]
+              (reset! who {:email (str subject "@example.com") :email-verified? true :name no-name})
+              (open subject)
+              (is (= subject (:user/display-name (account subject))))))
+          (testing "does not stand in for an invite that does not work"
+            (reset! who {:email "c@example.com" :email-verified? true :name "C"})
+            (is (= "not-invited" (outcome (return {:sign-up? true} {:oidc/invite-token "athens_inv_old"} "c"))))
+            (is (nil? (account "c")))))))))
+
+
 (deftest starting-to-accept-an-invite
-  (let [routes (single-sign-on/routes nil {} issuer (fn [_ _]))
+  (let [routes (single-sign-on/routes nil {} {:issuer issuer})
         ask    (fn [uri params]
                  (routes {:request-method :get :uri uri :params params :session {:kept true}}))]
     (testing "keeps the token in the session and goes to the provider"

@@ -11,6 +11,7 @@
     [athens.common-db                  :as common-db]
     [athens.features.accounts.core :as accounts]
     [athens.features.api-tokens.core :as api-tokens]
+    [athens.features.graph-access.core :as graph-access]
     [athens.features.meaning.core      :as meaning]
     [athens.features.membership.core   :as membership]
     [athens.self-hosted.clients        :as clients]
@@ -376,40 +377,64 @@
                 "a newer one, from before the server went back a release")))))))
 
 
+(defn- signs-in-at-the-provider
+  "Goes through the whole server as Ann: to `start`, to the provider and back. Returns where
+  the browser ends, and the uids that were welcomed. `oidc` is added to the configuration."
+  [oidc start query]
+  (let [welcomed (atom [])
+        profile  {:authorize-uri "https://idp.example.com/authorize" :access-token-uri "https://idp.example.com/token"
+                  :client-id "id" :client-secret "secret" :scopes [:openid]
+                  :launch-uri "/oidc/login" :redirect-uri "/oidc/callback" :landing-uri "/oidc/complete"}]
+    (with-redefs [directory/welcome!      (fn [_ uid] (swap! welcomed conj uid))
+                  oauth2/get-access-token (constantly {:token "the-token"})]
+      (let [handler  (web/make-handler
+                       {:graphs            {:first-graph {:datascript {:conn (common-db/create-conn)}
+                                                          :op-log     (op-log-helpers/new-op-log)}}
+                        :config            {:config {:in-memory? true :oidc (merge {:issuer "https://idp.example.com"} oidc)}}
+                        :metrics           {:registry (test-registry)}
+                        :secure-store      *secure-store*
+                        :invitation-mailer (mailer/map->SmtpInvitationMailer {:smtp-config {:enabled? false}})
+                        :oidc              {:provider      (constantly {:profile profile})
+                                            :who-signed-in (fn [given]
+                                                             (when (= "the-token" given)
+                                                               {:subject "ann" :email "ann@example.com"
+                                                                :email-verified? true :name "Ann"}))}})
+            cookie   (atom nil)
+            visit    (fn [uri query]
+                       (let [response (handler {:request-method :get :uri uri :query-string query :scheme :https
+                                                :headers (cond-> {"host" "athens.example.com"}
+                                                           @cookie (assoc "cookie" @cookie))})]
+                         (when-some [[given] (get-in response [:headers "Set-Cookie"])]
+                           (reset! cookie (first (string/split given #";"))))
+                         (get-in response [:headers "Location"])))]
+        (when query
+          (is (= "/oidc/login" (visit start query))))
+        (let [[_ state] (re-find #"state=([^&]+)" (visit "/oidc/login" nil))]
+          (is (= "/oidc/complete" (visit "/oidc/callback" (str "code=c&state=" state)))))
+        {:ends-at (visit "/oidc/complete" nil) :welcomed @welcomed}))))
+
+
+(defn- ann
+  []
+  (accounts/of-identity *secure-store* "https://idp.example.com" "ann"))
+
+
 (deftest an-invite-through-single-sign-on
   (testing "goes through the whole server: to the provider, back, and into an account"
-    (let [admin    (helpers/bootstrap-admin! *secure-store*)
-          token    (:invite/token (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member :graph "first"}))
-          welcomed (atom [])
-          profile  {:authorize-uri "https://idp.example.com/authorize" :access-token-uri "https://idp.example.com/token"
-                    :client-id "id" :client-secret "secret" :scopes [:openid]
-                    :launch-uri "/oidc/login" :redirect-uri "/oidc/callback" :landing-uri "/oidc/complete"}]
-      (with-redefs [directory/welcome!      (fn [_ uid] (swap! welcomed conj uid))
-                    oauth2/get-access-token (constantly {:token "the-token"})]
-        (let [handler  (web/make-handler
-                         {:graphs            {:first-graph {:datascript {:conn (common-db/create-conn)}
-                                                            :op-log     (op-log-helpers/new-op-log)}}
-                          :config            {:config {:in-memory? true :oidc {:issuer "https://idp.example.com"}}}
-                          :metrics           {:registry (test-registry)}
-                          :secure-store      *secure-store*
-                          :invitation-mailer (mailer/map->SmtpInvitationMailer {:smtp-config {:enabled? false}})
-                          :oidc              {:provider      (constantly {:profile profile})
-                                              :who-signed-in (fn [given]
-                                                               (when (= "the-token" given)
-                                                                 {:subject "ann" :email "ann@example.com"
-                                                                  :email-verified? true :name "Ann"}))}})
-              cookie   (atom nil)
-              visit    (fn [uri query]
-                         (let [response (handler {:request-method :get :uri uri :query-string query :scheme :https
-                                                  :headers (cond-> {"host" "athens.example.com"}
-                                                             @cookie (assoc "cookie" @cookie))})]
-                           (when-some [[given] (get-in response [:headers "Set-Cookie"])]
-                             (reset! cookie (first (string/split given #";"))))
-                           (get-in response [:headers "Location"])))]
-          (is (= "/oidc/login" (visit "/oidc/invite" (str "invite-token=" token))))
-          (let [[_ state] (re-find #"state=([^&]+)" (visit "/oidc/login" nil))]
-            (is (= "/oidc/complete" (visit "/oidc/callback" (str "code=c&state=" state)))))
-          (is (= "/" (visit "/oidc/complete" nil)))
-          (let [{:user/keys [uid display-name]} (accounts/of-identity *secure-store* "https://idp.example.com" "ann")]
-            (is (= "Ann" display-name))
-            (is (= [uid] @welcomed))))))))
+    (let [admin  (helpers/bootstrap-admin! *secure-store*)
+          token  (:invite/token (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member :graph "first"}))
+          result (signs-in-at-the-provider {} "/oidc/invite" (str "invite-token=" token))]
+      (is (= "Ann" (:user/display-name (ann))))
+      (is (= {:ends-at "/" :welcomed [(:user/uid (ann))]} result)))))
+
+
+(deftest signing-up-through-single-sign-on
+  (helpers/bootstrap-admin! *secure-store*)
+  (testing "needs the setting, as a boolean"
+    (doseq [oidc [{} {:allow-sign-up? false} {:allow-sign-up? "false"} {:allow-sign-up? nil}]]
+      (is (= "/?oidc=not-invited" (:ends-at (signs-in-at-the-provider oidc "/oidc/login" nil))) (pr-str oidc))
+      (is (nil? (ann)))))
+  (testing "makes an account that is in the first graph"
+    (let [result (signs-in-at-the-provider {:allow-sign-up? true} "/oidc/login" nil)]
+      (is (= {:ends-at "/" :welcomed [(:user/uid (ann))]} result))
+      (is (= [:member ["first"]] [(:user/role (ann)) (map :graph/uid (graph-access/mine *secure-store* (:user/uid (ann))))])))))
