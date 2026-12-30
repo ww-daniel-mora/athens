@@ -25,6 +25,9 @@
    "cancelled"       {:text "Single sign-on was cancelled."}
    "unavailable"     {:text "The single sign-on service does not answer. Try again later."}
    "missing-invite"  {:text "This invite link is not complete. Ask for a new one."}
+   "unverified-address" {:text "The single sign-on service has not confirmed your email address, so you did not get an account. Confirm it there, then try again."}
+   "address-taken"   {:text "An account here already has your email address. If it is yours and has a password, log in with it and connect single sign-on in Settings. If not, ask an admin."}
+   "not-set-up"      {:text "This Athens has no admin yet. Create that account first."}
    "not-invited"     {:text "No account here uses that sign-in. If you have a password, log in with it and connect single sign-on in Settings. If not, ask an admin for an invite."}})
 
 

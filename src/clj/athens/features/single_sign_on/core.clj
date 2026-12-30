@@ -1,6 +1,7 @@
 (ns athens.features.single-sign-on.core
   "Signing in with an OIDC provider. Someone who comes back from it signs in to the account
-  of that identity, accepts an invite, or connects the account they are signed in to.
+  of that identity, accepts an invite, signs up when that is allowed, or connects the account
+  they are signed in to.
 
   The functions take the `oidc` that `athens.self-hosted.components.oidc` makes: see there
   for its `:provider` and `:who-signed-in`.
@@ -9,6 +10,11 @@
 
   - `connected`, `identity-taken` or `connect-expired` after `ask-to-connect`
   - `not-invited` when there is no account and no invite that works
+  - `unverified-address` when an account was not made because the provider did not verify
+    the email address
+  - `address-taken` when it was not made because another account has the address or the
+    identity, also one that was taken away
+  - `not-set-up` when it was not made because there is no first account yet
   - `missing-invite` for an invite address without a token
   - `cancelled` when they gave up at the provider
   - `unavailable` when the provider does not answer"
@@ -34,17 +40,17 @@
 
 
 (defn- complete-or-login!
-  [store issuer welcome! invite-token {:keys [email email-verified? name subject]}]
+  [store {:keys [issuer sign-up? welcome!]} invite-token {:keys [email email-verified? name subject]}]
   (or (accounts/of-identity store issuer subject)
-      (when invite-token
-        (let [user (membership/accept!
-                     store invite-token {:email           email
-                                         :email-verified? email-verified?
-                                         :display-name    name
-                                         :issuer          issuer
-                                         :subject         subject})]
-          ;; A genuinely new account, unlike the of-identity
-          ;; branch above (an existing account just logging in again).
+      (let [claim {:email           email
+                   :email-verified? email-verified?
+                   ;; A provider need not give a name.
+                   :display-name    (if (str/blank? name) (first (str/split (str email) #"@")) name)
+                   :issuer          issuer
+                   :subject         subject}]
+        (when-some [user (cond
+                           invite-token (membership/accept! store invite-token claim)
+                           sign-up?     (membership/sign-up! store claim))]
           (welcome! store (:user/uid user))
           user))))
 
@@ -87,14 +93,18 @@
 
 
 (defn- sign-in!
-  [store issuer welcome! identity invite-token]
+  [store settings identity invite-token]
   (try
-    (if-let [user (complete-or-login! store issuer welcome! invite-token identity)]
+    (if-let [user (complete-or-login! store settings invite-token identity)]
       (go-to-app (sign-in/start user))
       (go-to-app nil "not-invited"))
     (catch ExceptionInfo ex
-      (if (:refused (ex-data ex))
-        (go-to-app nil "not-invited")
+      (if-let [refused (:refused (ex-data ex))]
+        (go-to-app nil (case refused
+                         (:unverified-oidc-email :invalid-email) "unverified-address"
+                         :conflict                               "address-taken"
+                         :no-first-account                       "not-set-up"
+                         "not-invited"))
         (throw ex)))))
 
 
@@ -115,13 +125,13 @@
 
 
 (defn- make-complete-handler
-  [store {:keys [provider who-signed-in]} issuer welcome!]
+  [store {:keys [provider who-signed-in]} {:keys [issuer] :as settings}]
   (fn [{:keys [session] :as request}]
     (if provider
       (if-let [identity (who-signed-in (get-in request [:oauth2/access-tokens :oidc :token]))]
         (if (:oidc/connect-until session)
           (connect! store issuer identity session)
-          (sign-in! store issuer welcome! identity (:oidc/invite-token session)))
+          (sign-in! store settings identity (:oidc/invite-token session)))
         (give-up request "unavailable"))
       {:status 404 :headers {} :body "OIDC not configured"})))
 
@@ -131,16 +141,22 @@
 
   - `GET /oidc/invite?invite-token=...` starts to accept an invite.
   - `GET /oidc/complete` is where someone comes back to from the provider. It signs in the
-    account of their identity, makes an account for an invite, or connects the account that
-    is signed in, when `ask-to-connect` allowed it. `wrap` goes around it. It answers 404
-    when `oidc` has no provider.
+    account of their identity, makes an account, or connects the account that is signed in,
+    when `ask-to-connect` allowed it. `wrap` goes around it. It answers 404 when `oidc` has
+    no provider.
 
-  `issuer` is the address that names the provider. `welcome!` gets the store and the uid of
-  each account that an invite made here."
-  [store oidc issuer welcome!]
+  `settings` has these keys:
+
+  - `:issuer`, the address that names the provider
+  - `:sign-up?`, whether someone without an account and an invite gets an account, as
+    `membership/sign-up!` makes it. An invite that does not work is still refused.
+  - `:welcome!`, a function of the store and the uid of each new account
+
+  Someone without a name at the provider gets the part of their email address before the `@`."
+  [store oidc settings]
   (compojure/routes
     (compojure/GET "/oidc/invite" request ((make-invite-start-handler) request))
-    (compojure/GET "/oidc/complete" request ((make-complete-handler store oidc issuer welcome!) request))))
+    (compojure/GET "/oidc/complete" request ((make-complete-handler store oidc settings) request))))
 
 
 (defn- wrap-require-state

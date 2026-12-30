@@ -1,5 +1,6 @@
 (ns athens.features.membership.core
-  "Changes who is here: the first account, invites, and taking an account or a graph away.
+  "Changes who is here: the first account, invites, signing up, and taking an account or a
+  graph away.
 
   A function takes the store first. The store has `:invite-ttl-days`, the days for which a
   new invite works. Each change happens completely or not at all. An email is sent after
@@ -294,6 +295,32 @@
                                                          :role (:role invite)))]
                                  (graph-access/join! tx (:graph-uid invite) account)
                                  account))))))
+
+
+(defn sign-up!
+  "Makes an account for someone that single sign-on let in, without an invite, and returns
+  it. It is a member, and in the first graph, where it can read and write. `claim` has
+  `:issuer`, `:subject`, `:email`, `:email-verified?` and `:display-name`.
+
+  The caller decides whether people may sign up at all.
+
+  Refuses, in this order, with:
+
+  - `:unverified-oidc-email` when single sign-on did not verify the address
+  - `:no-first-account` while there was never any account, as the first one is an admin
+  - what `accounts/add!` refuses, such as `:conflict` for the address or the identity of an
+    account that was taken away"
+  [store {:keys [email-verified?] :as claim}]
+  (when-not email-verified?
+    (fail! :unverified-oidc-email "OIDC provider did not verify the email address"))
+  (sqlite/refusing-conflicts
+    (jdbc/with-transaction [tx (:datasource store)]
+                           (when-not (accounts/any? tx)
+                             (fail! :no-first-account "The first account is made with the setup token."))
+                           (let [account (accounts/add! tx (assoc (select-keys claim [:display-name :email :issuer :subject])
+                                                                  :role :member))]
+                             (graph-access/join! tx graph-access/first-graph account)
+                             account))))
 
 
 (defn remove!

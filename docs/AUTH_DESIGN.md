@@ -49,6 +49,9 @@ claims additionally require the provider's verified-email assertion.
 Every invitation is for one graph, which its maker owns. The new account is in that graph
 only. The API refuses an invitation that does not name its graph.
 
+Without an invitation, an account is made only when the configuration lets everyone at the
+OIDC provider sign up. That account joins the first graph: see [OIDC design](OIDC_DESIGN.md#signing-up).
+
 SMTP delivery uses classified, request-local exponential retries. A permanent
 or exhausted transport failure marks the invitation failed and revoked.
 Unexpected application exceptions remain exceptional and leave a visible

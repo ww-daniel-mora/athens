@@ -269,7 +269,7 @@
 
   Refuses with `:invalid-password`, `:invalid-email`, `:invalid-display-name`,
   `:invalid-role` or `:invalid-oidc-identity`. Refuses with `:conflict` a uid, address or
-  identity that another account has, also one that was taken away. `:email` must not be nil."
+  identity that another account has, also one that was taken away."
   [tx {:keys [uid email display-name role password issuer subject] :as account}]
   (let [sso?          (contains? account :issuer)
         _             (when sso?
@@ -281,7 +281,7 @@
     (sqlite/refusing-conflicts
       (queries/insert-account!
         tx {:user_uid         uid
-            :email            (str/trim email)
+            :email            (some-> email str/trim)
             :email_normalized (normalize-email email)
             :display_name     (require-display-name display-name)
             :role             (name (require-role role))

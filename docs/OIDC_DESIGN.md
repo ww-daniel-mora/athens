@@ -18,7 +18,8 @@ The owner of a password account can connect it:
 An identity that already has an account is refused, and nobody is signed in to
 that other account. There is no way back to a password.
 
-New OIDC accounts require a one-time invitation token:
+Unless [people may sign up](#signing-up), a new OIDC account requires a one-time
+invitation token:
 
 1. The browser opens `/oidc/invite?invite-token=...`.
 2. Athens stores the raw invitation token only in the signed session flow and
@@ -32,8 +33,34 @@ New OIDC accounts require a one-time invitation token:
 
 Issuer and subject are unique as a pair. OIDC accounts have no password hash,
 and password accounts have no OIDC issuer or subject; SQLite enforces both
-shapes. Account role always comes from the invitation. Subsequent login still
+shapes. The role of an invited account comes from the invitation. Subsequent login still
 resolves live account status, so revocation takes effect immediately.
+
+## Signing up
+
+With `:allow-sign-up? true` in `:oidc`, Athens makes an account for everyone that the
+provider lets in, without an invitation. **Everyone whom
+the provider lets in can then read and write in the first graph.** Only the value `true`
+turns it on.
+
+- The provider must say that the email address is verified. Owners find people by their
+  address, so nobody may claim that of someone else.
+- The account is a member of Athens and of the first graph, the one that every server has.
+  It is in no other graph until an owner adds it. Like every account, it can make graphs of
+  its own.
+- An owner can take someone out of the first graph. Signing in again does not bring them
+  back.
+- Groups and roles of the provider do not count.
+- An address or an identity that an account has is refused. So someone who was removed in
+  Athens cannot sign up again with either of them.
+- An invitation that does not work is still refused.
+- Nobody can sign up before the first account exists. That one is an administrator and
+  needs the setup token.
+
+Removing someone at the provider does not end their session in Athens. Remove them in Athens
+too.
+
+## Configuration
 
 The `:oidc` application configuration supplies `:issuer`, `:client-id`,
 `:client-secret` and, if the default `openid email profile` is not enough,
