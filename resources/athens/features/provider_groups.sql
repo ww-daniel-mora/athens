@@ -1,0 +1,23 @@
+-- :name groups-of-account :? :*
+SELECT group_name
+FROM current_account_groups
+WHERE user_uid = :user_uid
+ORDER BY group_name;
+
+-- :name insert-account-group! :! :n
+INSERT INTO account_groups (user_uid, group_name, expires_at)
+VALUES (:user_uid, :group_name, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+' || :days || ' days'));
+
+-- :name delete-groups-of-account! :! :n
+DELETE FROM account_groups
+WHERE user_uid = :user_uid;
+
+-- :name delete-all-account-groups! :! :n
+DELETE FROM account_groups;
+
+-- :name delete-admin-group! :! :n
+DELETE FROM admin_group;
+
+-- :name insert-admin-group! :! :n
+INSERT INTO admin_group (group_name)
+VALUES (:group_name);

@@ -5,10 +5,12 @@
                                           stage text tick]]
     [athens.features.graphs.core  :as graphs]
     [athens.features.graphs.view  :as graphs.view]
+    [athens.features.session.core :as session]
     [athens.lib.wire.core         :as wire]
     [cljs.test                    :refer-macros [async deftest is]]
     [clojure.string               :as str]
-    [re-frame.core                :as rf]))
+    [re-frame.core                :as rf]
+    [re-frame.db                  :as rf-db]))
 
 
 (def ^:private book
@@ -100,6 +102,58 @@
                  (.then (fn []
                           (is (str/includes? (text body) "cy@athens.test has no account here yet. They get one when they first sign in"))
                           (is (empty? (named body "button" "Make an invite link"))))))))))
+
+
+;; Groups
+
+(def ^:private with-groups
+  (assoc book
+         :groups [{:uid "g1" :name "dnd" :people 1}]
+         :people [{:uid "u-ada9" :displayName "Ada" :role "owner" :fromGroups []}
+                  {:uid "bo" :displayName "Bo" :role "member" :fromGroups ["dnd"]}]))
+
+
+(deftest the-groups-of-a-graph
+  (async done
+         (with-graph [graphs.view/people] (signed-in (assoc ada :user/role :member) {:groups-enabled true}) done
+           (fn [body]
+             (-> (tell! "/groups" [{:name "dnd"} {:name "readers"}])
+                 (.then #(click! body " Add a group"))
+                 (.then #(click! body "readers"))
+                 (.then (fn []
+                          (is (= [:post "/graphs/k7m2/groups" {:name "readers"}] (last (request))))
+                          (refuse! "/graphs/k7m2/groups" "You are not in this group.")))
+                 (.then (fn []
+                          (is (= ["You are not in this group."] (map text (all body "[role=alert]"))))
+                          (tell! "/graphs/k7m2/groups" with-groups)))
+                 (.then (fn []
+                          (is (str/includes? (text body) "dnd1 person"))
+                          (is (str/includes? (text body) "BoFrom dnd"))
+                          (is (empty? (named body "button" "readers")) "the choice is closed")
+                          (.click (first (all body "button[aria-label='Remove the group dnd']")))
+                          (tick)))
+                 (.then #(click! body "Remove"))
+                 (.then (fn []
+                          (is (= [:delete "/graphs/k7m2/groups/g1" nil] (last (request))))
+                          (tell! "/graphs/k7m2/groups/g1" book)))
+                 (.then #(is (not (str/includes? (text body) "dnd")))))))))
+
+
+(deftest groups-are-for-owners-where-they-are-used
+  (async done
+         (with-graph [graphs.view/people] (signed-in) done
+           (fn [body]
+             (is (empty? (all body "[aria-label=Groups]")) "a server without groups")
+             (is (not-any? #(= "/groups" (:path %)) @asked) "nor does it ask for them")
+             (swap! rf-db/app-db session/signed-in {:user ada :groups-enabled true})
+             (-> (tick)
+                 (.then (fn []
+                          (is (= 1 (count (all body "[aria-label=Groups]"))))
+                          (is (some #(= "/groups" (:path %)) @asked))
+                          (rf/dispatch (graphs/load))
+                          (tick)))
+                 (.then #(tell! "/graphs" [(assoc book :role "member")]))
+                 (.then #(is (empty? (all body "[aria-label=Groups]")) "a member")))))))
 
 
 (deftest agents-and-refusals

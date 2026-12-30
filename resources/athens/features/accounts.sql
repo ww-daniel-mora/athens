@@ -4,23 +4,23 @@ FROM accounts;
 
 -- :name account-by-uid :? :1
 SELECT *
-FROM accounts
+FROM current_accounts
 WHERE user_uid = :user_uid;
 
 -- :name account-by-email :? :1
 SELECT *
-FROM accounts
+FROM current_accounts
 WHERE email_normalized = :email_normalized;
 
 -- :name active-account-by-uid :? :1
 SELECT *
-FROM accounts
+FROM current_accounts
 WHERE user_uid = :user_uid
   AND status = 'active';
 
 -- :name active-account-by-oidc :? :1
 SELECT *
-FROM accounts
+FROM current_accounts
 WHERE oidc_issuer = :oidc_issuer
   AND oidc_subject = :oidc_subject
   AND status = 'active';
@@ -38,7 +38,7 @@ INSERT INTO accounts (
 
 -- :name list-accounts :? :*
 SELECT *
-FROM accounts
+FROM current_accounts
 ORDER BY email_normalized;
 
 -- :name active-admin-count :? :1

@@ -1,6 +1,7 @@
 (ns athens.features.accounts.core-test
   (:require
     [athens.features.accounts.core                :as accounts]
+    [athens.features.provider-groups.core         :as provider-groups]
     [athens.lib.secrets.core                      :as secrets]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.string                               :as str]
@@ -51,7 +52,7 @@
 
 (def ^:private account-keys
   #{:user/uid :user/email :user/display-name :user/role :user/status :user/auth-method
-    :user/created-at :user/updated-at :user/revoked-at})
+    :user/admin-by-group? :user/created-at :user/updated-at :user/revoked-at})
 
 
 (deftest an-account-by-its-address
@@ -72,7 +73,7 @@
         (let [account (add! store {:uid "ann" :email " Ann@Example.com " :display-name " Ann A " :role "member" :password password})]
           (is (= account-keys (set (keys account))))
           (is (= {:user/uid "ann" :user/email "Ann@Example.com" :user/display-name "Ann A" :user/role :member
-                  :user/status :active :user/auth-method :password :user/revoked-at nil}
+                  :user/status :active :user/auth-method :password :user/revoked-at nil :user/admin-by-group? false}
                  (dissoc account :user/created-at :user/updated-at)))
           (is (= (:user/created-at account) (:user/updated-at account)))
           (is (= account (accounts/active store "ann")))))
@@ -335,6 +336,67 @@
                        (is (true? (accounts/address-taken? tx " ANN@example.com ")))
                        (is (false? (accounts/address-taken? tx "an@example.com")))
                        (is (= :invalid-email (refused #(accounts/address-taken? tx "bad"))))))))))
+
+
+(deftest admins-of-a-group
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (member! store "bob" :member)
+      (provider-groups/configure! store {:on? true :admin-group "keepers"})
+      (provider-groups/remember! store "ann" ["keepers"])
+      (let [role   (comp (juxt :user/role :user/admin-by-group?) #(accounts/active store %))
+            change #(accounts/change! store %1 %2 {:role %3})]
+        (testing "are admins, and it says why"
+          (is (= [:admin true] (role "ann")))
+          (is (= [:admin false] (role "root")))
+          (is (= [:member false] (role "bob")))
+          (is (= :admin (:user/role (accounts/require-admin! store "ann"))))
+          (is (= {"ann" [:admin true] "bob" [:member false] "root" [:admin false]}
+                 (into {} (map (juxt :user/uid (juxt :user/role :user/admin-by-group?))) (accounts/all store "ann")))))
+        (testing "cannot be made members here"
+          (is (= :admin-by-group (refused #(change "root" "ann" :member)))))
+        (testing "do not count as the last admin, as they can all be gone tomorrow"
+          (is (= :last-admin (refused #(change "ann" "root" :member))))
+          (is (= :last-admin (refused #(remove! store "ann" "root"))))
+          (change "ann" "bob" :admin)
+          (is (= [:member false] (do (change "ann" "root" :member) (role "root"))))
+          (change "bob" "root" :admin))
+        (testing "are none any more once they leave it, or it is too long ago"
+          (helpers/pass-days! store 8)
+          (is (= [:member false] (role "ann")))
+          (provider-groups/remember! store "ann" ["keepers"])
+          (is (= [:admin true] (role "ann")))
+          (provider-groups/remember! store "ann" ["others"])
+          (is (= [:member false] (role "ann")))
+          (is (= :admin-required (refused #(accounts/require-admin! store "ann")))))
+        (testing "stay admins when they were made one here too"
+          (provider-groups/remember! store "ann" ["keepers"])
+          (change "root" "ann" :admin)
+          (provider-groups/remember! store "ann" [])
+          (is (= [:admin false] (role "ann"))))))))
+
+
+(deftest the-group-that-makes-admins
+  (helpers/with-store
+    (fn [store]
+      (member! store)
+      (member! store "bob" :member)
+      (provider-groups/remember! store "ann" ["dnd" "keepers"])
+      (provider-groups/remember! store "bob" ["dnd"])
+      (let [roles-with (fn [settings]
+                         (provider-groups/configure! store settings)
+                         (map #(:user/role (accounts/active store %)) ["ann" "bob"]))]
+        (testing "is the one that the configuration named last"
+          (is (= [:admin :member] (roles-with {:on? true :admin-group "keepers"})))
+          (is (= [:admin :admin] (roles-with {:on? true :admin-group "dnd"}))))
+        (testing "is none when it names none"
+          (doseq [none [nil "" " "]]
+            (is (= [:admin :admin] (roles-with {:on? true :admin-group "dnd"})))
+            (is (= [:member :member] (roles-with {:on? true :admin-group none})) (pr-str none))))
+        (testing "is worth nothing when groups are not used"
+          (is (= [:member :member] (roles-with {:on? false :admin-group "dnd"}))))))))
 
 
 (deftest following-the-address-at-the-provider

@@ -12,8 +12,10 @@
   "Returns the event that asks the server who is signed in. When someone is, it connects
   to `server`, the map that `athens.features.sync.core/connect` takes, and loads the
   graphs and the people. When nobody is, or the server does not answer, it shows the login
-  page. Either way it says once what single sign-on answered, if the browser comes from
-  there."
+  page. It says once what single sign-on answered, if the browser comes from there.
+
+  When the last login in this browser was with single sign-on and ended by itself, it goes
+  there first, once. Whoever is still logged in there comes back to the same place."
   [server]
   [::events/check server])
 

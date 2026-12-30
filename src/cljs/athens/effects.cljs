@@ -22,6 +22,26 @@
     (util/toast opts)))
 
 
+;; Loads another address of this server. With `:replace?` the way back in the browser does
+;; not lead here again.
+(rf/reg-fx
+  :leave-for!
+  (fn [{:keys [address replace?]}]
+    (let [url        (js/URL. address (.-href js/location))
+          page       #(str (.-origin %) (.-pathname %) (.-search %))
+          same-page? (= (page url) (page js/location))]
+      ;; In a task of its own. What listens to the end of the page dispatches, which an
+      ;; event cannot do.
+      (js/setTimeout
+        (fn []
+          (if replace?
+            (.replace js/location (.-href url))
+            (.assign js/location (.-href url)))
+          ;; The browser stays on the page when only the part after the # is another.
+          (when same-page?
+            (.reload js/location)))))))
+
+
 (rf/reg-fx
   :confirm/js!
   (fn [[message true-cb false-cb]]

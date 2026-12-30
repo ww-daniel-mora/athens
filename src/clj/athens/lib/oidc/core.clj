@@ -34,12 +34,14 @@
 
 (defn provider
   "Returns the provider at the address `:issuer`, without asking it anything. `:resource`
-  is the address that access tokens must be for. Without it no token is valid."
-  [{:keys [issuer resource]}]
-  {:issuer    issuer
-   :resource  resource
-   :discovery (atom nil)
-   :reader    (atom nil)})
+  is the address that access tokens must be for. Without it no token is valid.
+  `:groups-claim` is the name under which it says what groups someone is in, or nil."
+  [{:keys [issuer resource groups-claim]}]
+  {:issuer       issuer
+   :resource     resource
+   :groups-claim groups-claim
+   :discovery    (atom nil)
+   :reader       (atom nil)})
 
 
 (defn endpoints
@@ -55,17 +57,25 @@
 (defn who-signed-in
   "Returns who just signed in at the provider, given the access token of that sign-in:
   `:subject`, `:email`, `:email-verified?` and `:name`. `:email-verified?` is true only
-  when the provider says `true`. Returns nil when the provider does not say."
-  [provider access-token]
+  when the provider says `true`. Returns nil when the provider does not say.
+
+  A provider with a `:groups-claim` also has `:groups`, a vector of the names of their
+  groups. It is empty when the provider says nothing of groups. A single text counts as one
+  group."
+  [{:keys [groups-claim] :as provider} access-token]
   (when-some [endpoint (:userinfo_endpoint (discovered provider))]
-    (let [{:keys [sub email email_verified name]}
+    (let [{:keys [sub email email_verified name] :as claims}
           (ask endpoint {:headers {"Authorization" (str "Bearer " access-token)}}
                "The OIDC provider did not say who signed in.")]
       (when sub
-        {:subject         sub
-         :email           email
-         :email-verified? (true? email_verified)
-         :name            name}))))
+        (cond-> {:subject         sub
+                 :email           email
+                 :email-verified? (true? email_verified)
+                 :name            name}
+          groups-claim (assoc :groups (let [groups (get claims (keyword groups-claim))]
+                                        (if (sequential? groups)
+                                          (filterv string? groups)
+                                          (filterv string? [groups])))))))))
 
 
 (defn read-access-token

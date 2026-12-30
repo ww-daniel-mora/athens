@@ -158,6 +158,12 @@
   :justification "Owner or member, for an owner of the graph only, with the session cookie only. The last owner cannot become a member."}
  {:method :delete :path "/api/v1/graphs/:uid/people/:user"   :auth :dual-auth
   :justification "Takes someone out of a graph: an owner of it anyone, everyone themselves, never the last owner. With the session cookie only. Closes the connections that the person has to the graph."}
+ {:method :post :path "/api/v1/graphs/:uid/groups"           :auth :dual-auth
+  :justification "Lets everyone in a group of the single sign-on provider into a graph, for an owner of the graph only, with the session cookie only. An owner who is no admin can name only a group they are in, so nobody learns who is in other groups."}
+ {:method :delete :path "/api/v1/graphs/:uid/groups/:group"  :auth :dual-auth
+  :justification "Ends what the route above did, for an owner of the graph only, with the session cookie only. Closes the connections of everyone who is no longer in the graph."}
+ {:method :get :path "/api/v1/groups"                        :auth :dual-auth
+  :justification "The groups that the caller is in, as the single sign-on provider said at their last sign-in. With the session cookie only. Nobody else's."}
  {:method :get :path "/api/v1/admin/graphs"                  :auth :dual-auth
   :justification "Name, color, owners and number of blocks of every graph, for an admin with the session cookie only. Not who else is in it, and nothing of what is in it."}
  {:method :put :path "/api/v1/admin/graphs/:uid/owner"       :auth :dual-auth

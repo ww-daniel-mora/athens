@@ -30,10 +30,11 @@
   (let [my-uid (:user/uid (session/me db))]
     (fn [json]
       (let [{:keys [people address] :as graph} (wire/internal json)
-            everyone (mapv (fn [{:keys [uid display-name role]}]
-                             {:uid uid :name display-name :role (keyword role) :me? (= my-uid uid)})
+            everyone (mapv (fn [{:keys [uid display-name role from-groups]}]
+                             (cond-> {:uid uid :name display-name :role (keyword role) :me? (= my-uid uid)}
+                               from-groups (assoc :groups from-groups)))
                            people)]
-        (-> (select-keys graph [:uid :name :address])
+        (-> (select-keys graph [:uid :name :address :groups])
             (assoc :color    (keyword (:color graph))
                    :role     (keyword (:role graph))
                    :agents   (keyword (:agent-access graph))

@@ -23,17 +23,18 @@
   "self? hides Revoke and disables the role select entirely for the
   current actor's own row - the backend (membership/remove!
   and accounts/change!) rejects self-targeting unconditionally too, this
-  just keeps the UI from offering a button that always fails."
-  [{:user/keys [uid email display-name role status]} self?]
+  just keeps the UI from offering a button that always fails. The select is
+  also disabled for an admin through a group, as the group decides."
+  [{:user/keys [uid email display-name role status admin-by-group]} self?]
   [:> Box {:key uid}
    [:> Flex {:gap 2 :align "center" :py 1 :wrap "wrap"}
     [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true}
      (or display-name email) (when self? " (you)")]
-    [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
+    [:> Text {:flexShrink 0 :color "foreground.secondary"} (if admin-by-group "admin through a group" (name status))]
     [:> NativeSelectRoot {:width "8rem" :flexShrink 0}
      [:> NativeSelectField {:aria-label (str "Role for " (or display-name email))
                             :value (name role)
-                            :disabled (or self? (not= status :active))
+                            :disabled (or self? admin-by-group (not= status :active))
                             :onChange #(dispatch [::events/update-role uid (.. % -target -value)])}
       [:option {:value "member"} "member"]
       [:option {:value "admin"} "admin"]]

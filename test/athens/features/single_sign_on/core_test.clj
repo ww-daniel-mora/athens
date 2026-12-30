@@ -154,7 +154,7 @@
 
 
 (deftest nobody-is-signed-in-when-the-provider-does-not-say-who-it-was
-  (let [routes   (single-sign-on/routes nil {:provider (constantly {}) :who-signed-in (constantly nil)} {:issuer issuer :sign-up? true})
+  (let [routes   (single-sign-on/routes nil {:provider (constantly {}) :who-signed-in (constantly nil)} {:issuer issuer :sign-up? true :first-graph? true})
         response (routes {:request-method :get :uri "/oidc/complete" :session {:user/uid "someone" :oidc/connect-until 1}})]
     (is (= "unavailable" (outcome response)))
     (is (= {:user/uid "someone"} (:session response)))))
@@ -214,7 +214,7 @@
                           (merge {:issuer issuer :welcome! (fn [a-store uid] (swap! welcomed conj [a-store uid]))} settings))
                         {:request-method :get :uri "/oidc/complete" :session session
                          :oauth2/access-tokens {:oidc {:token subject}}}))
-            open     (partial return {:sign-up? true} {})
+            open     (partial return {:sign-up? true :first-graph? true} {})
             account  #(accounts/of-identity store issuer %)]
         (testing "waits for the first account"
           (is (= "not-set-up" (outcome (open "new"))))
@@ -257,8 +257,49 @@
               (is (= subject (:user/display-name (account subject))))))
           (testing "does not stand in for an invite that does not work"
             (reset! who {:email "c@example.com" :email-verified? true :name "C"})
-            (is (= "not-invited" (outcome (return {:sign-up? true} {:oidc/invite-token "athens_inv_old"} "c"))))
+            (is (= "not-invited" (outcome (return {:sign-up? true :first-graph? true} {:oidc/invite-token "athens_inv_old"} "c"))))
             (is (nil? (account "c")))))))))
+
+
+(deftest what-the-provider-says-of-groups
+  (helpers/with-store
+    (fn [store]
+      (let [{:user/keys [uid]} (helpers/bootstrap-admin! store)
+            remembered (atom [])
+            return     (fn [session identity]
+                         ((single-sign-on/routes
+                            store
+                            {:provider (constantly {}) :who-signed-in (constantly (merge {:email "new@example.com" :email-verified? true :name "New"} identity))}
+                            {:issuer issuer :sign-up? true :first-graph? true :welcome! (fn [_ _])
+                             :remember-groups! (fn [_ who groups] (swap! remembered conj [who groups]))})
+                          {:request-method :get :uri "/oidc/complete" :session session
+                           :oauth2/access-tokens {:oidc {:token "t"}}}))
+            ends       (fn [response] (some-> response :session :session/ends-at java.time.Instant/parse))
+            in-7-days? (fn [at] (< -60 (.toSeconds (java.time.Duration/between (.plus (java.time.Instant/now) (java.time.Duration/ofDays 7)) at)) 60))]
+        (testing "is remembered for a new account, and the session lasts as long as groups do"
+          (let [response (return {} {:subject "new" :groups ["dnd"]})
+                new-uid  (:user/uid (accounts/of-identity store issuer "new"))]
+            (is (= [[new-uid ["dnd"]]] @remembered))
+            (is (= new-uid (get-in response [:session :user/uid])))
+            (is (:recreate (meta (:session response))))
+            (is (in-7-days? (ends response)))
+            (testing "and at each sign-in, also when there are none any more"
+              (is (in-7-days? (ends (return {} {:subject "new" :groups []}))))
+              (is (= [new-uid []] (last @remembered))))
+            (testing "but not when the provider was not asked for groups"
+              (is (nil? (ends (return {} {:subject "new"}))))
+              (is (= 2 (count @remembered))))))
+        (testing "is remembered when an account is connected"
+          (let [response (return (single-sign-on/ask-to-connect {:user/uid uid}) {:subject "admin" :groups ["keepers"]})]
+            (is (= "connected" (outcome response)))
+            (is (= [uid ["keepers"]] (last @remembered)))
+            (is (in-7-days? (ends response)))))
+        (testing "is not remembered for who is refused"
+          (reset! remembered [])
+          (is (= "address-taken" (outcome (return {} {:subject "impostor" :groups ["dnd"]}))))
+          (is (= "identity-taken" (outcome (return (single-sign-on/ask-to-connect {:user/uid (:user/uid (helpers/insert-account! store {:uid "ann" :email "ann@example.com" :display-name "Ann"}))})
+                                                   {:subject "admin" :groups ["dnd"]}))))
+          (is (= [] @remembered)))))))
 
 
 (deftest signing-in-again

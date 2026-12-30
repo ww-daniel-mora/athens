@@ -1,9 +1,11 @@
 (ns athens.self-hosted.directory
   "Tells the open clients who is in their graph."
   (:require
-    [athens.common-events              :as common-events]
-    [athens.features.graph-access.core :as graph-access]
-    [athens.self-hosted.clients        :as clients]))
+    [athens.common-events                 :as common-events]
+    [athens.features.graph-access.core    :as graph-access]
+    [athens.features.provider-groups.core :as provider-groups]
+    [athens.self-hosted.clients           :as clients]
+    [clojure.set                          :as set]))
 
 
 (defn show!
@@ -19,3 +21,31 @@
   [store new-user-uid]
   (doseq [{:graph/keys [uid]} (graph-access/mine store new-user-uid)]
     (show! uid (graph-access/people store uid new-user-uid))))
+
+
+(defn moved!
+  "Tells everyone in a graph who is in it now, when that is not who was in it before. Whoever
+  is no longer in it has the graph closed at once, as an open connection would go on
+  receiving every edit. Both are the people of `graph-access/people`."
+  [graph before now]
+  (when (not= (set (map :user/uid before)) (set (map :user/uid now)))
+    (run! #(clients/disconnect-user! % graph)
+          (set/difference (set (map :user/uid before)) (set (map :user/uid now))))
+    (show! graph (mapv #(select-keys % [:user/uid :user/display-name]) now))))
+
+
+(defn remember-groups!
+  "Remembers the groups of an account, as `provider-groups/remember!` does, and tells the
+  graphs that this lets them into or takes them out of."
+  [store user-uid groups]
+  (let [graphs #(into {} (map (juxt :graph/uid :graph/people)) (graph-access/mine store user-uid))
+        me?    (comp #{user-uid} :user/uid)
+        before (graphs)
+        _      (provider-groups/remember! store user-uid groups)
+        now    (graphs)]
+    (doseq [[graph people] before
+            :when (not (contains? now graph))]
+      (moved! graph people (remove me? people)))
+    (doseq [[graph people] now
+            :when (not (contains? before graph))]
+      (moved! graph (remove me? people) people))))

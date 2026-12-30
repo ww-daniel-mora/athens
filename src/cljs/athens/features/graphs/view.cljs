@@ -7,6 +7,7 @@
     ["/components/Graphs/GraphAgents" :refer [GraphAgents]]
     ["/components/Graphs/GraphDeletion" :refer [GraphDeletion]]
     ["/components/Graphs/GraphForm" :refer [GraphForm]]
+    ["/components/Graphs/GraphGroups" :refer [GraphGroups]]
     ["/components/Graphs/GraphLook" :refer [GraphLook]]
     ["/components/Graphs/GraphPeople" :refer [GraphPeople]]
     ["/components/Graphs/GraphSwitcher" :refer [GraphSwitcher]]
@@ -14,6 +15,7 @@
     ["@chakra-ui/react" :refer [Box Button Center Flex NativeSelectField NativeSelectIndicator NativeSelectRoot Text]]
     [athens.features.graphs.core :as graphs]
     [athens.features.graphs.impl.sharing :as sharing]
+    [athens.features.session.core :as session]
     [athens.lib.settings-card.core :as settings-card]
     [athens.util :as util]
     [clojure.string :as str]
@@ -76,25 +78,44 @@
                              :onDelete   #(dispatch [::sharing/delete uid])}]])])))
 
 
+(defn- groups-card
+  [_]
+  (dispatch [::sharing/load-my-groups])
+  (fn [{:keys [uid groups]}]
+    [settings-card/card {:title "Groups"}
+     [:> GraphGroups
+      {:groups   (clj->js (vec groups))
+       :mine     (clj->js @(subscribe [::sharing/my-groups]))
+       :isAdmin  (session/admin?)
+       :error    @(subscribe [::sharing/group-error])
+       :onAdd    #(dispatch [::sharing/add-group uid %])
+       :onRemove #(dispatch [::sharing/remove-group uid %])
+       :onForget #(dispatch [::sharing/forget])}]]))
+
+
 (defn people
-  "Draws who is in the open graph in Settings."
+  "Draws who is in the open graph in Settings. Where single sign-on says who is in which
+  group, its owner also sees which groups can use it."
   []
   (dispatch [::sharing/forget])
   (fn []
-    (when-some [{:keys [uid role everyone]} (graphs/here)]
-      [settings-card/card {}
-       [:> GraphPeople
-        {:people   (clj->js everyone)
-         :isOwner  (= :owner role)
-         :error    @(subscribe [::sharing/error])
-         :invite   (clj->js (dissoc @(subscribe [::sharing/invite]) :graph))
-         :onAdd    #(dispatch [::sharing/add-person uid %])
-         :onInvite #(dispatch [::sharing/invite])
-         :onCopy   #(copy! % "Invitation link copied")
-         :onRole   #(dispatch [::sharing/change-role uid %1 %2])
-         :onRemove #(dispatch [::sharing/remove-person uid %])
-         :onLeave  #(dispatch [::sharing/leave uid])
-         :onForget #(dispatch [::sharing/forget])}]])))
+    (when-some [{:keys [uid role everyone] :as graph} (graphs/here)]
+      [:<>
+       [settings-card/card {}
+        [:> GraphPeople
+         {:people   (clj->js everyone)
+          :isOwner  (= :owner role)
+          :error    @(subscribe [::sharing/error])
+          :invite   (clj->js (dissoc @(subscribe [::sharing/invite]) :graph))
+          :onAdd    #(dispatch [::sharing/add-person uid %])
+          :onInvite #(dispatch [::sharing/invite])
+          :onCopy   #(copy! % "Invitation link copied")
+          :onRole   #(dispatch [::sharing/change-role uid %1 %2])
+          :onRemove #(dispatch [::sharing/remove-person uid %])
+          :onLeave  #(dispatch [::sharing/leave uid])
+          :onForget #(dispatch [::sharing/forget])}]]
+       (when (and (= :owner role) (session/can? :groups))
+         [groups-card graph])])))
 
 
 (defn agents

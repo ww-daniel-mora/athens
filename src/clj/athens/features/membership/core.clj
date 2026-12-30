@@ -299,8 +299,9 @@
 
 (defn sign-up!
   "Makes an account for someone that single sign-on let in, without an invite, and returns
-  it. It is a member, and in the first graph, where it can read and write. `claim` has
-  `:issuer`, `:subject`, `:email`, `:email-verified?` and `:display-name`.
+  it. It is a member. With `first-graph?` it is in the first graph, where it can read and
+  write. Otherwise nobody added it to a graph. `claim` has `:issuer`, `:subject`, `:email`,
+  `:email-verified?` and `:display-name`.
 
   The caller decides whether people may sign up at all.
 
@@ -310,7 +311,7 @@
   - `:no-first-account` while there was never any account, as the first one is an admin
   - what `accounts/add!` refuses, such as `:conflict` for the address or the identity of an
     account that was taken away"
-  [store {:keys [email-verified?] :as claim}]
+  [store {:keys [email-verified?] :as claim} first-graph?]
   (when-not email-verified?
     (fail! :unverified-oidc-email "OIDC provider did not verify the email address"))
   (sqlite/refusing-conflicts
@@ -319,7 +320,8 @@
                              (fail! :no-first-account "The first account is made with the setup token."))
                            (let [account (accounts/add! tx (assoc (select-keys claim [:display-name :email :issuer :subject])
                                                                   :role :member))]
-                             (graph-access/join! tx graph-access/first-graph account)
+                             (when first-graph?
+                               (graph-access/join! tx graph-access/first-graph account))
                              account))))
 
 

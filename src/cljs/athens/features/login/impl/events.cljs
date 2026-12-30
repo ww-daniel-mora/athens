@@ -10,6 +10,8 @@
     [athens.lib.logging.core            :as log]
     [athens.lib.problem.core            :as problem]
     [athens.lib.saving.core :as saving]
+    [athens.util                        :as util]
+    [clojure.string                     :as str]
     [re-frame.core                      :as rf]))
 
 
@@ -46,6 +48,56 @@
       (.replaceState js/history (.-state js/history) "" url))))
 
 
+;; A login with single sign-on ends after some days where the provider also says who is in
+;; which group. The browser then goes there by itself, and whoever is still logged in there
+;; comes back to the same place without being asked for anything.
+
+(def ^:private provider-address "/oidc/login")
+(def ^:private renew-key "athens/renew-login")
+(def ^:private from-key "athens/renew-login-from")
+
+
+(defn- here
+  []
+  (str (.. js/window -location -pathname) (.. js/window -location -search) (.. js/window -location -hash)))
+
+
+(rf/reg-cofx
+  ::renew?
+  (fn [cofx _]
+    (assoc cofx ::renew? (and (true? (util/local-storage-get renew-key))
+                              (not (str/starts-with? (.. js/window -location -hash) "#/invite/"))))))
+
+
+(rf/reg-fx
+  ::renew-later!
+  (fn [renew?]
+    (util/local-storage-set! renew-key renew?)))
+
+
+(rf/reg-fx
+  ::come-back-here!
+  (fn [_]
+    (.setItem js/sessionStorage from-key (here))))
+
+
+(rf/reg-cofx
+  ::came-from
+  (fn [cofx _]
+    (let [from (.getItem js/sessionStorage from-key)]
+      (.removeItem js/sessionStorage from-key)
+      (assoc cofx ::came-from (when (not= from (here)) from)))))
+
+
+(defn- renew
+  "What to do in place of showing the login page. It is tried once for each login, so a
+  browser that comes back and still is not logged in stays here."
+  []
+  {:fx [[::renew-later! false]
+        [::come-back-here! true]
+        [:leave-for! {:address provider-address :replace? true}]]})
+
+
 ;; The check at start, in place of connecting at once
 
 (rf/reg-event-fx
@@ -59,34 +111,40 @@
 
 (rf/reg-event-fx
   ::checked
-  [(rf/inject-cofx ::outcome)]
-  (fn [{:keys [db] ::keys [outcome]} [_ server answer]]
-    {:fx         (when-let [{:keys [status title text] :or {status "error" title "Single sign-on"}} outcome]
-                   [[:toast (clj->js {:status status :title title :description text :duration 10000})]
-                    [::forget-outcome! true]])
-     :db         (session/signed-in db answer)
-     :dispatch-n [(sync/connect server)
-                  (graphs/load)
-                  (people/load)]}))
+  [(rf/inject-cofx ::outcome) (rf/inject-cofx ::came-from)]
+  (fn [{:keys [db] ::keys [outcome came-from]} [_ server answer]]
+    (if (and came-from (not outcome))
+      {:leave-for! {:address came-from :replace? true}}
+      {:fx         (into [[::renew-later! (= :oidc (:user/auth-method (:user answer)))]]
+                         (when-let [{:keys [status title text] :or {status "error" title "Single sign-on"}} outcome]
+                           [[:toast (clj->js {:status status :title title :description text :duration 10000})]
+                            [::forget-outcome! true]]))
+       :db         (session/signed-in db answer)
+       :dispatch-n [(sync/connect server)
+                    (graphs/load)
+                    (people/load)]})))
 
 
 (rf/reg-event-fx
   ::check-failed
-  [(rf/inject-cofx ::outcome)]
-  (fn [{:keys [db] ::keys [outcome]} [_ {:keys [body]}]]
-    (log/info "No active session, showing the login page")
-    ;; Boot set the spinner, and the rules of boot that take it away wait for a
-    ;; connection, which there is none of.
-    {:fx       (when outcome [[::forget-outcome! true]])
-     :db       (-> db
-                   (cond-> outcome (assoc ::error (:text outcome)))
-                   (session/signed-out body)
-                   (assoc ::first-account? (:bootstrap-available body)))
-     :dispatch [:loading/unset]}))
+  [(rf/inject-cofx ::outcome) (rf/inject-cofx ::renew?)]
+  (fn [{:keys [db] ::keys [outcome renew?]} [_ {:keys [body]}]]
+    (if (and renew? (not outcome) (:oidc-enabled body))
+      (renew)
+      (do
+        (log/info "No active session, showing the login page")
+        ;; Boot set the spinner, and the rules of boot that take it away wait for a
+        ;; connection, which there is none of.
+        {:fx       (when outcome [[::forget-outcome! true]])
+         :db       (-> db
+                       (cond-> outcome (assoc ::error (:text outcome)))
+                       (session/signed-out body)
+                       (assoc ::first-account? (:bootstrap-available body)))
+         :dispatch [:loading/unset]}))))
 
 
-;; The session can end while the page is open: after 30 days, or when an admin takes the
-;; account away.
+;; The session can end while the page is open: after some days, or when an admin takes the
+;; account away. The page stays then, as someone may be typing, and shows the login page.
 
 (rf/reg-event-fx
   ::ended
@@ -200,12 +258,6 @@
 
 ;; Connecting an account with a password to single sign-on
 
-(rf/reg-fx
-  ::leave-for-provider!
-  (fn [_]
-    (.assign js/location "/oidc/login")))
-
-
 (rf/reg-sub ::connect-error (fn [db _] (::connect-error db)))
 
 
@@ -223,7 +275,7 @@
 (rf/reg-event-fx
   ::connect-allowed
   (fn [_ _]
-    {::leave-for-provider! true}))
+    {:leave-for! {:address provider-address}}))
 
 
 (rf/reg-event-db
@@ -253,7 +305,8 @@
   ::logged-out
   (fn [{:keys [db]} _]
     (let [user-uid (:user/uid (session/me db))]
-      {:db         (session/logged-out db)
+      {:fx         [[::renew-later! false]]
+       :db         (session/logged-out db)
        :dispatch-n [(sync/logged-out user-uid)
                     (when user-uid
                       (notifications/forget-remembered user-uid))]})))

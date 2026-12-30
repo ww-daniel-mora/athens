@@ -442,6 +442,18 @@
       (is (= [:member ["first"]] [(:user/role (ann)) (map :graph/uid (graph-access/mine *secure-store* (:user/uid (ann))))])))))
 
 
+(deftest signing-up-without-the-first-graph
+  (helpers/bootstrap-admin! *secure-store*)
+  (is (= "/" (:ends-at (signs-in-at-the-provider {:allow-sign-up? true :join-first-graph? false} "/oidc/login" nil))))
+  (is (= [:active []] [(:user/status (ann)) (graph-access/mine *secure-store* (:user/uid (ann)))])))
+
+
+(deftest signing-up-with-an-unclear-setting-stays-out-of-the-first-graph
+  (helpers/bootstrap-admin! *secure-store*)
+  (signs-in-at-the-provider {:allow-sign-up? true :join-first-graph? "no"} "/oidc/login" nil)
+  (is (= [:active []] [(:user/status (ann)) (graph-access/mine *secure-store* (:user/uid (ann)))])))
+
+
 (deftest a-new-name-at-the-provider
   (helpers/bootstrap-admin! *secure-store*)
   (signs-in-at-the-provider {:allow-sign-up? true} "/oidc/login" nil)

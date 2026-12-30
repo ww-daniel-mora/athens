@@ -72,3 +72,11 @@
     (jdbc/with-transaction [tx (:datasource store)]
                            (graph-access/join! tx graph-access/first-graph {:user/uid uid :user/role role :user/created-at timestamp}))
     (accounts/active store uid)))
+
+
+(defn pass-days!
+  "Makes the groups of all accounts older by this many days."
+  [store days]
+  (jdbc/execute-one! (:datasource store)
+                     ["UPDATE account_groups SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ', expires_at, ?)"
+                      (str "-" (long (* 86400 days)) " seconds")]))

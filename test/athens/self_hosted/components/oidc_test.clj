@@ -51,6 +51,12 @@
                                          endpoints))))))
 
 
+(deftest the-claim-for-groups
+  (doseq [[claim used] [["groups" "groups"] ["roles" "roles"] [nil nil] ["" nil] [" " nil]]]
+    (is (= used (sut/groups-claim {:config {:oidc {:groups-claim claim}}})) (pr-str claim)))
+  (is (nil? (sut/groups-claim {:config {}}))))
+
+
 (defn- started
   [config]
   (component/start (assoc (sut/new-oidc) :config {:config config})))

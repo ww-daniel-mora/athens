@@ -5,6 +5,7 @@ import { Flex } from '@chakra-ui/react';
 import { GraphAgents } from './GraphAgents';
 import { GraphDeletion } from './GraphDeletion';
 import { GraphForm } from './GraphForm';
+import { GraphGroups } from './GraphGroups';
 import { GraphLook } from './GraphLook';
 import { GraphInvite, GraphPeople, GraphPerson } from './GraphPeople';
 import { Graph, GraphSwitcher } from './GraphSwitcher';
@@ -192,5 +193,58 @@ export const Deletion = meta.story({
     await userEvent.type(canvas.getByLabelText('Type Garden notes to delete it'), 'Garden notes');
     await userEvent.click(canvas.getByRole('button', { name: 'Delete for good' }));
     await expect(onDelete).toHaveBeenCalledTimes(1);
+  },
+});
+
+export const SomeoneFromAGroup = meta.story({
+  render: () => (
+    <GraphPeople
+      {...people} isOwner
+      people={[...PEOPLE, { uid: 'u3', name: 'Bo', role: 'member', 'me?': false, groups: ['dnd'] }]}
+    />
+  ),
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText('From dnd')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Change Bo' }));
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Make an owner' })).toBeVisible());
+    await expect(screen.queryByRole('menuitem', { name: 'Remove from this graph' })).toBeNull();
+  },
+});
+
+const groups = { onAdd: fn(), onRemove: fn(), onForget: fn() };
+
+export const Groups = meta.story({
+  render: () => <GraphGroups {...groups} groups={[{ uid: 'g1', name: 'dnd', people: 4 }]} mine={['dnd', 'readers']} isAdmin={false} />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByText('4 people')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove the group dnd' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Keep' }));
+    await expect(groups.onRemove).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove the group dnd' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Remove' }));
+    await expect(groups.onRemove).toHaveBeenCalledWith('g1');
+    await userEvent.click(canvas.getByRole('button', { name: 'Add a group' }));
+    await expect(canvas.queryByRole('button', { name: 'dnd' })).toBeNull();
+    await expect(canvas.queryByRole('textbox')).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'readers' }));
+    await expect(groups.onAdd).toHaveBeenCalledWith('readers');
+  },
+});
+
+export const GroupsForAnAdmin = meta.story({
+  render: () => <GraphGroups {...groups} groups={[]} mine={[]} isAdmin error="This is not a name of a group." />,
+  play: async ({ canvas, userEvent }) => {
+    await expect(canvas.getByRole('alert')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Add a group' }));
+    await userEvent.type(canvas.getByLabelText('Name of the group'), ' family {Enter}');
+    await expect(groups.onAdd).toHaveBeenCalledWith('family');
+  },
+});
+
+export const NoGroupToAdd = meta.story({
+  render: () => <GraphGroups {...groups} groups={[]} mine={[]} isAdmin={false} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Add a group' }));
+    await expect(canvas.getByText(/there is none to add/)).toBeVisible();
   },
 });

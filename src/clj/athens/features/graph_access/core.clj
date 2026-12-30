@@ -15,6 +15,17 @@
   - `:graph/created-at`, an instant in UTC as ISO 8601 text
   - `:graph/people`, as `people` returns them, each also with their `:graph/role`
 
+  For an owner it has these keys too:
+
+  - `:graph/groups`, the groups that may use it, by name. Each is a map with `:group/uid`,
+    `:group/name`, and `:group/people`, how many active accounts are in the group.
+  - `:graph/from-groups` in each of `:graph/people`, the names of those groups that the
+    person is in
+
+  Someone is in a graph when an owner added them, or when a group they are in may use it,
+  as `athens.features.provider-groups.core/of` says at that moment. Through a group alone
+  they are a member.
+
   A graph has at least one owner. Only taking an account away can leave it without one.
 
   A deleted graph is like one that never was, for everyone and every function here but
@@ -24,6 +35,8 @@
   (:require
     [athens.features.accounts.core             :as accounts]
     [athens.features.graph-access.impl.queries :as queries]
+    [athens.features.provider-groups.core      :as provider-groups]
+    [athens.lib.sqlite.core                    :as sqlite]
     [clojure.string                            :as str]
     [next.jdbc                                 :as jdbc])
   (:import
@@ -58,15 +71,40 @@
         (queries/people-of-graph db {:graph_uid graph-uid})))
 
 
+(defn- groups-of
+  [db graph-uid]
+  (mapv (fn [{:keys [group-uid group-name people]}]
+          {:group/uid group-uid :group/name group-name :group/people people})
+        (queries/groups-of-graph db {:graph_uid graph-uid})))
+
+
+(defn- groups-by-person
+  "The names of the groups of a graph that each account in it is in, by its uid."
+  [db graph-uid]
+  (reduce (fn [found {:keys [user-uid group-name]}]
+            (update found user-uid (fnil conj []) group-name))
+          {}
+          (queries/groups-of-people-in-graph db {:graph_uid graph-uid})))
+
+
+(defn- with-groups
+  [graph db]
+  (let [from-groups (groups-by-person db (:graph/uid graph))]
+    (-> graph
+        (assoc :graph/groups (groups-of db (:graph/uid graph)))
+        (update :graph/people (partial mapv #(assoc % :graph/from-groups (get from-groups (:user/uid %) [])))))))
+
+
 (defn- ->graph
-  [db {:keys [graph-uid] :as row}]
-  {:graph/uid          graph-uid
-   :graph/name         (:name row)
-   :graph/color        (keyword (:color row))
-   :graph/role         (keyword (:role row))
-   :graph/agent-access (keyword (:agent-access row))
-   :graph/created-at   (:created-at row)
-   :graph/people       (people-of db graph-uid)})
+  [db {:keys [graph-uid role] :as row}]
+  (cond-> {:graph/uid          graph-uid
+           :graph/name         (:name row)
+           :graph/color        (keyword (:color row))
+           :graph/role         (keyword role)
+           :graph/agent-access (keyword (:agent-access row))
+           :graph/created-at   (:created-at row)
+           :graph/people       (people-of db graph-uid)}
+    (= "owner" role) (with-groups db)))
 
 
 (defn- row-of-member
@@ -156,13 +194,20 @@
 
 
 (defn- insert-member!
-  "Agents could use the first graph before there were others, so there they still can."
+  "Agents could use the first graph before there were others, so there they still can.
+  Someone who is in the graph through a group keeps what they let their agents do."
   [tx graph-uid user-uid role timestamp]
   (queries/insert-graph-member! tx {:graph_uid    graph-uid
                                     :user_uid     user-uid
                                     :role         (name role)
-                                    :agent_access (if (= first-graph graph-uid) "write" "none")
+                                    :agent_access (or (:agent-access (row-of-member tx graph-uid user-uid))
+                                                      (if (= first-graph graph-uid) "write" "none"))
                                     :now          timestamp}))
+
+
+(defn- by-hand?
+  [row]
+  (= 1 (:by-hand row)))
 
 
 (defn make!
@@ -215,13 +260,16 @@
   Refuses with `:not-found` as `people` does, and with `:invalid-agent-access`."
   [store user-uid graph-uid access]
   (jdbc/with-transaction [tx (:datasource store)]
-                         (let [{:keys [role]} (require-graph! tx graph-uid user-uid)
-                               access         (or (#{:none :read :write} (keyword access))
-                                                  (fail! :invalid-agent-access "Agents may do `none`, `read` or `write`."))]
-                           (queries/update-graph-member! tx {:graph_uid    graph-uid
-                                                             :user_uid     user-uid
-                                                             :role         role
-                                                             :agent_access (name access)})
+                         (let [{:keys [role] :as row} (require-graph! tx graph-uid user-uid)
+                               access (or (#{:none :read :write} (keyword access))
+                                          (fail! :invalid-agent-access "Agents may do `none`, `read` or `write`."))
+                               change {:graph_uid    graph-uid
+                                       :user_uid     user-uid
+                                       :role         role
+                                       :agent_access (name access)}]
+                           (if (by-hand? row)
+                             (queries/update-graph-member! tx change)
+                             (queries/put-agent-access-by-group! tx change))
                            (->graph tx (require-graph! tx graph-uid user-uid)))))
 
 
@@ -238,19 +286,20 @@
 
 (defn add-person!
   "Puts the account with this email address in a graph, as a member, and returns the graph.
-  Case and spaces at the ends of the address do not count.
+  Case and spaces at the ends of the address do not count. Someone who is in it through a
+  group then stays when they leave the group.
 
   Only an owner of the graph can. Refuses as `require-owner!` does, and with:
 
   - `:invalid-email`, as `accounts/normalize-email` does
   - `:no-account` when no active account has the address
-  - `:in-graph` for someone who is in the graph already"
+  - `:in-graph` for someone whom an owner added already"
   [store user-uid graph-uid email]
   (jdbc/with-transaction [tx (:datasource store)]
                          (require-owner! tx graph-uid user-uid)
                          (let [{:user/keys [uid]} (or (accounts/of-address tx email)
                                                       (fail! :no-account "Nobody here has an account with this email address."))]
-                           (when (row-of-member tx graph-uid uid)
+                           (when (by-hand? (row-of-member tx graph-uid uid))
                              (fail! :in-graph "This person is in the graph already."))
                            (insert-member! tx graph-uid uid :member (str (Instant/now)))
                            (->graph tx (require-graph! tx graph-uid user-uid)))))
@@ -270,16 +319,22 @@
 
 
 (defn- set-role!
+  "Someone who becomes an owner is in the graph by hand from then on, so that a group never
+  takes an owner away."
   [tx graph-uid user-uid role]
-  (queries/update-graph-member! tx {:graph_uid    graph-uid
-                                    :user_uid     user-uid
-                                    :role         (name role)
-                                    :agent_access (:agent-access (require-person! tx graph-uid user-uid))}))
+  (let [{:keys [agent-access] :as row} (require-person! tx graph-uid user-uid)]
+    (cond
+      (by-hand? row)  (queries/update-graph-member! tx {:graph_uid    graph-uid
+                                                        :user_uid     user-uid
+                                                        :role         (name role)
+                                                        :agent_access agent-access})
+      (= :owner role) (insert-member! tx graph-uid user-uid :owner (str (Instant/now))))))
 
 
 (defn change-role!
   "Makes someone in a graph an `:owner` or a `:member`, as a keyword or as text, and returns
-  the graph. An owner can do so for themselves too.
+  the graph. An owner can do so for themselves too. An owner stays in the graph whatever
+  groups they are in, also after they are made a member again.
 
   Only an owner of the graph can. Refuses as `require-owner!` does, and with:
 
@@ -303,7 +358,8 @@
   stays. Everyone can take themselves out, and an owner of the graph anyone.
 
   Refuses as `require-owner!` does. Refuses with `:not-in-graph` someone who is not in the
-  graph, and with `:last-owner` the only owner, also when nobody else is in the graph."
+  graph, and with `:last-owner` the only owner, also when nobody else is in the graph.
+  Refuses with `:in-group` someone whom a group lets in, as they would still be there."
   [store user-uid graph-uid person-uid]
   (jdbc/with-transaction [tx (:datasource store)]
                          (if (= user-uid person-uid)
@@ -311,15 +367,61 @@
                            (require-owner! tx graph-uid user-uid))
                          (require-person! tx graph-uid person-uid)
                          (keep-an-owner! tx graph-uid person-uid)
+                         (when-some [[group] (get (groups-by-person tx graph-uid) person-uid)]
+                           (fail! :in-group (if (= user-uid person-uid)
+                                              (str "You are here through the group " group ". Whoever manages that group can take you out of it.")
+                                              (str "The group " group " lets this person in. Take them out of the group, or the group out of the graph."))))
                          (queries/delete-graph-member! tx {:graph_uid graph-uid :user_uid person-uid})
                          (mapv #(dissoc % :graph/role) (people-of tx graph-uid))))
+
+
+;; Groups
+
+(defn add-group!
+  "Lets everyone in a group of the provider of single sign-on use a graph, from now on, and
+  returns the graph. Spaces at the ends of `group-name` do not count. Changes nothing when
+  the group may use it already.
+
+  Only an owner of the graph can, and for a group they are in themselves, unless they are an
+  admin. Refuses as `require-owner!` does, and with:
+
+  - `:invalid-group-name` for nil, a blank name, and one of more than 200 characters
+  - `:not-in-group` for a group that someone who is no admin is not in"
+  [store user-uid graph-uid group-name]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-owner! tx graph-uid user-uid)
+                         (let [group-name (some-> group-name str/trim)]
+                           (when-not (<= 1 (count group-name) 200)
+                             (fail! :invalid-group-name "A group needs a name of 1 to 200 characters."))
+                           (when-not (or (some #{group-name} (provider-groups/of tx user-uid))
+                                         (= :admin (:user/role (accounts/active tx user-uid))))
+                             (fail! :not-in-group "You can only add a group that you are in yourself."))
+                           (queries/insert-graph-group! tx {:group_uid  (str (random-uuid))
+                                                            :graph_uid  graph-uid
+                                                            :group_name group-name
+                                                            :now        (str (Instant/now))})
+                           (->graph tx (require-graph! tx graph-uid user-uid)))))
+
+
+(defn remove-group!
+  "Ends that a group may use a graph, and returns the graph. Who is in the graph only through
+  this group is out at once. `group-uid` is the `:group/uid` of the group in this graph.
+
+  Only an owner of the graph can. Refuses as `require-owner!` does, and with
+  `:group-not-in-graph` when the graph has no such group."
+  [store user-uid graph-uid group-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (require-owner! tx graph-uid user-uid)
+                         (when-not (sqlite/changed? (queries/delete-graph-group! tx {:graph_uid graph-uid :group_uid group-uid}))
+                           (fail! :group-not-in-graph "This group is not in the graph."))
+                         (->graph tx (require-graph! tx graph-uid user-uid))))
 
 
 ;; Deleting
 
 (defn delete!
-  "Deletes a graph: nobody is in it from now on, and its name is not kept. Needs a
-  transaction, in which the caller also ends what else refers to the graph. Returns nil.
+  "Deletes a graph: no person and no group is in it from now on, and its name is not kept.
+  Needs a transaction, in which the caller also ends what else refers to the graph. Returns nil.
   What the graph keeps outside this store is still there: see `to-erase`.
 
   Only an owner of the graph can. Refuses as `require-owner!` does, and with `:first-graph`
@@ -330,6 +432,8 @@
     (fail! :first-graph "The first graph of a server cannot be deleted."))
   (queries/mark-graph-deleted! tx {:graph_uid graph-uid :now (str (Instant/now))})
   (queries/delete-graph-members! tx {:graph_uid graph-uid})
+  (queries/delete-graph-groups! tx {:graph_uid graph-uid})
+  (queries/delete-agent-access-by-group! tx {:graph_uid graph-uid})
   nil)
 
 

@@ -10,6 +10,7 @@
 
 ;; Internal state
 ;; channel -> session info. `:graph` is the uid of the graph that the connection is to.
+;; `:still-active?` says whether its account may still be there.
 (defonce clients (atom {}))
 
 
@@ -105,6 +106,16 @@
   "Closes every connection to one graph."
   [graph]
   (run! (comp http/close key) (in-graph graph)))
+
+
+(defn disconnect-ended!
+  "Closes every connection of someone who may not be in its graph any more, because their
+  session or what a group gave them came to its end. Nobody does anything at that moment, so
+  this has to be called again and again."
+  []
+  (doseq [[channel {:keys [still-active?]}] @clients
+          :when (and still-active? (not (still-active?)))]
+    (http/close channel)))
 
 
 (defn disconnect-user!

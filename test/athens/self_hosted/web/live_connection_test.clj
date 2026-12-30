@@ -16,6 +16,7 @@
     [athens.self-hosted.components.graphs         :as graphs]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.web            :as web]
+    [athens.self-hosted.directory                 :as directory]
     [athens.self-hosted.fluree                    :as fluree]
     [athens.self-hosted.op-log                    :as op-log]
     [athens.self-hosted.op-log-test-helpers       :as op-log-helpers]
@@ -558,7 +559,7 @@
                                     (is (not-any? #{"Elsewhere"} (keep :page/title (:records (first (graphs client)))))))
                                   client))]
     (is (= {:name "Diary" :color "green" :role "owner" :agentAccess "none"
-            :people [{:uid "bob" :displayName "bob" :role "owner"}]}
+            :people [{:uid "bob" :displayName "bob" :role "owner" :fromGroups []}]}
            (select-keys made [:name :color :role :agentAccess :people])))
     (is (re-matches #"/g/[a-z0-9]{12}/" address))
     (testing "its maker reads it at its address, and not at that of the first graph"
@@ -660,6 +661,73 @@
               (let [{:keys [received] :as client} (connect session nil)]
                 (say! client (common-events/build-presence-hello-event {:username "alice" :color "#fff"} nil))
                 (is (eventually #(= [:not-authenticated] (keep (comp :auth-error :reject/data) @received))))))))))))
+
+
+(deftest a-group-in-a-graph
+  (let [alice                 (login "alice")
+        bob                   (login "bob")
+        {:keys [address uid]} (new-graph! bob "Campaign")
+        path                  (str "/api/v1/graphs/" uid "/groups")
+        writer                {"Authorization" (str "Bearer " (:token/value (api-tokens/make! *store* "bob" {:access :write})))}
+        told                  (fn [{:keys [received]}]
+                                (into [] (comp (filter (comp #{:users/directory-updated} :event/type)) (map (comp count :users :event/args))) @received))
+        reads                 #(status "GET" (str address "api/v1/pages") alice)]
+    (directory/remember-groups! *store* "bob" ["dnd" "family"])
+    (directory/remember-groups! *store* "alice" ["dnd"])
+    (testing "someone sees the names of their own groups"
+      (is (= [{:name "dnd"} {:name "family"}] (:data (body (request "GET" "/api/v1/groups" bob nil)))))
+      (is (= [{:name "dnd"}] (:data (body (request "GET" "/api/v1/groups?limit=1" bob nil)))))
+      (is (= 403 (status "GET" "/api/v1/groups" nil nil writer))))
+    (binding [*graph* address]
+      (let [owner (join! "bob")]
+        (testing "is let in by an owner in a browser"
+          (is (= 403 (status "POST" path nil {:name "dnd"} writer)))
+          (is (= 404 (status "POST" path alice {:name "dnd"})))
+          (is (= 403 (status "POST" path bob {:name "others"})))
+          (is (= 400 (status "POST" path bob {:name ""})))
+          (is (= 404 (reads))))
+        (let [answer (request "POST" path bob {:name "dnd"})
+              made   (body answer)
+              group  (:uid (first (:groups made)))]
+          (testing "opens the graph for everyone in it at once, and the others are told"
+            (is (= 201 (.statusCode answer)))
+            (is (= [["dnd" 2]] (map (juxt :name :people) (:groups made))))
+            (is (= [["alice" "member" ["dnd"]] ["bob" "owner" ["dnd"]]] (map (juxt :uid :role :fromGroups) (:people made))))
+            (is (= 200 (reads)))
+            (is (eventually #(= [2] (told owner)))))
+          (testing "keeps its people in, whatever the owner does to one"
+            (is (= 409 (status "DELETE" (str "/api/v1/graphs/" uid "/people/alice") bob))))
+          (testing "closes the graph for who leaves it, at their next sign-in"
+            (let [guest     (join! "alice")
+                  elsewhere (binding [*graph* "/"] (join! "alice"))]
+              (directory/remember-groups! *store* "alice" ["dnd" "work"])
+              (is (= [2] (told owner)) "nothing changed for this graph")
+              (is (not @(:closed? guest)))
+              (directory/remember-groups! *store* "alice" ["work"])
+              (is (eventually #(deref (:closed? guest))))
+              (is (not @(:closed? elsewhere)))
+              (is (= 404 (reads)))
+              (is (eventually #(= [2 1] (told owner))))
+              (directory/remember-groups! *store* "alice" ["dnd"])
+              (is (eventually #(= [2 1 2] (told owner))))))
+          (testing "closes it when nobody signed in for too long, without anyone doing anything"
+            (let [guest (join! "alice")]
+              (clients/disconnect-ended!)
+              (is (not @(:closed? guest)))
+              (helpers/pass-days! *store* 8)
+              (is (= :rejected (:event/status (read! guest {} 1))) "it can do nothing meanwhile")
+              (clients/disconnect-ended!)
+              (is (eventually #(deref (:closed? guest))))
+              (is (not @(:closed? owner)))
+              (run! #(directory/remember-groups! *store* % ["dnd"]) ["alice" "bob"])))
+          (testing "is taken out by an owner, and who was there through it is out at once"
+            (let [guest (join! "alice")]
+              (is (= 403 (status "DELETE" (str path "/" group) alice)))
+              (is (= 409 (status "DELETE" (str path "/other") bob)))
+              (is (= [] (:groups (body (request "DELETE" (str path "/" group) bob nil)))))
+              (is (eventually #(deref (:closed? guest))))
+              (is (not @(:closed? owner)))
+              (is (= 404 (reads))))))))))
 
 
 (deftest agents-in-a-graph
