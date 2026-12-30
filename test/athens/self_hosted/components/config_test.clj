@@ -156,3 +156,12 @@
       (is (= "sesame" (key-with {property "sesame"}))))
     (testing "are missing when that is empty"
       (is (nil? (key-with {property ""}))))))
+
+
+(deftest the-token-of-a-directory
+  (let [token #(get-in (started-config %) [:scim :token])]
+    (testing "is not there by itself, nor when it is empty"
+      (is (= [nil nil] (map token [{} {:scim-token ""}]))))
+    (testing "comes from the environment, and CONFIG_EDN has the last word"
+      (is (= "from-env" (token {:scim-token "from-env" :config-edn {:scim {:id-claim "oid"}}})))
+      (is (= "from-edn" (token {:scim-token "from-env" :config-edn {:scim {:token "from-edn"}}}))))))

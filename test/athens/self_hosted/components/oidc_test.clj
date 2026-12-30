@@ -51,10 +51,18 @@
                                          endpoints))))))
 
 
-(deftest the-claim-for-groups
-  (doseq [[claim used] [["groups" "groups"] ["roles" "roles"] [nil nil] ["" nil] [" " nil]]]
-    (is (= used (sut/groups-claim {:config {:oidc {:groups-claim claim}}})) (pr-str claim)))
-  (is (nil? (sut/groups-claim {:config {}}))))
+(deftest who-says-what-groups-there-are
+  (let [source (fn [config] (sut/group-source {:config config}))]
+    (doseq [[claim used] [["groups" :sign-in] ["roles" :sign-in] [nil nil] ["" nil] [" " nil]]]
+      (is (= used (source {:oidc {:groups-claim claim}})) (pr-str claim)))
+    (is (nil? (source {})))
+    (testing "is the directory when there is one, also when the provider names groups"
+      (is (= :directory (source {:scim {:token "t"}})))
+      (is (= :directory (source {:scim {:token "t"} :oidc {:groups-claim "groups"}}))))
+    (testing "is not a directory without a token"
+      (doseq [token [nil "" " "]]
+        (is (nil? (source {:scim {:token token}})))
+        (is (= :sign-in (source {:scim {:token token} :oidc {:groups-claim "groups"}})))))))
 
 
 (defn- started
@@ -105,7 +113,7 @@
           (is (= ["https://issuer.example/authorize" "https://issuer.example/token" "athens-client"]
                  ((juxt :authorize-uri :access-token-uri :client-id) (:profile (provider))))))
         (testing "who signed in"
-          (is (= "ann" (:subject (who-signed-in "t")))))
+          (is (= "ann" (:subject (who-signed-in "t" nil)))))
         (testing "what a token is for"
           (is (= {:issuer @address :subject "ann" :access :read}
                  (read-access-token (signed-token signing-key @address (:resource config))))))

@@ -21,7 +21,7 @@ JOIN accounts USING (user_uid)
 WHERE graph_uid = :graph_uid
   AND user_uid = :user_uid
   AND status = 'active'
-  AND deleted_at IS NULL;
+  AND graphs.deleted_at IS NULL;
 
 -- :name graphs-of-member :? :*
 SELECT graphs.*, members.role, members.agent_access, members.by_hand
@@ -119,3 +119,17 @@ WHERE graph_uid = :graph_uid;
 -- :name delete-agent-access-by-group! :! :n
 DELETE FROM graph_group_agents
 WHERE graph_uid = :graph_uid;
+
+-- :name graphs-of-group :? :*
+SELECT graph_uid
+FROM graph_groups
+JOIN graphs USING (graph_uid)
+WHERE group_name = :group_name
+  AND deleted_at IS NULL
+ORDER BY graph_uid;
+
+-- Whoever had let in both names has one of them left.
+-- :name rename-graph-group! :! :n
+UPDATE OR REPLACE graph_groups
+SET group_name = :new_name
+WHERE group_name = :old_name;

@@ -344,7 +344,7 @@
       (admin! store)
       (member! store)
       (member! store "bob" :member)
-      (provider-groups/configure! store {:on? true :admin-group "keepers"})
+      (provider-groups/configure! store {:source :sign-in :admin-group "keepers"})
       (provider-groups/remember! store "ann" ["keepers"])
       (let [role   (comp (juxt :user/role :user/admin-by-group?) #(accounts/active store %))
             change #(accounts/change! store %1 %2 {:role %3})]
@@ -389,14 +389,14 @@
                          (provider-groups/configure! store settings)
                          (map #(:user/role (accounts/active store %)) ["ann" "bob"]))]
         (testing "is the one that the configuration named last"
-          (is (= [:admin :member] (roles-with {:on? true :admin-group "keepers"})))
-          (is (= [:admin :admin] (roles-with {:on? true :admin-group "dnd"}))))
+          (is (= [:admin :member] (roles-with {:source :sign-in :admin-group "keepers"})))
+          (is (= [:admin :admin] (roles-with {:source :sign-in :admin-group "dnd"}))))
         (testing "is none when it names none"
           (doseq [none [nil "" " "]]
-            (is (= [:admin :admin] (roles-with {:on? true :admin-group "dnd"})))
-            (is (= [:member :member] (roles-with {:on? true :admin-group none})) (pr-str none))))
+            (is (= [:admin :admin] (roles-with {:source :sign-in :admin-group "dnd"})))
+            (is (= [:member :member] (roles-with {:source :sign-in :admin-group none})) (pr-str none))))
         (testing "is worth nothing when groups are not used"
-          (is (= [:member :member] (roles-with {:on? false :admin-group "dnd"}))))))))
+          (is (= [:member :member] (roles-with {:source nil :admin-group "dnd"}))))))))
 
 
 (deftest following-the-address-at-the-provider
@@ -481,3 +481,94 @@
                                              [:invalid-display-name "ann" "ann" {:display-name " "}]]
                 refuse [accounts/change! accounts/require-change!]]
           (is (= kind (refused #(refuse store actor target changes))) (pr-str kind)))))))
+
+
+(deftest an-account-that-waits
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (let [{:user/keys [uid]} (add! store {:email "cy@example.com" :display-name "Cy" :role :member :waits? true})]
+        (testing "is an account of single sign-on that nobody can sign in to"
+          (is (= [:active :oidc] ((juxt :user/status :user/auth-method) (accounts/active store uid))))
+          (is (nil? (accounts/of-password store "cy@example.com" ""))))
+        (testing "gets its identity once"
+          (is (nil? (accounts/connect! store uid {:issuer idp :subject "cy"})))
+          (is (= uid (:user/uid (accounts/of-identity store idp "cy"))))
+          (is (= :conflict (refused #(accounts/connect! store uid {:issuer idp :subject "other"})))))))))
+
+
+(deftest taking-an-account-away-for-a-directory
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (let [before   (accounts/active store "ann")
+            suspend! (fn [uid] (in-tx store #(accounts/suspend! % uid)))
+            restore! (fn [uid] (in-tx store #(accounts/restore! % uid)))]
+        (testing "says whether it changed anything"
+          (is (= [true false] [(suspend! "ann") (suspend! "ann")]))
+          (is (nil? (accounts/active store "ann"))))
+        (testing "leaves it whole for when it is given back"
+          (is (= [true false] [(restore! "ann") (restore! "ann")]))
+          (is (= (dissoc before :user/updated-at) (dissoc (accounts/active store "ann") :user/updated-at)))
+          (is (some? (accounts/of-password store "ann@example.com" password))))
+        (testing "is refused for an unknown one and for the last administrator"
+          (is (= [:not-found :last-admin] (map (fn [uid] (refused #(suspend! uid))) ["nobody" "root"])))
+          (is (false? (restore! "nobody"))))))))
+
+
+(deftest deleting-an-account
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (accounts/connect! store "ann" {:issuer idp :subject "a"})
+      (let [delete! (fn [uid] (in-tx store #(accounts/delete! % uid)))]
+        (testing "is refused for an unknown one and for the last administrator"
+          (is (= [:not-found :last-admin] (map (fn [uid] (refused #(delete! uid))) ["nobody" "root"]))))
+        (is (nil? (delete! "ann")))
+        (testing "is for good"
+          (is (nil? (accounts/active store "ann")))
+          (is (false? (in-tx store #(accounts/restore! % "ann"))))
+          (is (= :not-found (refused #(delete! "ann"))))
+          (is (= :not-found (refused #(in-tx store (fn [tx] (accounts/suspend! tx "ann")))))))
+        (testing "leaves it in the list as it was"
+          (is (= ["ann@Example.com" "ann Name" :revoked]
+                 (some #(when (= "ann" (:user/uid %)) ((juxt :user/email :user/display-name :user/status) %)) (accounts/all store "root")))))
+        (testing "leaves its address and identity to another"
+          (is (nil? (accounts/of-identity store idp "a")))
+          (add! store {:uid "new" :email "ann@example.com" :display-name "New Ann" :role :member :issuer idp :subject "a"})
+          (is (= "new" (:user/uid (accounts/of-identity store idp "a")))))
+        (testing "works for one that was taken away before, and for the next with that address"
+          (remove! store "root" "new")
+          (is (nil? (delete! "new")))
+          (is (some? (member! store "ann2" :member))))))))
+
+
+(deftest what-a-directory-says-of-an-account
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (member! store "bob" :member)
+      (let [put-address! (fn [uid email] (in-tx store #(accounts/put-address! % uid email)))
+            said         #((juxt :user/display-name :user/email) (accounts/active store %))]
+        (testing "is its name and address, also with a password"
+          (is (nil? (accounts/put-name! store "ann" " Anna ")))
+          (is (nil? (put-address! "ann" "Anna@example.com")))
+          (is (= ["Anna" "Anna@example.com"] (said "ann")))
+          (is (some? (accounts/of-password store "anna@example.com" password))))
+        (testing "is refused when it cannot be, or is another's"
+          (is (= :invalid-display-name (refused #(accounts/put-name! store "ann" " "))))
+          (is (= :invalid-email (refused #(put-address! "ann" "anna"))))
+          (is (= :conflict (refused #(put-address! "ann" "BOB@example.com"))))
+          (is (= ["Anna" "Anna@example.com"] (said "ann"))))
+        (testing "is an address, but no name, for one that was taken away"
+          (remove! store "root" "bob")
+          (accounts/put-name! store "bob" "Bobby")
+          (put-address! "bob" "bobby@example.com")
+          (in-tx store #(accounts/restore! % "bob"))
+          (is (= ["bob Name" "bobby@example.com"] (said "bob"))))
+        (testing "changes nothing for an unknown one"
+          (is (nil? (accounts/put-name! store "nobody" "N")))
+          (is (nil? (put-address! "nobody" "n@example.com"))))))))

@@ -85,7 +85,8 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/ask/` | a library: looking up what fits a question, and an answer from that by a language model | in place |
 | `src/clj/athens/features/api_tokens/` | a library: the tokens with which a program acts for an account | in place |
 | `src/clj/athens/features/graph_access/` | a library: which graphs there are, who is in them, and what agents may do there | in place |
-| `src/clj/athens/features/provider_groups/` | a library: the groups that a single sign-on provider puts people in, for as long as they count | in place |
+| `src/clj/athens/features/provider_groups/` | a library: the groups that a single sign-on provider or a directory puts people in, for as long as they count | in place |
+| `src/clj/athens/features/provisioning/` | a library: letting a directory say with SCIM who has an account and what groups there are | in place |
 | `src/clj/athens/features/membership/` | a library: the first account, invites, and taking an account away | in place |
 | `src/clj/athens/features/instance_settings/` | a library: which parts of Athens are switched on | in place |
 | `src/clj/athens/features/sign_in/` | a library: who is asking, with sessions, tokens, passwords and the setup token | in place |
@@ -96,6 +97,7 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/lib/mcp_client/` | a library: using the tools of an MCP server | in place |
 | `src/clj/athens/lib/encryption/` | a library: encrypting bytes before they are on a disk | in place |
 | `src/clj/athens/lib/oidc/` | a library: asking a single sign-on provider who signed in and what a token allows | in place |
+| `src/clj/athens/lib/scim/` | a library: answering a directory that keeps people and groups up to date with SCIM | in place |
 | `src/clj/athens/lib/secrets/` | a library: passwords, tokens and comparing secrets | in place |
 | `docs/adr/` | decision records | here and in `doc/adr/` |
 

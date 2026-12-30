@@ -12,6 +12,8 @@
   <logger name="org.xnio.nio" level="info"/>
   <logger name="athens.self-hosted.components.config" level="info"/>
 
+  <logger name="de.captaingoldfish" level="off"/>
+
   <root level="debug">
     <appender-ref ref="STDOUT" />
   </root>

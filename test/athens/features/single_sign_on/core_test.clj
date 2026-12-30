@@ -3,7 +3,9 @@
     [athens.features.accounts.core                :as accounts]
     [athens.features.graph-access.core            :as graph-access]
     [athens.features.membership.core              :as membership]
+    [athens.features.provisioning.core            :as provisioning]
     [athens.features.single-sign-on.core          :as single-sign-on]
+    [athens.self-hosted.scim-test-helpers         :as scim]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                                  :refer [deftest is testing]]
     [ring.middleware.oauth2                        :as oauth2]
@@ -56,7 +58,7 @@
 (defn- return-from-provider
   "The answer to a browser that comes back signed in as the subject, with this session."
   [store session subject]
-  (let [who-signed-in (fn [token]
+  (let [who-signed-in (fn [token _]
                         (when (= "token-of-this-sign-in" token)
                           {:subject subject :email "other@example.com" :email-verified? true :name "Someone"}))]
     ((single-sign-on/routes store {:provider (constantly {}) :who-signed-in who-signed-in} {:issuer issuer :welcome! (fn [_ _])})
@@ -172,7 +174,7 @@
             routes   (single-sign-on/routes
                        store
                        {:provider      (constantly {})
-                        :who-signed-in (fn [subject]
+                        :who-signed-in (fn [subject _]
                                          {:subject subject :email "oidc@example.com" :email-verified? @verified
                                           :name    "OIDC User"})}
                        {:issuer issuer :welcome! (fn [a-store uid] (swap! welcomed conj [a-store uid]))})
@@ -210,7 +212,7 @@
             return   (fn [settings session subject]
                        ((single-sign-on/routes
                           store
-                          {:provider (constantly {}) :who-signed-in #(assoc @who :subject %)}
+                          {:provider (constantly {}) :who-signed-in (fn [subject _] (assoc @who :subject subject))}
                           (merge {:issuer issuer :welcome! (fn [a-store uid] (swap! welcomed conj [a-store uid]))} settings))
                         {:request-method :get :uri "/oidc/complete" :session session
                          :oauth2/access-tokens {:oidc {:token subject}}}))
@@ -309,7 +311,7 @@
       (let [who     (atom {:email "old@example.com" :email-verified? true :name "Kim"})
             renamed (atom [])
             busy?   (atom true)
-            return  #((single-sign-on/routes store {:provider (constantly {}) :who-signed-in (fn [_] (assoc @who :subject "kim"))}
+            return  #((single-sign-on/routes store {:provider (constantly {}) :who-signed-in (fn [_ _] (assoc @who :subject "kim"))}
                                              {:issuer issuer :sign-up? true :welcome! (fn [_ _])
                                               :rename! (fn [account new-name save!]
                                                          (swap! renamed conj [(:user/display-name account) new-name])
@@ -400,3 +402,33 @@
 (deftest without-a-provider-there-is-nothing-around-the-handler
   (let [handler (constantly {:status 200})]
     (is (identical? handler (single-sign-on/wrap handler {})))))
+
+
+(deftest signing-in-where-a-directory-says-who-has-an-account
+  (helpers/with-store
+    (fn [store]
+      (helpers/bootstrap-admin! store)
+      (let [directory (provisioning/handler store "the-token" {:first-graph? true :welcome! (fn [_ _]) :moved! (fn [& _]) :signed-out! (fn [_])
+                                                               :rename! (fn [_ _ save!] (save!))})
+            uid       (get-in (scim/ask directory :post "/Users" {:schemas [scim/user] :userName "cy@example.com" :externalId "x-cy" :displayName "Cy Young"})
+                              [:body "id"])
+            return    (fn [settings identity]
+                        ((single-sign-on/routes store {:provider (constantly {}) :who-signed-in (constantly identity)}
+                                                (merge {:issuer issuer :welcome! (fn [_ _]) :rename! (fn [_ _ save!] (save!))} settings))
+                         {:request-method :get :uri "/oidc/complete" :session {} :oauth2/access-tokens {:oidc {:token "t"}}}))
+            cy        {:subject "s-cy" :external-id "x-cy" :email "cy@idp.example.com" :email-verified? true :name "C. Young"}]
+        (testing "is refused while the settings do not say that there is one"
+          (is (= "not-invited" (outcome (return {} cy)))))
+        (testing "is to the account that it made, with its name and address, and needs no sign-up"
+          (dotimes [_ 2]
+            (is (= {:user/uid uid} (:session (return {:directory? true} cy))))
+            (is (= ["Cy Young" "cy@example.com"] ((juxt :user/display-name :user/email) (accounts/active store uid))))))
+        (testing "is refused to whom it does not know, as without one"
+          (is (= "not-invited" (outcome (return {:directory? true} (assoc cy :subject "s" :external-id "x" :email "x@example.com"))))))
+        (testing "is refused with the id of someone who signs in with another identity"
+          (is (= "address-taken" (outcome (return {:directory? true} (assoc cy :subject "s-other"))))))
+        (testing "leaves name and address of anyone else to the provider"
+          (let [di {:subject "s-di" :external-id "x-di" :email "di@example.com" :email-verified? true :name "Di"}]
+            (return {:directory? true :sign-up? true} di)
+            (return {:directory? true} (assoc di :name "Diana" :email "diana@example.com"))
+            (is (= ["Diana" "diana@example.com"] ((juxt :user/display-name :user/email) (accounts/of-identity store issuer "s-di"))))))))))

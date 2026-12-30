@@ -83,7 +83,7 @@ SET auth_method = 'oidc',
     updated_at = :now
 WHERE user_uid = :user_uid
   AND status = 'active'
-  AND auth_method = 'password';
+  AND (auth_method = 'password' OR oidc_issuer = :waiting);
 
 -- :name revoke-account-row! :! :n
 UPDATE accounts
@@ -92,3 +92,33 @@ SET status = 'revoked',
     updated_at = :now
 WHERE user_uid = :user_uid
   AND status = 'active';
+
+-- :name restore-account-row! :! :n
+UPDATE accounts
+SET status = 'active',
+    revoked_at = NULL,
+    updated_at = :now
+WHERE user_uid = :user_uid
+  AND status = 'revoked'
+  AND deleted_at IS NULL;
+
+-- :name put-account-address! :! :n
+UPDATE accounts
+SET email = :email,
+    email_normalized = :email_normalized,
+    updated_at = :now
+WHERE user_uid = :user_uid
+  AND deleted_at IS NULL
+  AND email <> :email;
+
+-- An address has no space in it, so nobody can ask for the one that is left.
+-- :name delete-account-row! :! :n
+UPDATE accounts
+SET email_normalized = email_normalized || ' ' || user_uid,
+    oidc_issuer = CASE auth_method WHEN 'oidc' THEN :waiting END,
+    oidc_subject = CASE auth_method WHEN 'oidc' THEN user_uid END,
+    deleted_at = :now,
+    updated_at = :now
+WHERE user_uid = :user_uid
+  AND status = 'revoked'
+  AND deleted_at IS NULL;

@@ -101,7 +101,9 @@ notifications stay. If there is a page with the new name already, the two pages 
 its name if someone else in the graph has the old or the new name.
 
 To remove someone, revoke their account in Athens too. If you remove them only at the provider, they stay
-signed in to Athens for up to 30 days, or for up to 7 days if you use [groups](#open-graphs-to-groups).
+signed in to Athens for up to 30 days, or for up to 7 days if you use [groups](#open-graphs-to-groups). If your
+provider supports SCIM, it can remove people from Athens at once. See
+[Connect a directory](/athens/configuration/directory/).
 
 ## Open graphs to groups
 
@@ -206,7 +208,8 @@ use groups. If you remove it later, everyone loses what a group gave them when A
 
 <Setting type="string" />
 
-The name of the group whose members are administrators of Athens. It needs [:groups-claim](#groups-claim).
+The name of the group whose members are administrators of Athens. It needs
+[:groups-claim](#groups-claim) or a [directory](/athens/configuration/directory/).
 
 ### :resource
 

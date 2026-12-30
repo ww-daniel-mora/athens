@@ -21,3 +21,7 @@ WHERE token_hash = :token_hash;
 -- :name delete-expired-sessions! :! :n
 DELETE FROM sessions
 WHERE expires_at <= :now;
+
+-- :name all-sessions :? :*
+SELECT token_hash, data
+FROM sessions;

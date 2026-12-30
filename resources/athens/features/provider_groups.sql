@@ -21,3 +21,10 @@ DELETE FROM admin_group;
 -- :name insert-admin-group! :! :n
 INSERT INTO admin_group (group_name)
 VALUES (:group_name);
+
+-- :name count-groups-of-directory! :! :n
+INSERT INTO groups_from_directory (id)
+VALUES (1);
+
+-- :name ignore-groups-of-directory! :! :n
+DELETE FROM groups_from_directory;

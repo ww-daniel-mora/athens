@@ -5,10 +5,12 @@
     [athens.features.accounts.core         :as accounts]
     [athens.features.graph-access.core     :as graph-access]
     [athens.features.provider-groups.core  :as provider-groups]
+    [athens.features.provisioning.core     :as provisioning]
     [athens.features.sign-in.core          :as sign-in]
     [athens.features.single-sign-on.core   :as single-sign-on]
     [athens.lib.logging.core               :as log]
     [athens.lib.problem.core               :as problem]
+    [athens.lib.scim.core                  :as scim]
     [athens.lib.secrets.core               :as secrets]
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.graphs  :as graphs]
@@ -417,6 +419,40 @@
         (ring.x-headers/wrap-frame-options :sameorigin))))
 
 
+(defn- make-provisioning-handler
+  "What a directory asks with SCIM, or nil when there is none. It gets nothing that a person
+  can do here, and a person gets nothing of this."
+  [config secure-store settings]
+  (when (oidc/directory? config)
+    (let [handler (provisioning/handler secure-store
+                                        (-> config :config :scim :token)
+                                        (merge settings {:welcome!    directory/welcome!
+                                                         :moved!      directory/moved!
+                                                         :signed-out! clients/disconnect-user!}))]
+      (fn [request]
+        (handler (cond-> request
+                   ;; Behind a proxy that ends TLS. Answers have the address of what they are about.
+                   (sign-in/https? request) (assoc :scheme :https)))))))
+
+
+(defn- wrap-provisioning
+  "Outside the protection of sessions, which a directory has none of."
+  [handler provisioning]
+  (if provisioning
+    #(or (provisioning %) (handler %))
+    handler))
+
+
+(defn- wrap-json
+  "SCIM reads and writes its own JSON."
+  [handler]
+  (let [as-json (muuntaja.mw/wrap-format handler json-only)]
+    (fn [{:keys [uri] :as request}]
+      (if (str/starts-with? uri scim/path)
+        (handler request)
+        (as-json request)))))
+
+
 (defn make-handler
   "Wrapped with iapetos' wrap-instrumentation, which records
   http_requests_total/http_request_latency_seconds RED metrics for every
@@ -479,25 +515,28 @@
                                  (if (= graph-access/first-graph graph)
                                    first-graph
                                    (:parts (open-graph graph ledger)))))
-        {:keys [ws api]} (graph-handler first-graph rename!)]
+        {:keys [ws api]} (graph-handler first-graph rename!)
+        {:keys [issuer join-first-graph?] :or {join-first-graph? true} :as oidc-config} (-> config :config :oidc)
+        first-graph?  (true? join-first-graph?)]
     (-> (compojure/routes web-client
                           (make-health-check-route datascript op-log secure-store)
-                          (let [{:keys [issuer join-first-graph?] :or {join-first-graph? true} :as settings} (-> config :config :oidc)]
-                            (single-sign-on/routes secure-store oidc {:issuer   issuer
-                                                                      :sign-up? (single-sign-on/sign-up? settings)
-                                                                      :first-graph? (true? join-first-graph?)
-                                                                      :welcome! directory/welcome!
-                                                                      :remember-groups! directory/remember-groups!
-                                                                      :rename!  rename!}))
+                          (single-sign-on/routes secure-store oidc {:issuer           issuer
+                                                                    :sign-up?         (single-sign-on/sign-up? oidc-config)
+                                                                    :first-graph?     first-graph?
+                                                                    :directory?       (oidc/directory? config)
+                                                                    :welcome!         directory/welcome!
+                                                                    :remember-groups! directory/remember-groups!
+                                                                    :rename!          rename!})
                           (web.errors/wrap-unavailable
                             (make-graphs-handler api secure-store (:read-access-token oidc) (comp :handler open-graph)))
                           ws
                           api)
         (single-sign-on/wrap oidc)
         wrap-anti-forgery-except-bearer
+        (wrap-provisioning (make-provisioning-handler config secure-store {:first-graph? first-graph? :rename! rename!}))
         (iapetos.ring/wrap-instrumentation (:registry metrics))
         tracing/wrap-server-span
-        (muuntaja.mw/wrap-format json-only)
+        wrap-json
         ring.params/wrap-params
         (sign-in/with-sessions secure-store)
         (web.errors/wrap-errors #(slurp (muuntaja/encode json-only "application/json" %)))
@@ -507,11 +546,15 @@
 (defn- use-groups!
   "What the configuration says of groups counts from the start of the server."
   [config secure-store]
-  (let [on?                   (some? (oidc/groups-claim config))
-        {:keys [admin-group]} (-> config :config :oidc)]
-    (when (and admin-group (not on?))
-      (log/warn "The setting :admin-group of :oidc does nothing without :groups-claim."))
-    (provider-groups/configure! secure-store {:on? on? :admin-group admin-group})))
+  (let [source (oidc/group-source config)
+        {:keys [admin-group groups-claim]} (-> config :config :oidc)]
+    (when (and admin-group (nil? source))
+      (log/warn "The setting :admin-group of :oidc does nothing without :groups-claim or :scim."))
+    (when (and groups-claim (= :directory source))
+      (log/warn "The setting :groups-claim of :oidc does nothing beside :scim, which says what groups there are."))
+    (when (and (= :directory source) (nil? (-> config :config :oidc)))
+      (log/warn "The people that :scim adds cannot sign in without :oidc."))
+    (provider-groups/configure! secure-store {:source source :admin-group admin-group})))
 
 
 (defn- start-closing-ended!

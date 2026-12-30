@@ -12,7 +12,7 @@
 (def ^:private settings
   "The keys of the configuration. What it is read from also has every environment
   variable of this process."
-  [:http :encryption :fluree :embeddings :transcription :language-model :datascript :secure-store :assets :metrics :oidc :nrepl
+  [:http :encryption :fluree :embeddings :transcription :language-model :datascript :secure-store :assets :metrics :oidc :scim :nrepl
    :in-memory? :bootstrap-token :athens-debug])
 
 
@@ -52,7 +52,9 @@
         merged-config  (update-in merged-config [:embeddings :key]
                                   #(or % (not-empty (:embeddings-api-key config))))
         merged-config  (update-in merged-config [:language-model :key]
-                                  #(or % (not-empty (:language-model-api-key config))))]
+                                  #(or % (not-empty (:language-model-api-key config))))
+        merged-config  (update-in merged-config [:scim :token]
+                                  #(or % (not-empty (:scim-token config))))]
     (select-keys merged-config settings)))
 
 

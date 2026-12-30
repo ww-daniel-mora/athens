@@ -8,3 +8,5 @@ ggml
 unindent
 Authelia
 Authentik
+Okta
+Entra

@@ -8,6 +8,10 @@
     </encoder>
   </appender>
 
+  <!-- It writes the message of every error, which can hold a name or an address. What goes
+       wrong is logged where it is used. -->
+  <logger name="de.captaingoldfish" level="off" />
+
   <root level="info">
     <appender-ref ref="STDOUT" />
   </root>
