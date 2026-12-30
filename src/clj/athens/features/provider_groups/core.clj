@@ -4,7 +4,7 @@
   SCIM. Only one of the two counts, see `configure!`. What a group gives someone is not
   decided here.
 
-  A function takes the store first. `of` takes an open next.jdbc transaction of the store
+  A function takes the store first. `of` and `of-directory` take an open next.jdbc transaction of the store
   too.
 
   The name of a group is a text. Two names are the same only when every character is, also
@@ -33,6 +33,14 @@
   `remember!` is older than `days`. Those of a directory count until it says otherwise."
   [store user-uid]
   (mapv :group-name (queries/groups-of-account (sqlite/connectable store) {:user_uid user-uid})))
+
+
+(defn of-directory
+  "Returns the names of all groups of the directory, also those that nobody here is in, in the
+  order of the alphabet. Returns an empty vector when the groups of a directory do not count:
+  a sign-in says what groups one person is in, and never what groups there are."
+  [store]
+  (mapv :group-name (queries/groups-of-directory (sqlite/connectable store) {})))
 
 
 (defn remember!

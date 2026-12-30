@@ -89,4 +89,5 @@
       (testing "until the configuration says so"
         (provider-groups/configure! store {:source :sign-in})
         (provider-groups/remember! store "ann" ["dnd"])
+        (is (= [] (provider-groups/of-directory store)) "a sign-in does not say what groups there are")
         (is (= ["dnd"] (provider-groups/of store "ann")))))))

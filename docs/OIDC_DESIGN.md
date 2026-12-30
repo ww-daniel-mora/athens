@@ -75,7 +75,7 @@ replaces them, and a sign-in without any leaves the account in none.
 
 - An owner lets a group into a graph. Everyone in it is a member of the graph.
 - An owner can name only groups that they are in themselves. An administrator who owns the
-  graph can name any.
+  graph can name any. With a directory, they choose it from a list of all its groups.
 - Who is in a graph through a group is worked out at each request. It is never copied, so
   nothing is left when the group ends.
 - An owner is always in the graph by hand. Losing a group takes no graph away from its owner.

@@ -152,6 +152,23 @@
     (assoc db ::group-error (problem/detail response))))
 
 
+(rf/reg-sub ::all-groups (fn [db _] (::all-groups db)))
+
+
+;; Only a directory knows them all, and only an admin may see them.
+(rf/reg-event-fx
+  ::load-all-groups
+  (fn [_ _]
+    {:api {:path       "/admin/groups"
+           :all?       true
+           :read       :name
+           :on-success [::all-groups-loaded]
+           :on-failure [::group-refused]}}))
+
+
+(rf/reg-event-db ::all-groups-loaded (fn [db [_ groups]] (assoc db ::all-groups groups)))
+
+
 (rf/reg-event-db ::my-groups-loaded (fn [db [_ groups]] (assoc db ::my-groups groups)))
 
 

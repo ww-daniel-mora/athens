@@ -139,6 +139,28 @@
                  (.then #(is (not (str/includes? (text body) "dnd")))))))))
 
 
+(deftest choosing-from-the-groups-of-a-directory
+  (async done
+         (with-graph [graphs.view/people] (signed-in ada {:groups-enabled true :directory-enabled true}) done
+           (fn [body]
+             (is (not-any? #(= "/groups" (:path %)) @asked) "an admin does not need their own")
+             (-> (tell! "/admin/groups" [{:name "Board"} {:name "Staff"}])
+                 (.then #(click! body " Add a group"))
+                 (.then #(set!* (first (all body "input[type=search]")) "sta"))
+                 (.then (fn []
+                          (is (empty? (named body "button" "Board")))
+                          (click! body "Staff")))
+                 (.then #(is (= [:post "/graphs/k7m2/groups" {:name "Staff"}] (last (request))))))))))
+
+
+(deftest groups-of-a-directory-are-not-for-everyone
+  (async done
+         (with-graph [graphs.view/people] (signed-in (assoc ada :user/role :member) {:groups-enabled true :directory-enabled true}) done
+           (fn [_]
+             (is (not-any? #(= "/admin/groups" (:path %)) @asked))
+             (is (some #(= "/groups" (:path %)) @asked) "a member chooses from their own")))))
+
+
 (deftest groups-are-for-owners-where-they-are-used
   (async done
          (with-graph [graphs.view/people] (signed-in) done

@@ -525,6 +525,14 @@
           (is (= :not-in-group (add "ann" (apply str (repeat 200 "a"))))))))))
 
 
+;; Those of a directory are in the contract of athens.features.provisioning.
+(deftest choosing-a-group
+  (with-people
+    (fn [store]
+      (is (= [] (graph-access/groups-to-choose store "root")) "without a directory there are none")
+      (is (= :admin-required (refused #(graph-access/groups-to-choose store "ann")))))))
+
+
 (deftest leaving-a-group
   (with-group
     (fn [store uid graph]

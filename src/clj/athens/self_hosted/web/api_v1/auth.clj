@@ -104,6 +104,7 @@
                 :instance-features (instance-settings/parts store)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
                 :groups-enabled?   (some? (oidc/group-source config))
+                :directory-enabled? (oidc/directory? config)
                 :sign-up-enabled?  (single-sign-on/sign-up? (get-in config [:config :oidc]))
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)
                 :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
