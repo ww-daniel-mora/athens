@@ -1,5 +1,6 @@
 (ns athens.features.membership.core
-  "Changes who is here: the first account, invites, signing up, and taking an account away.
+  "Changes who is here: the first account, invites, signing up, and taking an account or a
+  graph away.
 
   A function takes the store first. The store has `:invite-ttl-days`, the days for which a
   new invite works. Each change happens completely or not at all. An email is sent after
@@ -331,3 +332,13 @@
                          (let [account (accounts/remove! tx actor-uid target-uid)]
                            (api-tokens/revoke-all! tx target-uid)
                            account)))
+
+
+(defn delete-graph!
+  "Deletes a graph and revokes every invite to it that nobody has used. See
+  `graph-access/delete!` for who can, and for what is refused. Returns nil."
+  [store actor-uid graph-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (graph-access/delete! tx graph-uid actor-uid)
+                         (queries/revoke-invites-to-graph! tx {:graph_uid graph-uid :now (now)})
+                         nil))

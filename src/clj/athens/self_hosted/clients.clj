@@ -101,6 +101,12 @@
         (send-serialized! channel event serialized-event)))))
 
 
+(defn disconnect-graph!
+  "Closes every connection to one graph."
+  [graph]
+  (run! (comp http/close key) (in-graph graph)))
+
+
 (defn disconnect-user!
   "Closes every connection of an account, or only those to one graph."
   ([user-uid]

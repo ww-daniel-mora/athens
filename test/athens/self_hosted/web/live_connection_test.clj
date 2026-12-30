@@ -7,6 +7,7 @@
     [athens.common-events.graph.composite         :as composite-ops]
     [athens.features.accounts.core :as accounts]
     [athens.features.api-tokens.core :as api-tokens]
+    [athens.features.graph-access.core            :as graph-access]
     [athens.features.records.core                 :as records]
     [athens.features.sign-in.core                 :as sign-in]
     [athens.lib.secrets.core                      :as secrets]
@@ -728,3 +729,36 @@
       (is (= 403 (status "GET" "/api/v1/admin/graphs" bob))))
     (testing "an owner is named only for a graph that lost its own"
       (is (= 409 (status "PUT" (str "/api/v1/admin/graphs/" uid "/owner") alice {:user "alice"}))))))
+
+
+(deftest deleting-a-graph
+  (let [alice                 (login "alice")
+        bob                   (login "bob")
+        {:keys [address uid]} (new-graph! bob "Work")
+        path                  (str "/api/v1/graphs/" uid)
+        other                 (new-graph! bob "Other")
+        titles                (fn [address] (map :title (:data (body (request "GET" (str address "api/v1/pages") bob nil)))))
+        write!                (fn [address title] (status "POST" (str address "api/v1/ops") bob {:ops [{:type "page/new" :title title}]}))
+        writer                {"Authorization" (str "Bearer " (:token/value (api-tokens/make! *store* "bob" {:access :write})))}]
+    (is (= 201 (status "POST" (str path "/people") bob {:email "alice@example.com"})))
+    (is (= 200 (status "PUT" (str path "/agents") bob {:access "write"})))
+    (is (= [200 200] (map write! [address (:address other)] ["Plans" "Kept"])))
+    (binding [*graph* address]
+      (let [guest     (join! "alice")
+            elsewhere (binding [*graph* "/"] (join! "alice"))]
+        (testing "is for an owner of it, and for no agent"
+          (is (= 403 (status "DELETE" path alice)))
+          (is (= 403 (status "DELETE" path nil nil writer)))
+          (is (= 401 (status "DELETE" path nil)))
+          (is (= 409 (status "DELETE" "/api/v1/graphs/first" alice))))
+        (testing "takes it from everyone at once, also where it is open"
+          (is (= 204 (status "DELETE" path bob)))
+          (is (eventually #(deref (:closed? guest))))
+          (is (not @(:closed? elsewhere)))
+          (is (= [404 404] (map #(status "GET" (str address "api/v1/pages") %) [alice bob])))
+          (is (= 404 (status "GET" (str address "api/v1/pages") nil nil writer)))
+          (is (= 404 (status "DELETE" path bob)))
+          (is (= [] (graph-access/to-erase *store*))))
+        (testing "leaves the other graphs"
+          (is (some #{"Kept"} (titles (:address other))))
+          (is (= 200 (write! (:address other) "More"))))))))

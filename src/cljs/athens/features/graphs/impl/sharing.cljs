@@ -1,5 +1,6 @@
 (ns ^:no-doc athens.features.graphs.impl.sharing
-  "Who is in a graph, what your agents may do there, and what an admin sees of all graphs.
+  "Who is in a graph, what your agents may do there, deleting it, and what an admin sees of
+  all graphs.
   Each change is made at once."
   (:require
     [athens.features.graphs.impl.known :as known]
@@ -127,6 +128,28 @@
   (fn [_ _]
     {::known/remember!        {:last "/"}
      ::known/replace-address! "/"}))
+
+
+;; Deleting
+
+(rf/reg-sub ::deleting? (fn [db _] (::deleting? db)))
+
+
+(rf/reg-event-fx
+  ::delete
+  (fn [{:keys [db]} [_ graph]]
+    (-> (ask db {:method     :delete
+                 :path       (path graph)
+                 :on-success [::left]
+                 :on-failure [::not-deleted]})
+        (assoc-in [:db ::deleting?] true))))
+
+
+(rf/reg-event-fx
+  ::not-deleted
+  (fn [{:keys [db]} [_ response]]
+    {:db       (dissoc db ::deleting?)
+     :dispatch [::refused response]}))
 
 
 ;; Agents

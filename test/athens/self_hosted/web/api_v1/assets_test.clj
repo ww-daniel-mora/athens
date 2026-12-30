@@ -12,7 +12,9 @@
     [athens.self-hosted.web.api-v1                   :as api-v1]
     [athens.self-hosted.web.assets                   :as web.assets]
     [clojure.java.io                                 :as io]
+    [clojure.string                                  :as str]
     [clojure.test                                     :as t :refer [deftest is testing]]
+    [cognitect.aws.client.api                        :as aws]
     [datascript.core                                 :as d])
   (:import
     (java.io
@@ -31,6 +33,7 @@
   (web.assets/make-store
     {:backend :disk
      :disk    {:base-path (str (Files/createTempDirectory "athens-test-assets" (make-array FileAttribute 0)) "/")}}
+    nil
     nil))
 
 
@@ -235,7 +238,7 @@
 (deftest files-on-the-disk-are-encrypted
   (let [base-path (str (Files/createTempDirectory "athens-test-assets" (make-array FileAttribute 0)) "/")
         key-of    "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
-        store     #(web.assets/make-store {:backend :disk :disk {:base-path base-path}} %)
+        store     #(web.assets/make-store {:backend :disk :disk {:base-path base-path}} % nil)
         served    (fn [store hash]
                     (let [{:keys [stream size]} (web.assets/fetch store hash)
                           text (slurp stream)]
@@ -256,3 +259,27 @@
       (let [file #(io/file base-path (subs % 0 2) (subs % 2 4) %)]
         (io/copy (file old) (file new))
         (is (thrown? java.security.GeneralSecurityException (web.assets/fetch encrypted new)))))))
+
+
+(deftest each-graph-has-its-own-files-in-a-bucket
+  (let [bucket (atom (sorted-map))
+        ;; Answers with two objects at a time, as a real one does with a thousand.
+        invoke (fn [_ {:keys [op] {object-key :Key :keys [Prefix Body]} :request}]
+                 (case op
+                   :HeadObject    (if (@bucket object-key) {} {:cognitect.anomalies/category :cognitect.anomalies/not-found})
+                   :PutObject     (do (swap! bucket assoc object-key (slurp Body)) {})
+                   :ListObjectsV2 {:Contents (into [] (comp (filter #(str/starts-with? % (str Prefix))) (map #(hash-map :Key %)) (take 2)) (keys @bucket))}
+                   :DeleteObject  (do (swap! bucket dissoc object-key) {})))
+        store  #(web.assets/make-store {:backend :s3 :s3 {:bucket "b"}} nil %)]
+    (with-redefs [aws/invoke invoke]
+      (let [[first-one one two] (map store [nil "graph-one" "graph-two"])
+            hash (web.assets/store! one (.getBytes "a picture"))]
+        (is (= [false true false] (map #(web.assets/exists? % hash) [first-one one two])))
+        (doseq [text ["b" "c"]] (web.assets/store! one (.getBytes text)))
+        (let [others [(web.assets/store! first-one (.getBytes "a picture")) (str "graph-two/" (web.assets/store! two (.getBytes "a picture")))]]
+          (testing "and only those of one are deleted, however many there are"
+            (web.assets/delete-all! one)
+            (is (= (set others) (set (keys @bucket)))))))
+      (testing "says so when some may be left"
+        (with-redefs [aws/invoke (fn [_ _] {:cognitect.anomalies/category :cognitect.anomalies/fault})]
+          (is (thrown? Exception (web.assets/delete-all! (store "graph-one")))))))))

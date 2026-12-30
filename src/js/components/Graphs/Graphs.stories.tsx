@@ -3,6 +3,7 @@ import * as React from 'react';
 import { expect, fn, screen, waitFor } from 'storybook/test';
 import { Flex } from '@chakra-ui/react';
 import { GraphAgents } from './GraphAgents';
+import { GraphDeletion } from './GraphDeletion';
 import { GraphForm } from './GraphForm';
 import { GraphLook } from './GraphLook';
 import { GraphInvite, GraphPeople, GraphPerson } from './GraphPeople';
@@ -168,5 +169,28 @@ export const ForAMember = meta.story({
     await userEvent.click(canvas.getByRole('button', { name: 'Leave this graph' }));
     await userEvent.click(canvas.getByRole('button', { name: 'Leave' }));
     await expect(people.onLeave).toHaveBeenCalled();
+  },
+});
+
+const onDelete = fn();
+
+export const Deletion = meta.story({
+  render: () => <GraphDeletion name="Garden notes" others={2} isDeleting={false} onDelete={onDelete} />,
+  play: async ({ canvas, userEvent }) => {
+    onDelete.mockClear();
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete this graph' }));
+    await expect(canvas.getByText(/You and the 2 others/)).toBeVisible();
+    const name = canvas.getByLabelText('Type Garden notes to delete it');
+    const button = canvas.getByRole('button', { name: 'Delete for good' });
+    await expect(button).toBeDisabled();
+    await userEvent.type(name, 'garden notes{Enter}');
+    await expect(button).toBeDisabled();
+    await expect(onDelete).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole('button', { name: 'Keep it' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete this graph' }));
+    await expect(canvas.getByLabelText('Type Garden notes to delete it')).toHaveValue('');
+    await userEvent.type(canvas.getByLabelText('Type Garden notes to delete it'), 'Garden notes');
+    await userEvent.click(canvas.getByRole('button', { name: 'Delete for good' }));
+    await expect(onDelete).toHaveBeenCalledTimes(1);
   },
 });

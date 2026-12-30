@@ -396,3 +396,53 @@
           (is (= [{:user/uid "bob" :user/display-name "Bob"}]
                  (:graph/owners (graph-access/name-owner! store "root" uid "bob"))))
           (is (= {"bob" :owner} (roles store "bob" uid))))))))
+
+
+(defn- delete!
+  [store user-uid graph-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (graph-access/delete! tx graph-uid user-uid)))
+
+
+(deftest deleting-a-graph
+  (with-people
+    (fn [store]
+      (let [uid   (shared! store "Secret plans")
+            other (shared! store "Other")]
+        (testing "is only for an owner of it, and never for the first graph"
+          (is (= :owner-required (refused #(delete! store "bob" uid))))
+          (is (= :not-found (refused #(delete! store "root" uid))) "an admin who is not in it")
+          (is (= :not-found (refused #(delete! store "ann" "nothing"))))
+          (is (= :first-graph (refused #(delete! store "root" graph-access/first-graph))))
+          (is (= :owner-required (refused #(delete! store "ann" graph-access/first-graph))))
+          (is (= [] (graph-access/to-erase store))))
+        (testing "takes it from everyone, and leaves their other graphs"
+          (is (nil? (delete! store "ann" uid)))
+          (is (= [["first" other] ["first" other]]
+                 (map #(mapv :graph/uid (graph-access/mine store %)) ["ann" "bob"])))
+          (is (= {"ann" :owner "bob" :member} (roles store "bob" other)))
+          (is (nil? (graph-access/ledger store uid "ann")))
+          (is (nil? (graph-access/agent-access store uid "ann"))))
+        (testing "leaves nothing of it for an admin either, and does not keep its name"
+          (is (= ["first" other] (mapv :graph/uid (graph-access/all store "root"))))
+          (is (= :not-found (refused #(graph-access/name-owner! store "root" uid "ann"))))
+          (is (= [] (rows store "SELECT * FROM graphs WHERE name = 'Secret plans'"))))
+        (testing "cannot be done twice"
+          (is (= :not-found (refused #(delete! store "ann" uid)))))
+        (testing "tells what there is to erase, the first deleted first, until it is erased"
+          (delete! store "ann" other)
+          (is (= [{:graph/uid uid :graph/ledger (str "athens-graph-" uid)}
+                  {:graph/uid other :graph/ledger (str "athens-graph-" other)}]
+                 (graph-access/to-erase store)))
+          (is (nil? (graph-access/erased! store uid)))
+          (is (= [other] (mapv :graph/uid (graph-access/to-erase store)))))))))
+
+
+(deftest erasing-is-only-for-a-deleted-graph
+  (with-people
+    (fn [store]
+      (let [uid (shared! store "Diary")]
+        (graph-access/erased! store uid)
+        (is (= "Diary" (:graph/name (second (graph-access/mine store "ann")))))
+        (delete! store "ann" uid)
+        (is (= [uid] (mapv :graph/uid (graph-access/to-erase store))))))))

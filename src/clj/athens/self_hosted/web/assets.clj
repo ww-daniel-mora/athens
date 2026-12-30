@@ -63,7 +63,11 @@
   (exists?
     [this hash]
     "True if a blob with this hash is already stored. Same `hash`-must-
-    already-be-validated contract as fetch."))
+    already-be-validated contract as fetch.")
+
+  (delete-all!
+    [this]
+    "Deletes every file of this store. Throws when some may be left."))
 
 
 (defn- sha256-hex
@@ -154,7 +158,13 @@
 
   (exists?
     [_ hash]
-    (.exists (io/file (blob-path base-path hash)))))
+    (.exists (io/file (blob-path base-path hash))))
+
+
+  (delete-all!
+    [_]
+    ;; What is in a folder comes after it, so from the end each folder is empty.
+    (run! io/delete-file (reverse (filter #(.exists ^File %) (file-seq (io/file base-path)))))))
 
 
 ;; S3-compatible backend (opt-in) - any endpoint speaking the S3 API:
@@ -204,56 +214,75 @@
 
 
 (defn- s3-object-exists?
-  [client bucket hash]
-  (not (s3-anomaly? (aws/invoke client {:op :HeadObject :request {:Bucket bucket :Key hash}}))))
+  [client bucket object-key]
+  (not (s3-anomaly? (aws/invoke client {:op :HeadObject :request {:Bucket bucket :Key object-key}}))))
+
+
+(defn- s3-done!
+  "The answer, or an exception when the service did not do what was asked."
+  [what resp]
+  (when (s3-anomaly? resp)
+    (throw (ex-info (str "S3 asset " what " failed") resp)))
+  resp)
 
 
 (defrecord S3AssetStore
-  [client bucket]
+  [client bucket prefix]
 
   AssetStore
 
   (store!
     [_ bs]
     (let [hash (sha256-hex bs)]
-      (when-not (s3-object-exists? client bucket hash)
-        (let [resp (aws/invoke client {:op      :PutObject
-                                       :request {:Bucket bucket :Key hash :Body (io/input-stream bs)}})]
-          (when (s3-anomaly? resp)
-            (throw (ex-info "S3 asset upload failed" resp)))))
+      (when-not (s3-object-exists? client bucket (str prefix hash))
+        (s3-done! "upload" (aws/invoke client {:op      :PutObject
+                                               :request {:Bucket bucket :Key (str prefix hash) :Body (io/input-stream bs)}})))
       hash))
 
 
   (fetch
     [_ hash]
-    (let [resp (aws/invoke client {:op :GetObject :request {:Bucket bucket :Key hash}})]
+    (let [resp (aws/invoke client {:op :GetObject :request {:Bucket bucket :Key (str prefix hash)}})]
       (when-not (s3-anomaly? resp)
         {:stream (:Body resp) :size (:ContentLength resp)})))
 
 
   (exists?
     [_ hash]
-    (s3-object-exists? client bucket hash)))
+    (s3-object-exists? client bucket (str prefix hash)))
+
+
+  (delete-all!
+    [_]
+    ;; An answer has 1000 objects at most, and those that it had are gone the next time.
+    (loop []
+      (let [objects (:Contents (s3-done! "listing" (aws/invoke client {:op      :ListObjectsV2
+                                                                       :request {:Bucket bucket :Prefix prefix}})))]
+        (when (seq objects)
+          (doseq [object objects]
+            (s3-done! "deletion" (aws/invoke client {:op      :DeleteObject
+                                                     :request {:Bucket bucket :Key (:Key object)}})))
+          (recur))))))
 
 
 (defn make-store
-  "Constructs the configured AssetStore once, at boot - see
-  components/web.clj, which threads the single instance into both
-  web.api-v1.assets' own routes and graph-api's :asset/create existence
-  guard. Defaults to :disk (zero extra services) - matches this project's
+  "Constructs the configured AssetStore of one graph - see components/graphs.clj.
+  Both web.api-v1.assets' own routes and graph-api's :asset/create existence guard
+  use it. `folder` is a name for the files of this graph, so that no other graph finds
+  them. It is nil for the first graph, whose files are beside those folders. Defaults to :disk (zero extra services) - matches this project's
   existing docker-compose topology and is the right default for the
   common case; :s3 is opt-in, see helm/athens for the Garage subchart.
 
   `encryption-key`, as in the configuration, encrypts the files on the disk, also those
   that are there already. The S3 service has its own encryption."
-  [{:keys [backend disk s3] :as _assets-config} encryption-key]
+  [{:keys [backend disk s3] :as _assets-config} encryption-key folder]
   (case (keyword (or backend :disk))
-    :disk (let [base-path (:base-path disk "/srv/athens/assets/")
+    :disk (let [base-path (str (:base-path disk "/srv/athens/assets/") (when folder (str folder "/")))
                 key       (encryption/purpose-key encryption-key "files")]
             (when key
               (encrypt-files! base-path key))
             (->DiskAssetStore base-path key))
-    :s3   (->S3AssetStore (make-s3-client s3) (:bucket s3))))
+    :s3   (->S3AssetStore (make-s3-client s3) (:bucket s3) (when folder (str folder "/")))))
 
 
 ;; Route-layer helpers - the actual HTTP routes (upload/serve) live in
