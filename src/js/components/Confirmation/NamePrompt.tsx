@@ -71,7 +71,7 @@ export const NamePrompt = ({
                 colorPalette="highlight"
                 disabled={!trimmed}
                 onClick={submit}>
-                {submitText || 'Save'}
+                {submitText}
               </Button>
             </ButtonGroup>
           </Dialog.Footer>

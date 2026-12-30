@@ -96,7 +96,7 @@
         (is (some? (.querySelector el ".pinned-query .loading-lines"))))
       (testing "does not say that nothing matches"
         (is (some? (.querySelector el ".pinned-query")))
-        (is (not (re-find #"All caught up" (.-textContent el)))))
+        (is (not (re-find #"Nothing matches" (.-textContent el)))))
       (finally
         (graph/on-missing! (constantly false))
         (rdom/unmount root)

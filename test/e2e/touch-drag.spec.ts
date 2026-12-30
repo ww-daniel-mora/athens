@@ -102,7 +102,7 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
   await editor.click();
   await editor.pressSequentially('/query');
   await page.getByRole('button', { name: 'Query', exact: true }).click();
-  await chooseOption(page, 'entity-type', `[[${typeName}]]`);
+  await chooseOption(page, 'entity-type', typeName);
   await chooseOption(page, 'group-by', stage);
   await chooseOption(page, 'layout', 'board');
 

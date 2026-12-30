@@ -75,7 +75,7 @@ test('the address of a block shows that it is loading, and then the block', asyn
   questions.answer();
   await expect(main(later).getByText('what is on it', { exact: true }).first()).toBeVisible();
   await later.goto('/#/page/no-such-block');
-  await expect(later.getByText(/not found|doesn't exist|couldn't find/i).first()).toBeVisible();
+  await expect(later.getByText('Nothing is here')).toBeVisible();
 });
 
 test('without a connection a page says that it is not on this device', async ({ page, context }) => {
@@ -102,7 +102,7 @@ test('a page that is deleted before its blocks are here comes back whole', async
   await later.goto(`/#/page-t/${encodeURIComponent(title)}`);
   await expect(lines(later)).toBeVisible();
   await later.getByRole('button', { name: 'Page menu' }).first().click();
-  await later.getByRole('menuitem', { name: 'Delete Page' }).click();
+  await later.getByRole('menuitem', { name: 'Delete page' }).click();
   const pages = () => later.evaluate(title => (window as any).__ATHENS_BEHAVIOR__.snapshot(title)
     .map((p: any) => p.children.map((block: any) => block.string)), title);
   expect(await pages()).toHaveLength(1);

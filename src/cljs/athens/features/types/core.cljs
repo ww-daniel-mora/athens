@@ -153,6 +153,15 @@
     nil))
 
 
+(defn page-slots
+  "Returns the names of the properties of the page `title` that `page-section` with
+  `:type` draws, so that nobody shows them twice. Returns nil when the page is not a
+  type. A view follows the answer."
+  [title]
+  (when (types-db/type-page-reactive? title)
+    [types-db/properties-key]))
+
+
 (defn- menu-item
   [value on-click text]
   [:> MenuItem {:value value :onClick on-click}

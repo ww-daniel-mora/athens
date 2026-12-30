@@ -360,7 +360,11 @@
       (is (str/includes? text "Property kind"))
       (is (str/includes? text "Complete value"))))
   (testing "is nil for another kind"
-    (is (nil? (types/page-section :block "Zine")))))
+    (is (nil? (types/page-section :block "Zine"))))
+  (testing "names the properties that it draws"
+    (is (= [":type/properties"] (types/page-slots "Zine"))))
+  (testing "names none for a page that is not a type"
+    (is (nil? (types/page-slots "Home")))))
 
 
 (defn- entry

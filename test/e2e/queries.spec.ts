@@ -34,7 +34,7 @@ const setUpType = async (page: Page) => {
   const stage = `Stage${id}`;
   await createType(page, typeName, [stage]);
   await createPage(page, 'queries-e2e-' + id);
-  return { typeName, stage, entityType: `[[${typeName}]]` };
+  return { typeName, stage };
 };
 
 const openQueryCreation = async (page: Page) => {
@@ -121,15 +121,15 @@ test('/query creates a real query block, not a blank/broken one', async ({ page 
 });
 
 test('the entity-type picker lists the types that blocks have, not every type there is', async ({ page }) => {
-  const { typeName, entityType } = await setUpType(page);
-  const option = page.getByRole('option', { name: entityType, exact: true });
+  const { typeName } = await setUpType(page);
+  const option = page.getByRole('option', { name: typeName, exact: true });
 
   // One listed type, so that a list still empty cannot pass for one without it.
   const other = await setUpType(page);
   await createTypedBlock(page, other.typeName, 'an item to list', 'alpha');
   await openQueryCreation(page);
   await entityTypeInput(page).click();
-  await expect(page.getByRole('option', { name: other.entityType, exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: other.typeName, exact: true })).toBeVisible();
   await expect(option).toHaveCount(0);
 
   await createPage(page, 'queries-e2e-' + stamp());
@@ -141,11 +141,11 @@ test('the entity-type picker lists the types that blocks have, not every type th
 
 test('picking a real entity type and board layout renders real per-property columns, not the empty-state prompt', async ({ page }) => {
   test.setTimeout(60000);
-  const { typeName, stage, entityType } = await setUpType(page);
+  const { typeName, stage } = await setUpType(page);
   await createTypedBlock(page, typeName, 'an item with a stage', 'alpha');
   await openQueryCreation(page);
 
-  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, entityTypeInput, typeName);
   await expect(page.locator('main').getByText('Pick an entity type above to get started.')).toHaveCount(0);
 
   // The item's Stage value makes Stage one of the properties the group-by
@@ -156,14 +156,19 @@ test('picking a real entity type and board layout renders real per-property colu
 
   await expect(page.locator('main').getByText('No properties to group or list by yet.')).toHaveCount(0);
   await expect(page.locator('main .board-el')).toBeVisible();
+
+  // The sentence has the settings in words, so the names of the code show nowhere.
+  await expect(sortByInput(page)).toHaveValue('creation time');
+  await expect(sortDirectionInput(page)).toHaveValue('newest first');
+  await expect(page.locator('main').getByText(/athens\/query|:entity\/type/)).toHaveCount(0);
 });
 
 test('a board card opens in the right sidebar from its context menu', async ({ page }) => {
   test.setTimeout(60000);
-  const { typeName, stage, entityType } = await setUpType(page);
+  const { typeName, stage } = await setUpType(page);
   await createTypedBlock(page, typeName, 'a card with a menu', 'alpha');
   await openQueryCreation(page);
-  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, entityTypeInput, typeName);
   await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
 
@@ -188,11 +193,11 @@ test('the None column does not appear when every entity already has the group-by
   // in the result set actually lacked the property - a single item with a
   // Stage, grouped by Stage, is exactly this case: nothing is missing the
   // property, so no None column should render at all.
-  const { typeName, stage, entityType } = await setUpType(page);
+  const { typeName, stage } = await setUpType(page);
   await createTypedBlock(page, typeName, 'an item that has a stage', 'alpha');
   await openQueryCreation(page);
 
-  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, entityTypeInput, typeName);
   await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
 
@@ -265,13 +270,13 @@ test('dragging a column header reorders columns, and the order survives a reload
 
 
 const dragColumnHeaderTest = async (page: Page) => {
-  const { typeName, stage, entityType } = await setUpType(page);
+  const { typeName, stage } = await setUpType(page);
   await createTypedBlock(page, typeName, 'reorder item alpha', 'alpha');
   await createTypedBlock(page, typeName, 'reorder item beta', 'beta');
   await createTypedBlock(page, typeName, 'reorder item gamma', 'gamma');
 
   await openQueryCreation(page);
-  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, entityTypeInput, typeName);
   await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
   await page.locator('main .board-el').waitFor();
@@ -349,10 +354,10 @@ test('Tab right after opening a field moves on, however slowly the screen redraw
 test('a query block is deleted from its menu by touch', async ({ page, hasTouch }) => {
   test.skip(!hasTouch, 'a keyboard deletes it with Backspace, below');
   test.setTimeout(60000);
-  const { typeName, stage, entityType } = await setUpType(page);
+  const { typeName, stage } = await setUpType(page);
   await createTypedBlock(page, typeName, 'an item for the board to delete', 'alpha');
   await openQueryCreation(page);
-  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, entityTypeInput, typeName);
   await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
   await page.locator('main .board-el').waitFor();
@@ -367,17 +372,17 @@ test('a query block is deleted from its menu by touch', async ({ page, hasTouch 
 test('Backspace deletes each field character by character, defaults included, then deletes the block', async ({ page, hasTouch }) => {
   test.skip(hasTouch, 'on a touch screen the menu deletes it, above');
   test.setTimeout(60000);
-  const { typeName, stage, entityType } = await setUpType(page);
+  const { typeName, stage } = await setUpType(page);
   await createTypedBlock(page, typeName, 'an item for the backspace-delete board', 'alpha');
   await openQueryCreation(page);
 
-  await selectComboboxOption(page, entityTypeInput, entityType);
+  await selectComboboxOption(page, entityTypeInput, typeName);
   await selectComboboxOption(page, groupByInput, stage);
   await selectComboboxOption(page, layoutInput, 'board');
   await page.locator('main .board-el').waitFor();
 
   // sort-by/sort-direction are deliberately left untouched (still at
-  // their defaults, ":create/time"/"desc"). Wait for the focus after each Tab:
+  // their defaults, "creation time" and "newest first"). Wait for the focus after each Tab:
   // a field shows its value whether or not it has the focus.
   await entityTypeInput(page).click();
   await expect(entityTypeInput(page)).toBeFocused();
@@ -397,8 +402,8 @@ test('Backspace deletes each field character by character, defaults included, th
   await deleteDisplayedText(page, groupByInput);
   await page.keyboard.press('Backspace');
   await expect(sortDirectionInput(page)).toBeFocused();
-  await expect(sortDirectionInput(page)).toHaveValue('desc');
-  await expect(entityTypeInput(page)).toHaveValue(entityType);
+  await expect(sortDirectionInput(page)).toHaveValue('newest first');
+  await expect(entityTypeInput(page)).toHaveValue(typeName);
   await expect(layoutInput(page)).toHaveValue('board');
   // Clearing group-by (a grouping key) also retriggers board-el's own
   // query-data/columns recompute, not just group-by's own input value -
@@ -409,18 +414,18 @@ test('Backspace deletes each field character by character, defaults included, th
   // user's own inter-key latency never gets close to this.
   await page.waitForTimeout(200);
 
-  // sort-direction's own starting text ("desc") is just this field's
+  // sort-direction's own starting text ("newest first") is just this field's
   // displayed text, deleted character by character exactly like a real
   // value - it's not a display-time fallback standing in for an unset
   // property, it's a real value athens.features.queries.core/make!
   // wrote the moment this query block was created. Proof: sort-direction
-  // itself now reads truly blank, not "desc" again - there's no merge
+  // itself now reads truly blank, not "newest first" again - there's no merge
   // fallback left to silently re-supply it once the real property is
   // gone.
   await deleteDisplayedText(page, sortDirectionInput);
   await page.keyboard.press('Backspace');
   await expect(sortByInput(page)).toBeFocused();
-  await expect(sortByInput(page)).toHaveValue(':create/time');
+  await expect(sortByInput(page)).toHaveValue('creation time');
   await expect(sortDirectionInput(page)).toHaveValue('');
 
   await deleteDisplayedText(page, sortByInput);
@@ -435,7 +440,7 @@ test('Backspace deletes each field character by character, defaults included, th
   await deleteDisplayedText(page, layoutInput);
   await page.keyboard.press('Backspace');
   await expect(entityTypeInput(page)).toBeFocused();
-  await expect(entityTypeInput(page)).toHaveValue(entityType);
+  await expect(entityTypeInput(page)).toHaveValue(typeName);
   // Clearing layout also flips board-el's own layout branch (the board
   // <-> table view itself, not just this field's value) - same settle
   // reasoning as group-by above.
@@ -497,7 +502,7 @@ test('a query block on a phone', async ({ page, hasTouch }) => {
   await createPage(page, 'queries-e2e-' + id);
   await openQueryCreation(page);
   await page.setViewportSize({ width: 390, height: 844 });
-  await selectComboboxOption(page, entityTypeInput, `[[${typeName}]]`);
+  await selectComboboxOption(page, entityTypeInput, typeName);
   await selectComboboxOption(page, groupByInput, stage);
 
   // One condition.
@@ -528,15 +533,6 @@ test('a query block on a phone', async ({ page, hasTouch }) => {
   await press(layoutInput(page));
   await expect(page.getByRole('option')).toHaveText(['table', 'board', 'list']);
   await page.keyboard.press('Escape');
-
-  // The query's own property rows leave their values room to be read.
-  const values = await main.locator('.block-body:has(> .prop-name) > div:has(span.block)').evaluateAll(
-    els => els.map(el => el.getBoundingClientRect()).map(b => ({ width: b.width, right: b.right })));
-  expect(values.length).toBeGreaterThan(3);
-  for (const value of values) {
-    expect(value.width).toBeGreaterThanOrEqual(64);
-    expect(value.right).toBeLessThanOrEqual(390);
-  }
 
   // Table: the condition leaves one row.
   const table = main.locator('.query-table-scroller');

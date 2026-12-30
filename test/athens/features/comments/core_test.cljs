@@ -16,6 +16,7 @@
     [athens.features.comments.core        :as comments]
     [athens.features.graph.core           :as graph]
     [athens.features.records.core         :as records]
+    [athens.features.right-sidebar.core   :as right-sidebar]
     [athens.features.session.core         :as session]
     [athens.router]
     [athens.screen                        :as screen]
@@ -779,6 +780,12 @@
         (reset! wide false)
         (is (= 0 (comments/rail-width)))
         (reset! wide true))
+      (testing "needs none while an open right sidebar takes its room"
+        (doseq [[window open? width] [[1360 false 320] [1360 true 0] [1600 true 0] [1650 true 320]]]
+          (with-redefs [right-sidebar/open?  (constantly open?)
+                        right-sidebar/width  (constantly 32)
+                        screen/matches?      #(<= (js/parseInt (second (re-find #"min-width: (\d+)px" %))) window)]
+            (is (= width (comments/rail-width)) (str window " " open?)))))
       (testing "needs none while conversations are hidden"
         (comments/toggle!)
         (is (= 0 (comments/rail-width)))

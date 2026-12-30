@@ -21,6 +21,7 @@
     [athens.features.comments.impl.events :as events]
     [athens.features.comments.impl.panel :as panel]
     [athens.features.comments.impl.threads :as threads]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.screen :as screen]
     [re-frame.core :as rf]))
 
@@ -73,11 +74,24 @@
                      :onOpen        #(rf/dispatch [::events/reveal])}]))
 
 
+(def ^:private room
+  "The least width in pixels, without the right sidebar, that has room for the margin."
+  1100)
+
+
+(defn- room?
+  "Checks whether the page keeps a readable width beside the margin. The right sidebar
+  takes its share of the window first."
+  []
+  (let [share (if (right-sidebar/open?) (right-sidebar/width) 0)]
+    (screen/matches? (str "(min-width: " (js/Math.ceil (/ room (- 1 (/ share 100)))) "px)"))))
+
+
 (defn rail-width
   "Returns the width in pixels that the margin with conversations needs now. It is
   0 when there is no margin:
 
-  - the window is narrower than 1100px
+  - the window is narrower than 1100px, not counting an open right sidebar
   - conversations are hidden
   - this Athens has no comments
   - the page is the list of all pages or the graph
@@ -87,7 +101,7 @@
   (if (and (enabled?)
            (not (#{:pages :graph} @(rf/subscribe [:current-route/name])))
            (shown?)
-           (screen/matches? "(min-width: 1100px)"))
+           (room?))
     RAIL_WIDTH
     0))
 

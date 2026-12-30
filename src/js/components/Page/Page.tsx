@@ -2,7 +2,7 @@ import { forwardRef } from 'react';
 import {
   chakra,
   Button,
-  Separator,
+  ButtonGroup,
   Center,
   Heading,
   Text,
@@ -268,14 +268,16 @@ export const PageFooter = forwardRef((props, ref) => {
   );
 });
 
-export const PageNotFound = ({ title, onClickHome, children }) => {
-  return <Center height="var(--app-height)" gap="1rem" flexDirection="column">
-    <Heading>404: {title ? `${title} not found`
-      : `Page not found`}</Heading>
-    {onClickHome
-      ? <Button onClick={onClickHome}>Return home</Button>
-      : <Button as="a" href="/">Return home</Button>}
-    {children && (<><Separator />{children}</>)}
+export const PageNotFound = ({ title, onCreate, onSeeAllPages }) => {
+  return <Center height="var(--app-height)" gap="1rem" px={4} flexDirection="column" textAlign="center">
+    <Heading>{title ? `There is no page “${title}”` : 'Nothing is here'}</Heading>
+    <Text color="foreground.secondary" textWrap="balance">
+      {title ? 'It may have another name now, or someone deleted it.' : 'Someone may have deleted this page or block.'}
+    </Text>
+    <ButtonGroup>
+      {onCreate && <Button onClick={onCreate}>Create this page</Button>}
+      <Button variant={onCreate ? 'ghost' : undefined} onClick={onSeeAllPages}>See all pages</Button>
+    </ButtonGroup>
   </Center>
 }
 

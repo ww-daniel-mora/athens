@@ -351,7 +351,7 @@ test('cmd+alt+M starts a comment on the block being edited', async ({ page }) =>
   await expect(commentContent(page, 'reached without the mouse')).toBeVisible();
 });
 
-test('block text stays clear of the comments rail, with and without the right sidebar', async ({ page }) => {
+test('block text stays clear of the comments rail, which makes way for the right sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await saveLastBlockAndEnter(page, 'long enough to reach the far edge of the page '.repeat(6));
   const rail = page.getByRole('complementary', { name: 'Comments' });
@@ -368,10 +368,16 @@ test('block text stays clear of the comments rail, with and without the right si
     await clear();
   }
 
-  // The sidebar takes its share of the page, and the rail moves in with it.
+  // The sidebar takes its share of the page. The text keeps the rest, unless the
+  // window has room for the rail as well.
+  const alone = (await block.boundingBox())!.width;
   await page.getByRole('button', { name: 'Page menu' }).first().click();
-  await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+  await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
   const sidebar = page.locator('#right-sidebar');
+  await expect(sidebar.getByRole('button', { name: 'Remove from sidebar' })).toBeVisible();
+  await expect(rail).toHaveCount(0);
+  expect((await block.boundingBox())!.width).toBeGreaterThan(alone * 0.7);
+  await page.setViewportSize({ width: 1700, height: 800 });
   await clear();
   await expect(async () =>
     expect(await rightOf(rail)).toBeLessThanOrEqual((await sidebar.boundingBox())!.x + 1)).toPass();

@@ -266,10 +266,20 @@ export const waitForPageNavigation = async (page: Page, title: string) => {
     await page.locator(`${pageTitleLocator}:has-text("${title}")`).waitFor();
 }
 
+const titlePattern = (title: string) =>
+    new RegExp(`^(Create page)?${title.trim().replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/\s+/g, '\\s+')}$`);
+
 export const createPage = async (page: Page, title: string) => {
     await inputInAthena(page, title);
+    // Pages that have the title in theirs are above it.
+    const row = page.locator('.athena-modal button').filter({ hasText: titlePattern(title) }).first();
+    await expect(async () => {
+        if (await row.getAttribute('data-active', { timeout: 1_000 }) === null) {
+            await page.press(athenaInputFieldLocator, 'ArrowDown');
+        }
+        await expect(row).toHaveAttribute('data-active', 'true', { timeout: 100 });
+    }).toPass({ intervals: [0] });
 
-    // Press Enter
     await Promise.all([
         page.press(athenaInputFieldLocator, 'Enter'),
         page.waitForNavigation()
@@ -287,7 +297,7 @@ export const deleteCurrentPage = async (page: Page) => {
     const currentTitle = page.locator('h1.page-title').first();
     const previousTitle = (await currentTitle.innerText()).trim();
     await currentTitle.getByRole('button', { name: 'Page menu' }).click();
-    await page.getByRole('menuitem', { name: 'Delete Page' }).click();
+    await page.getByRole('menuitem', { name: 'Delete page' }).click();
     // Deletion dispatches a graph transaction and then navigates away. Do
     // not let the next test start writing to the shared e2e backend while
     // that transaction is still in flight.
@@ -312,7 +322,7 @@ export const openCurrentPageInSidebar = async (page: Page, title: string) => {
     // be the first one.
     await expect(page.locator(pageTitleLocator).first()).toHaveText(title);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+    await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
     await expect(page.locator('#right-sidebar').getByText(title).first()).toBeAttached();
     await waitForRemoteIdle(page);
 };

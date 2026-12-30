@@ -188,7 +188,7 @@ const createFixtures = async (page: Page) => {
     await editor.click();
     await editor.pressSequentially('/query');
     await page.getByRole('button', { name: 'Query', exact: true }).click();
-    await chooseOption(page, 'entity-type', `[[${TYPE}]]`);
+    await chooseOption(page, 'entity-type', TYPE);
     await chooseOption(page, 'group-by', PROPERTY);
 
     await createPage(page, SEEDED_PAGE);
@@ -298,7 +298,7 @@ const states: State[] = [
             // Opening a page in the sidebar also opens the drawer, and gives
             // it content.
             await page.getByRole('button', { name: 'Page menu' }).first().click();
-            await page.getByRole('menuitem', { name: 'Open in Sidebar' }).click();
+            await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
             const drawer = page.locator('#right-sidebar');
             await expect(drawer.getByText('grandchild block').first()).toBeVisible();
             return [drawer];
