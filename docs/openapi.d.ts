@@ -437,6 +437,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/graphs/{uid}/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Let a group of single sign-on use a graph. For an owner of it
+         * @description Everyone in the group can then read and change everything in the graph, for as long as they are in the group. You must be in the group yourself, or be an admin. Athens knows who is in a group from when each person last signed in, for seven days.
+         */
+        post: operations["addGroupToGraph"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/graphs/{uid}/groups/{group}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End that a group can use a graph. For an owner of it
+         * @description Whoever is in the graph only through this group is out at once, also where they have it open.
+         */
+        delete: operations["removeGroupFromGraph"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/graphs/{uid}/people": {
         parameters: {
             query?: never;
@@ -476,6 +516,26 @@ export interface paths {
         head?: never;
         /** Make someone in a graph an owner or a member. For an owner of it */
         patch: operations["changeRoleInGraph"];
+        trace?: never;
+    };
+    "/api/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The groups of single sign-on that you are in, by name
+         * @description As the provider said when you last signed in, for seven days. None when this Athens does not use groups.
+         */
+        get: operations["listMyGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/links": {
@@ -810,6 +870,8 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Account: {
+            /** @description Whether a group of single sign-on makes them an admin. They are one for as long as they are in it. */
+            adminByGroup: boolean;
             /**
              * @description How this person signs in.
              * @enum {string}
@@ -918,10 +980,20 @@ export interface components {
             agentAccess: "none" | "read" | "write";
             /** @enum {string} */
             color: "blue" | "purple" | "green" | "red" | "teal" | "brown";
+            /** @description The groups of single sign-on that can use it. Only an owner sees this. */
+            groups?: {
+                name: string;
+                /** @description How many people here are in the group, as far as Athens knows. */
+                people: number;
+                /** @description Names the group in this graph. */
+                uid: string;
+            }[];
             name: string;
             /** @description Everyone who is in it, you too. All of them can read and change everything in it. */
             people: {
                 displayName: string;
+                /** @description Which of `groups` the person is in. Only an owner sees this. */
+                fromGroups?: string[];
                 /** @enum {string} */
                 role: "owner" | "member";
                 uid: string;
@@ -942,6 +1014,10 @@ export interface components {
             /** @description None when the last one has no account any more. */
             owners: components["schemas"]["User"][];
             uid: string;
+        };
+        Group: {
+            /** @description As the provider writes it. */
+            name: string;
         };
         Instance: {
             /** @description How each service that runs a model meets a small request from this server: `answers`, `refusesKey` for its key or the lack of one, `noAnswer`, or `off` when none is set up. `answers` does not show that its model works. Without them the rest of Athens works. */
@@ -1037,6 +1113,8 @@ export interface components {
              * @enum {string}
              */
             access?: "read" | "write";
+            /** @description Whether a group of single sign-on makes them an admin. They are one for as long as they are in it. */
+            adminByGroup: boolean;
             /**
              * @description How this person signs in.
              * @enum {string}
@@ -1274,6 +1352,8 @@ export interface components {
             text: string;
         };
         Session: {
+            /** @description Whether that service says what groups people are in. */
+            groupsEnabled: boolean;
             instanceFeatures: components["schemas"]["Features"];
             /** @description Whether people can sign in with another service. */
             oidcEnabled: boolean;
@@ -3091,6 +3171,168 @@ export interface operations {
             };
         };
     };
+    addGroupToGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    /** @description The name of the group, exactly as the provider writes it. */
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Graph"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeGroupFromGraph: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+                /** @description The `uid` of the group in this graph. */
+                group: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Graph"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This does not go together with how things are now. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     addPersonToGraph: {
         parameters: {
             query?: never;
@@ -3317,6 +3559,73 @@ export interface operations {
             };
             /** @description This does not go together with how things are now. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listMyGroups: {
+        parameters: {
+            query?: {
+                /** @description How many items to answer with, at most. */
+                limit?: number;
+                /** @description The `nextCursor` of the answer before this one. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Group"][];
+                        meta: {
+                            /** @description Asks for what follows. Null at the end of the list. */
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

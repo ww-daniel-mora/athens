@@ -126,19 +126,22 @@
 (defn start
   "Returns the session of an account that just signed in, for the `:session` of a response.
   It holds nothing of the session before, and `with-sessions` gives it a new token. The
-  old token is worth nothing from then on."
-  [account]
-  (with-meta {:user/uid (:user/uid account)}
-    {:recreate true}))
+  old token is worth nothing from then on. With `days`, `signed-in` takes it for that many
+  days at most."
+  ([account]
+   (with-meta {:user/uid (:user/uid account)}
+     {:recreate true}))
+  ([account days]
+   (assoc (start account) :session/ends-at (str (.plus ^Instant (now) (Duration/ofDays days))))))
 
 
 ;; Who is asking
 
 (defn signed-in
   "Returns the account of a session, as it is now. Returns nil for a session that nobody
-  signed in to, and when the account was taken away."
-  [store session]
-  (when-let [uid (:user/uid session)]
+  signed in to, for one that is over, and when the account was taken away."
+  [store {:session/keys [ends-at] :user/keys [uid]}]
+  (when (and uid (or (nil? ends-at) (.isBefore ^Instant (now) (Instant/parse ends-at))))
     (accounts/active store uid)))
 
 

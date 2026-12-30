@@ -128,3 +128,20 @@
                                           (is (empty? (filter #(re-find #"Invite" (stage/text %)) (stage/all el "button"))))
                                           (is (re-find #"open a graph that you own" (stage/text el))))
                                         (js/Promise.resolve)))))))))))))
+
+
+(deftest an-admin-through-a-group
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (stage/drawn
+               [view/card nil]
+               (fn [el]
+                 (-> (stage/answer! "/admin/users"
+                                    [{:user/uid "u-di3" :user/display-name "Di" :user/email "di@athens.test" :user/role :admin
+                                      :user/status :active :user/admin-by-group true}])
+                     (.then (fn []
+                              (is (re-find #"Diadmin through a group" (stage/text el)))
+                              (is (true? (.-disabled (selects el "Role for Di"))))
+                              (is (= 1 (count (stage/named el "button" "Revoke")))))))))))))

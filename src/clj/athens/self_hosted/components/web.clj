@@ -4,6 +4,7 @@
     [athens.common-events.schema           :as schema]
     [athens.features.accounts.core         :as accounts]
     [athens.features.graph-access.core     :as graph-access]
+    [athens.features.provider-groups.core  :as provider-groups]
     [athens.features.sign-in.core          :as sign-in]
     [athens.features.single-sign-on.core   :as single-sign-on]
     [athens.lib.logging.core               :as log]
@@ -12,6 +13,7 @@
     [athens.self-hosted.clients            :as clients]
     [athens.self-hosted.components.graphs  :as graphs]
     [athens.self-hosted.components.metrics :as metrics]
+    [athens.self-hosted.components.oidc    :as oidc]
     [athens.self-hosted.directory          :as directory]
     [athens.self-hosted.health             :as health]
     [athens.self-hosted.tracing            :as tracing]
@@ -40,6 +42,10 @@
   (:import
     (java.net
       URI)
+    (java.util.concurrent
+      Executors
+      ScheduledExecutorService
+      TimeUnit)
     (org.slf4j
       MDC)))
 
@@ -464,7 +470,8 @@
                             (single-sign-on/routes secure-store oidc {:issuer   issuer
                                                                       ;; A text such as "false" lets nobody in.
                                                                       :sign-up? (true? allow-sign-up?)
-                                                                      :welcome! directory/welcome!}))
+                                                                      :welcome! directory/welcome!
+                                                                      :remember-groups! directory/remember-groups!}))
                           (web.errors/wrap-unavailable
                             (make-graphs-handler api secure-store (:read-access-token oidc) graphs
                                                  #(let [{:keys [ws api]} (graph-handler %)]
@@ -484,8 +491,31 @@
         (wrap-security-headers (-> config :config :athens-debug boolean)))))
 
 
+(defn- use-groups!
+  "What the configuration says of groups counts from the start of the server."
+  [config secure-store]
+  (let [on?                   (some? (oidc/groups-claim config))
+        {:keys [admin-group]} (-> config :config :oidc)]
+    (when (and admin-group (not on?))
+      (log/warn "The setting :admin-group of :oidc does nothing without :groups-claim."))
+    (provider-groups/configure! secure-store {:on? on? :admin-group admin-group})))
+
+
+(defn- start-closing-ended!
+  "Looks every minute for connections of people who may not be there any more. Returns what
+  to shut down to end that."
+  []
+  (doto (Executors/newSingleThreadScheduledExecutor)
+    (.scheduleWithFixedDelay (fn []
+                               ;; One that throws would be the last.
+                               (try (clients/disconnect-ended!)
+                                    (catch Exception ex
+                                      (log/warn "Could not look for ended connections." {:error (.getName (class ex))}))))
+                             1 1 TimeUnit/MINUTES)))
+
+
 (defrecord WebServer
-  [config httpkit metrics-httpkit graphs metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit closing-ended graphs metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 
@@ -504,9 +534,12 @@
         (when (and (not (accounts/any? secure-store))
                    (not (-> config :config :bootstrap-token)))
           (log/warn "No accounts exist yet. To create the first (admin) account, POST /api/v1/auth/bootstrap with bootstrap-token:" sign-in/process-setup-token))
+        (use-groups! config secure-store)
         ;; Beside the start, as Fluree can take long for it.
         (future (erase-deleted! graphs secure-store))
-        (cond-> (assoc component :httpkit
+        (cond-> (assoc component
+                       :closing-ended (start-closing-ended!)
+                       :httpkit
                        (http/run-server (make-handler component)
                                         ;; An address holds the title of a page, or a place in a list.
                                         (merge {:max-line 65536} (-> config :config :http))))
@@ -527,9 +560,10 @@
   (stop
     [component]
     (log/info "Stopping WebServer")
+    (when closing-ended (.shutdownNow ^ScheduledExecutorService closing-ended))
     (when httpkit (httpkit :timeout 100))
     (when metrics-httpkit (metrics-httpkit :timeout 100))
-    (assoc component :httpkit nil :metrics-httpkit nil)))
+    (assoc component :httpkit nil :metrics-httpkit nil :closing-ended nil)))
 
 
 (defn new-web-server

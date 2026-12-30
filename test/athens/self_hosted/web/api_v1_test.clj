@@ -1114,7 +1114,7 @@
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
                         :when (seq arrays)]
                     [route operation schema arrays])]
-        (is (= 12 (count lists)))
+        (is (= 13 (count lists)))
         (doseq [[route operation schema arrays] lists]
           (is (= [:data] arrays) route)
           (is (= #{:data :meta} (set (keys (:properties schema)))) route)

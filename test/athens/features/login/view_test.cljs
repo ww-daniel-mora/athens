@@ -195,7 +195,7 @@
            done
            (fn []
              (let [left (atom 0)]
-               (rf/reg-fx :athens.features.login.impl.events/leave-for-provider! (fn [_] (swap! left inc)))
+               (rf/reg-fx :leave-for! (fn [_] (swap! left inc)))
                (stage/drawn
                  [view/profile]
                  (fn [el]

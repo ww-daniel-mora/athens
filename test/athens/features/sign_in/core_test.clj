@@ -120,6 +120,18 @@
         (testing "holds the uid of the account and nothing of before"
           (is (= {:user/uid (:user/uid admin)} (sign-in/start admin)))
           (is (= {:user/uid (:user/uid admin)} (:body (ask (app store) (token made))))))
+        (testing "can end after some days"
+          (with-clock
+            (fn [pass!]
+              (let [session (sign-in/start admin 7)]
+                (is (:recreate (meta session)))
+                (pass! (dec (* 7 86400)))
+                (is (= admin (sign-in/signed-in store session)))
+                (is (= admin (sign-in/caller store nil {:headers {} :session session})))
+                (pass! 1)
+                (is (nil? (sign-in/signed-in store session)))
+                (is (nil? (sign-in/caller store nil {:headers {} :session session})))
+                (is (= admin (sign-in/signed-in store (sign-in/start admin))))))))
         (testing "gives a new token, and the old one is worth nothing"
           (is (not= old (token made)))
           (is (empty? (:body (ask (app store) old))))

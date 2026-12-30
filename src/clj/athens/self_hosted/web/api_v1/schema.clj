@@ -186,6 +186,7 @@
    [:email :string]
    [:displayName :string]
    [:role role]
+   [:adminByGroup {:description "Whether a group of single sign-on makes them an admin. They are one for as long as they are in it."} :boolean]
    [:status [:enum "invited" "active" "revoked"]]
    [:authMethod {:description "How this person signs in."} [:enum "password" "oidc"]]
    [:createdAt time-text]
@@ -280,7 +281,16 @@
           [:agentAccess {:description "What your agents, which are your tokens, may do in it. `write` includes `read`."} agent-access]
           [:address {:description "Where a browser opens it. The API of the graph is there too: `api/v1` after this address."} :string]
           [:people {:description "Everyone who is in it, you too. All of them can read and change everything in it."}
-           [:vector [:map [:uid :string] [:displayName :string] [:role graph-role]]]]]))
+           [:vector [:map
+                     [:uid :string]
+                     [:displayName :string]
+                     [:role graph-role]
+                     [:fromGroups {:optional true :description "Which of `groups` the person is in. Only an owner sees this."} [:vector :string]]]]]
+          [:groups {:optional true :description "The groups of single sign-on that can use it. Only an owner sees this."}
+           [:vector [:map
+                     [:uid {:description "Names the group in this graph."} :string]
+                     [:name :string]
+                     [:people {:description "How many people here are in the group, as far as Athens knows."} :int]]]]]))
 
 
 (def graph-summary
@@ -307,6 +317,19 @@
 
 (def graph-person-body
   [:map [:email {:description "The email address of their account."} :string]])
+
+
+(def group
+  (named "Group"
+         [:map [:name {:description "As the provider writes it."} :string]]))
+
+
+(def graph-group-path
+  [:map [:uid :string] [:group {:description "The `uid` of the group in this graph."} :string]])
+
+
+(def graph-group-body
+  [:map [:name {:description "The name of the group, exactly as the provider writes it."} [:string {:min 1 :max 200}]]])
 
 
 (def graph-role-body
@@ -424,6 +447,7 @@
           [:user account]
           [:instanceFeatures instance-features]
           [:oidcEnabled {:description "Whether people can sign in with another service."} :boolean]
+          [:groupsEnabled {:description "Whether that service says what groups people are in."} :boolean]
           [:smtpEnabled {:description "Whether Athens can send invites by email."} :boolean]
           [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]
           [:searchByMeaningEnabled {:description "Whether Athens can find blocks by what they mean, with `like`."} :boolean]

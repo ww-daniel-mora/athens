@@ -18,6 +18,7 @@
     [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.components.metrics           :as metrics]
+    [athens.self-hosted.components.oidc              :as oidc]
     [athens.self-hosted.directory                    :as directory]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.errors                   :as errors]
@@ -101,6 +102,7 @@
        :body   {:user              user
                 :instance-features (instance-settings/parts store)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
+                :groups-enabled?   (some? (oidc/groups-claim config))
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)
                 :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
                 :search-by-meaning-enabled? (not (str/blank? (get-in config [:config :embeddings :url])))

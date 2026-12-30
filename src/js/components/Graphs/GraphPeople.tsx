@@ -10,6 +10,8 @@ export interface GraphPerson {
   name: string;
   role: GraphRole;
   'me?': boolean;
+  /** The groups of single sign-on that let the person in. */
+  groups?: string[];
 }
 
 /** How far an invite for someone without an account is. */
@@ -48,7 +50,10 @@ const PersonMenu = ({ person, onRole, onRemove }: { person: GraphPerson } & Pick
         {person.role === 'owner'
           ? <Menu.Item value="member" minHeight="44px" onClick={() => onRole(person.uid, 'member')}>Make a member</Menu.Item>
           : <Menu.Item value="owner" minHeight="44px" onClick={() => onRole(person.uid, 'owner')}>Make an owner</Menu.Item>}
-        <Menu.Item value="remove" minHeight="44px" onClick={() => onRemove(person.uid)}>Remove from this graph</Menu.Item>
+        {/* A group would let them in again. */}
+        {!person.groups?.length && (
+          <Menu.Item value="remove" minHeight="44px" onClick={() => onRemove(person.uid)}>Remove from this graph</Menu.Item>
+        )}
       </Menu.Content>
     </Menu.Positioner>
   </Menu.Root>
@@ -109,6 +114,9 @@ export const GraphPeople = ({ people, isOwner, error, invite, onAdd, onInvite, o
           <Flex as="li" key={person.uid} align="center" gap={3} minHeight="48px" borderBottom="1px solid" borderColor="separator.divider">
             <SimpleAvatar size="xs" name={person.name} />
             <Text flex={1} minWidth={0} truncate>{person.name}{person['me?'] && ' (you)'}</Text>
+            {person.role !== 'owner' && !!person.groups?.length && (
+              <Text color="foreground.secondary" fontSize="sm" maxWidth="50%" truncate>From {person.groups.join(', ')}</Text>
+            )}
             {person.role === 'owner' && <Text color="foreground.secondary" fontSize="sm">Owner</Text>}
             {isOwner && !person['me?'] && <PersonMenu person={person} onRole={onRole} onRemove={onRemove} />}
           </Flex>

@@ -67,6 +67,7 @@ predicate. Revoking an account revokes all of its active tokens in the same
 transaction.
 
 Sessions live in the SecureStore and end 30 days after login, or at logout.
+With [groups](OIDC_DESIGN.md#groups), those of single sign-on end after 7 days.
 They survive a restart. The cookie holds a random token and the database only
 its hash. Signing in always starts a new session, and a visitor who is not
 signed in has none. A session holds no credentials and cannot override live

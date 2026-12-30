@@ -9,7 +9,10 @@
   - `:agents`: what your own agents may do in it, `:none`, `:read` or `:write`.
   - `:address`: where the browser opens it.
   - `:people`: words for who is in it, such as `Only you`.
-  - `:everyone`: a map with `:uid`, `:name`, `:role` and `:me?` for each person in it.
+  - `:everyone`: a map with `:uid`, `:name`, `:role` and `:me?` for each person in it. Its
+    owner also sees `:groups`, the names of the groups that let the person in.
+  - `:groups`: for its owner, the groups of single sign-on that can use it, by name. Each is
+    a map with `:uid`, `:name`, and `:people`, how many people here are in it.
   - `:here?`: whether it is the one that is open.
 
   The color of the open graph is on the page as the CSS property `--graph-color`.

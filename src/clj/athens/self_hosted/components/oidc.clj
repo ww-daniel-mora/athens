@@ -10,6 +10,7 @@
   nil when `:oidc` has no `:resource`."
   (:require
     [athens.lib.oidc.core       :as oidc]
+    [clojure.string             :as str]
     [com.stuartsierra.component :as component]))
 
 
@@ -34,6 +35,15 @@
       {:profile (build-profile oidc-config endpoints)})))
 
 
+(defn groups-claim
+  "The name under which the provider says what groups someone is in. Nil when groups are not
+  used."
+  [config]
+  (let [{:keys [groups-claim]} (-> config :config :oidc)]
+    (when-not (str/blank? groups-claim)
+      groups-claim)))
+
+
 ;; Athens starts without the provider: people who are signed in, and passwords, do not
 ;; need it.
 (defrecord Oidc
@@ -44,7 +54,7 @@
   (start
     [component]
     (let [oidc-config (-> config :config :oidc)
-          found       (some-> oidc-config oidc/provider)]
+          found       (some-> oidc-config (assoc :groups-claim (groups-claim config)) oidc/provider)]
       (assoc component
              :provider          (when found (finds-profile oidc-config found))
              :who-signed-in     (when found (partial oidc/who-signed-in found))

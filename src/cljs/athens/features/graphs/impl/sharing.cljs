@@ -18,7 +18,7 @@
 (defn- ask
   "Sends a request. What was said about the one before goes away."
   [db request]
-  {:db  (dissoc db ::error ::invite)
+  {:db  (dissoc db ::error ::group-error ::invite)
    :api (merge {:on-failure [::refused]} request)})
 
 
@@ -40,7 +40,7 @@
     (assoc db ::error (problem/detail response))))
 
 
-(rf/reg-event-db ::forget (fn [db _] (dissoc db ::error ::invite)))
+(rf/reg-event-db ::forget (fn [db _] (dissoc db ::error ::group-error ::invite)))
 
 
 ;; People
@@ -124,6 +124,52 @@
   (fn [_ _]
     {::known/remember!        {:last "/"}
      ::known/replace-address! "/"}))
+
+
+;; Groups
+
+(rf/reg-sub ::group-error (fn [db _] (::group-error db)))
+(rf/reg-sub ::my-groups (fn [db _] (::my-groups db)))
+
+
+(rf/reg-event-fx
+  ::load-my-groups
+  (fn [_ _]
+    {:api {:path       "/groups"
+           :all?       true
+           :read       :name
+           :on-success [::my-groups-loaded]
+           :on-failure [::group-refused]}}))
+
+
+(rf/reg-event-db
+  ::group-refused
+  (fn [db [_ response]]
+    (assoc db ::group-error (problem/detail response))))
+
+
+(rf/reg-event-db ::my-groups-loaded (fn [db [_ groups]] (assoc db ::my-groups groups)))
+
+
+(rf/reg-event-fx
+  ::add-group
+  (fn [{:keys [db]} [_ graph group]]
+    (save db {:method     :post
+              :path       (path graph "/groups")
+              :body       {:name group}
+              :read       (known/reader db)
+              :on-success [::known/changed]
+              :on-failure [::group-refused]})))
+
+
+(rf/reg-event-fx
+  ::remove-group
+  (fn [{:keys [db]} [_ graph group]]
+    (save db {:method     :delete
+              :path       (path graph "/groups/" group)
+              :read       (known/reader db)
+              :on-success [::known/changed]
+              :on-failure [::group-refused]})))
 
 
 ;; Deleting

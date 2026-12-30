@@ -1,6 +1,6 @@
 -- :name people-of-graph :? :*
-SELECT user_uid, display_name, graph_members.role
-FROM accounts JOIN graph_members USING (user_uid)
+SELECT user_uid, display_name, members.role
+FROM accounts JOIN current_graph_members AS members USING (user_uid)
 WHERE graph_uid = :graph_uid
   AND status = 'active'
 ORDER BY display_name, user_uid;
@@ -14,9 +14,9 @@ INSERT INTO graph_members (graph_uid, user_uid, role, agent_access, added_at)
 VALUES (:graph_uid, :user_uid, :role, :agent_access, :now);
 
 -- :name graph-of-member :? :1
-SELECT graphs.*, graph_members.role, graph_members.agent_access
+SELECT graphs.*, members.role, members.agent_access, members.by_hand
 FROM graphs
-JOIN graph_members USING (graph_uid)
+JOIN current_graph_members AS members USING (graph_uid)
 JOIN accounts USING (user_uid)
 WHERE graph_uid = :graph_uid
   AND user_uid = :user_uid
@@ -24,9 +24,9 @@ WHERE graph_uid = :graph_uid
   AND deleted_at IS NULL;
 
 -- :name graphs-of-member :? :*
-SELECT graphs.*, graph_members.role, graph_members.agent_access
+SELECT graphs.*, members.role, members.agent_access, members.by_hand
 FROM graphs
-JOIN graph_members USING (graph_uid)
+JOIN current_graph_members AS members USING (graph_uid)
 WHERE user_uid = :user_uid
   AND deleted_at IS NULL
 ORDER BY graphs.created_at, graph_uid;
@@ -77,3 +77,45 @@ UPDATE graphs
 SET erased_at = :now
 WHERE graph_uid = :graph_uid
   AND deleted_at IS NOT NULL;
+
+-- :name put-agent-access-by-group! :! :n
+INSERT INTO graph_group_agents (graph_uid, user_uid, agent_access)
+VALUES (:graph_uid, :user_uid, :agent_access)
+ON CONFLICT (graph_uid, user_uid) DO UPDATE SET agent_access = excluded.agent_access;
+
+-- :name groups-of-graph :? :*
+SELECT group_uid,
+       group_name,
+       (SELECT count(*)
+        FROM current_account_groups
+        JOIN accounts USING (user_uid)
+        WHERE current_account_groups.group_name = graph_groups.group_name
+          AND status = 'active') AS people
+FROM graph_groups
+WHERE graph_uid = :graph_uid
+ORDER BY group_name;
+
+-- :name groups-of-people-in-graph :? :*
+SELECT user_uid, group_name
+FROM graph_groups
+JOIN current_account_groups USING (group_name)
+WHERE graph_uid = :graph_uid
+ORDER BY user_uid, group_name;
+
+-- :name insert-graph-group! :! :n
+INSERT INTO graph_groups (group_uid, graph_uid, group_name, added_at)
+VALUES (:group_uid, :graph_uid, :group_name, :now)
+ON CONFLICT (graph_uid, group_name) DO NOTHING;
+
+-- :name delete-graph-group! :! :n
+DELETE FROM graph_groups
+WHERE graph_uid = :graph_uid
+  AND group_uid = :group_uid;
+
+-- :name delete-graph-groups! :! :n
+DELETE FROM graph_groups
+WHERE graph_uid = :graph_uid;
+
+-- :name delete-agent-access-by-group! :! :n
+DELETE FROM graph_group_agents
+WHERE graph_uid = :graph_uid;

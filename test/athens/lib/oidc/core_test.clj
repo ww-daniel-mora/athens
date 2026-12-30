@@ -149,6 +149,20 @@
                (oidc/who-signed-in provider "the-access-token"))))
       (testing "is asked with the access token"
         (is (= ["/who" "Bearer the-access-token"] (last @asked))))))
+  (testing "says their groups only for a provider that has a claim for them"
+    (with-server
+      (fn [{:keys [address answers]}]
+        (let [groups (fn [claim value]
+                       (swap! answers assoc "/who" (json/write-str {:sub "subject-1" :groups value "https://a/b" ["c"]}))
+                       (:groups (oidc/who-signed-in (oidc/provider {:issuer address :groups-claim claim}) "t") :none))]
+          (is (= :none (groups nil ["dnd"])))
+          (is (= ["dnd" "family"] (groups "groups" ["dnd" "family"])))
+          (is (= ["c"] (groups "https://a/b" ["dnd"])))
+          (is (= ["dnd"] (groups "groups" "dnd")))
+          (is (= ["dnd"] (groups "groups" ["dnd" 1 nil {"a" 1}])))
+          (doseq [nothing [nil [] 7 {"dnd" true}]]
+            (is (= [] (groups "groups" nothing)) (pr-str nothing)))
+          (is (= [] (groups "roles" ["dnd"])) "a provider that does not say has none")))))
   (testing "has a verified email only when the provider says true"
     (doseq [value ["true" false nil 1 "yes"]]
       (is (false? (:email-verified? (signed-in {:sub "subject-1" :email_verified value}))) (pr-str value))))

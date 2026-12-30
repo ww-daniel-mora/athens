@@ -3,6 +3,10 @@
     "schemas" : {
       "Account" : {
         "properties" : {
+          "adminByGroup" : {
+            "description" : "Whether a group of single sign-on makes them an admin. They are one for as long as they are in it.",
+            "type" : "boolean"
+          },
           "authMethod" : {
             "description" : "How this person signs in.",
             "enum" : [ "password", "oidc" ],
@@ -42,7 +46,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "email", "displayName", "role", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
+        "required" : [ "uid", "email", "displayName", "role", "adminByGroup", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
         "type" : "object"
       },
       "Asset" : {
@@ -283,6 +287,27 @@
             "enum" : [ "blue", "purple", "green", "red", "teal", "brown" ],
             "type" : "string"
           },
+          "groups" : {
+            "description" : "The groups of single sign-on that can use it. Only an owner sees this.",
+            "items" : {
+              "properties" : {
+                "name" : {
+                  "type" : "string"
+                },
+                "people" : {
+                  "description" : "How many people here are in the group, as far as Athens knows.",
+                  "type" : "integer"
+                },
+                "uid" : {
+                  "description" : "Names the group in this graph.",
+                  "type" : "string"
+                }
+              },
+              "required" : [ "uid", "name", "people" ],
+              "type" : "object"
+            },
+            "type" : "array"
+          },
           "name" : {
             "maxLength" : 60,
             "minLength" : 1,
@@ -294,6 +319,13 @@
               "properties" : {
                 "displayName" : {
                   "type" : "string"
+                },
+                "fromGroups" : {
+                  "description" : "Which of `groups` the person is in. Only an owner sees this.",
+                  "items" : {
+                    "type" : "string"
+                  },
+                  "type" : "array"
                 },
                 "role" : {
                   "enum" : [ "owner", "member" ],
@@ -351,6 +383,16 @@
           }
         },
         "required" : [ "uid", "name", "color", "owners", "blocks" ],
+        "type" : "object"
+      },
+      "Group" : {
+        "properties" : {
+          "name" : {
+            "description" : "As the provider writes it.",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
         "type" : "object"
       },
       "Instance" : {
@@ -599,6 +641,10 @@
             "enum" : [ "read", "write" ],
             "type" : "string"
           },
+          "adminByGroup" : {
+            "description" : "Whether a group of single sign-on makes them an admin. They are one for as long as they are in it.",
+            "type" : "boolean"
+          },
           "authMethod" : {
             "description" : "How this person signs in.",
             "enum" : [ "password", "oidc" ],
@@ -638,7 +684,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "email", "displayName", "role", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
+        "required" : [ "uid", "email", "displayName", "role", "adminByGroup", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
         "type" : "object"
       },
       "NewInvite" : {
@@ -1245,6 +1291,10 @@
       },
       "Session" : {
         "properties" : {
+          "groupsEnabled" : {
+            "description" : "Whether that service says what groups people are in.",
+            "type" : "boolean"
+          },
           "instanceFeatures" : {
             "$ref" : "#/components/schemas/Features"
           },
@@ -1276,7 +1326,7 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "groupsEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled" ],
         "type" : "object"
       },
       "SuggestedPages" : {
@@ -3905,6 +3955,226 @@
         "tags" : [ "Graphs" ]
       }
     },
+    "/api/v1/graphs/{uid}/groups" : {
+      "post" : {
+        "description" : "Everyone in the group can then read and change everything in the graph, for as long as they are in the group. You must be in the group yourself, or be an admin. Athens knows who is in a group from when each person last signed in, for seven days.",
+        "operationId" : "addGroupToGraph",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "name" : {
+                    "description" : "The name of the group, exactly as the provider writes it.",
+                    "maxLength" : 200,
+                    "minLength" : 1,
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "name" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Graph"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Let a group of single sign-on use a graph. For an owner of it",
+        "tags" : [ "Graphs" ]
+      }
+    },
+    "/api/v1/graphs/{uid}/groups/{group}" : {
+      "delete" : {
+        "description" : "Whoever is in the graph only through this group is out at once, also where they have it open.",
+        "operationId" : "removeGroupFromGraph",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The `uid` of the group in this graph.",
+          "in" : "path",
+          "name" : "group",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Graph"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "409" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This does not go together with how things are now."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "End that a group can use a graph. For an owner of it",
+        "tags" : [ "Graphs" ]
+      }
+    },
     "/api/v1/graphs/{uid}/people" : {
       "post" : {
         "description" : "They can read and change everything in it, and see its history. For someone without an account, an admin makes an invite with this graph.",
@@ -4215,6 +4485,115 @@
           "session" : [ ]
         } ],
         "summary" : "Make someone in a graph an owner or a member. For an owner of it",
+        "tags" : [ "Graphs" ]
+      }
+    },
+    "/api/v1/groups" : {
+      "get" : {
+        "description" : "As the provider said when you last signed in, for seven days. None when this Athens does not use groups.",
+        "operationId" : "listMyGroups",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Group"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The groups of single sign-on that you are in, by name",
         "tags" : [ "Graphs" ]
       }
     },

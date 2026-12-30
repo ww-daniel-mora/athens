@@ -11,6 +11,9 @@
   - `:user/email`, as it was given
   - `:user/display-name`
   - `:user/role`, `:admin` or `:member`
+  - `:user/admin-by-group?`, whether a group of the provider of single sign-on makes them an
+    admin, as `athens.features.provider-groups.core/configure!` says. They are one for as
+    long as they are in it, whatever else they were made here.
   - `:user/status`, `:active`, or `:revoked` when it was taken away
   - `:user/auth-method`, `:password` or `:oidc` for single sign-on
   - `:user/created-at`, `:user/updated-at` and `:user/revoked-at`, instants in UTC as
@@ -79,6 +82,11 @@
   (str (Instant/now)))
 
 
+(defn- by-group?
+  [row]
+  (= 1 (:admin-by-group row)))
+
+
 (defn- ->account
   "The columns of a row that may leave this library: no password hash and no identity."
   [row]
@@ -86,7 +94,8 @@
     {:user/uid          (:user-uid row)
      :user/email        (:email row)
      :user/display-name (:display-name row)
-     :user/role         (keyword (:role row))
+     :user/role         (if (by-group? row) :admin (keyword (:role row)))
+     :user/admin-by-group? (by-group? row)
      :user/status       (keyword (:status row))
      :user/auth-method  (keyword (:auth-method row))
      :user/created-at   (:created-at row)
@@ -192,8 +201,8 @@
 
 
 (defn- last-active-admin?
-  "Cannot be true for another account than that of the admin who asks, whom the callers
-  refuse first. It stays as a second guard."
+  "Counts only who was made an admin here. Those of a group can all be gone tomorrow, and
+  nobody here could change that."
   [tx target]
   (and (= "admin" (:role target))
        (= "active" (:status target))
@@ -206,6 +215,8 @@
     (require-admin! tx actor-uid)
     (when (= actor-uid (:user-uid target))
       (fail! :self-target "You cannot change your own role."))
+    (when (and (= role :member) (by-group? target))
+      (fail! :admin-by-group "A group of your single sign-on service makes this person an admin. Take them out of it there."))
     (when (and (= role :member) (last-active-admin? tx target))
       (fail! :last-admin "The last active administrator cannot be demoted."))
     (queries/update-account-role! tx {:user_uid (:user-uid target) :role (name role) :now (now)})))
@@ -222,7 +233,9 @@
   - `:admin-required` when someone who is no admin changes another account or a role
   - `:not-found` for an unknown `target-uid`
   - `:target-not-active` for an account that was taken away
-  - `:invalid-role`, `:self-target` or `:invalid-display-name`"
+  - `:invalid-role`, `:self-target` or `:invalid-display-name`
+  - `:admin-by-group` when someone becomes a member whom a group makes an admin
+  - `:last-admin` when nobody would be left who was made an admin here"
   [store actor-uid target-uid {:keys [display-name role]}]
   (jdbc/with-transaction [tx (:datasource store)]
                          (require-active! tx actor-uid)
@@ -302,7 +315,7 @@
   - `:not-active` or `:admin-required`, as `require-admin!` does for `actor-uid`
   - `:self-target` for your own account
   - `:not-found` for an unknown `target-uid`
-  - `:last-admin` for the last active admin
+  - `:last-admin` for the last active one who was made an admin here, not by a group
   - `:target-not-active` for an account that was taken away already"
   [tx actor-uid target-uid]
   (require-admin! tx actor-uid)

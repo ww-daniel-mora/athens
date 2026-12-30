@@ -2,6 +2,7 @@
   (:require
     [athens.features.accounts.core                :as accounts]
     [athens.features.graph-access.core            :as graph-access]
+    [athens.features.provider-groups.core         :as provider-groups]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                                 :refer [deftest is testing]]
     [next.jdbc                                    :as jdbc]
@@ -84,7 +85,8 @@
                   :graph/color  :teal
                   :graph/role   :owner
                   :graph/agent-access :none
-                  :graph/people [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner}]}
+                  :graph/groups []
+                  :graph/people [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner :graph/from-groups []}]}
                  (dissoc graph :graph/uid :graph/created-at)))
           (is (re-matches #"[abcdefghijkmnpqrstuvwxyz23456789]{12}" (:graph/uid graph)))
           (is (some? (java.time.Instant/parse (:graph/created-at graph))))
@@ -278,8 +280,8 @@
         (testing "puts them in as a member, by the address of their account"
           (let [graph (graph-access/add-person! store "ann" uid " BOB@example.com ")]
             (is (= [uid "Hers" :owner] ((juxt :graph/uid :graph/name :graph/role) graph)))
-            (is (= [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner}
-                    {:user/uid "bob" :user/display-name "Bob" :graph/role :member}]
+            (is (= [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner :graph/from-groups []}
+                    {:user/uid "bob" :user/display-name "Bob" :graph/role :member :graph/from-groups []}]
                    (:graph/people graph))))
           (is (graph-access/in? store uid "bob")))
         (testing "is refused when they are in it, or nobody has that address"
@@ -446,3 +448,174 @@
         (is (= "Diary" (:graph/name (second (graph-access/mine store "ann")))))
         (delete! store "ann" uid)
         (is (= [uid] (mapv :graph/uid (graph-access/to-erase store))))))))
+
+
+(defn- entry
+  "What Ann sees of someone in the graph: the role, and the groups they are in it through."
+  [graph uid]
+  (some #(when (= uid (:user/uid %)) ((juxt :graph/role :graph/from-groups) %)) (:graph/people graph)))
+
+
+(defn- with-group
+  "A graph of Ann's that the group `dnd` may use. Bob is in it, and Ann is not."
+  [f]
+  (with-people
+    (fn [store]
+      (let [uid (:graph/uid (make! store "ann" "Campaign"))]
+        (provider-groups/remember! store "bob" ["dnd" "family"])
+        (provider-groups/remember! store "ann" ["dnd"])
+        (f store uid (graph-access/add-group! store "ann" uid "dnd"))))))
+
+
+(deftest letting-a-group-in
+  (with-group
+    (fn [store uid graph]
+      (testing "puts everyone in it in the graph, as members, and says who and why"
+        (is (= [{:group/name "dnd" :group/people 2}] (map #(dissoc % :group/uid) (:graph/groups graph))))
+        (is (= [:owner ["dnd"]] (entry graph "ann")))
+        (is (= [:member ["dnd"]] (entry graph "bob")))
+        (is (nil? (entry graph "root")))
+        (is (graph-access/in? store uid "bob"))
+        (is (= (graph-access/ledger store uid "ann") (graph-access/ledger store uid "bob")))
+        (is (= [{:user/uid "ann" :user/display-name "Ann"} {:user/uid "bob" :user/display-name "Bob"}]
+               (graph-access/people store uid "bob")))
+        (is (= :owner-required (refused #(graph-access/change! store "bob" uid {:name "Mine"})))))
+      (testing "says nothing of groups to a member"
+        (let [seen (last (graph-access/mine store "bob"))]
+          (is (= uid (:graph/uid seen)))
+          (is (= :member (:graph/role seen)))
+          (is (not (contains? seen :graph/groups)))
+          (is (not-any? #(contains? % :graph/from-groups) (:graph/people seen)))))
+      (testing "leaves other graphs alone"
+        (let [other (:graph/uid (make! store "ann" "Other"))]
+          (is (not (graph-access/in? store other "bob")))
+          (is (= [["first" "Athens"] [uid "Campaign"]] (map (juxt :graph/uid :graph/name) (graph-access/mine store "bob"))))))
+      (testing "twice changes nothing"
+        (is (= graph (graph-access/add-group! store "ann" uid " dnd "))))
+      (testing "counts each person once, whose groups are in it more than once"
+        (provider-groups/remember! store "ann" ["dnd" "family"])
+        (let [graph (graph-access/add-group! store "ann" uid "family")]
+          (is (= ["dnd" "family"] (map :group/name (:graph/groups graph))))
+          (is (= [:member ["dnd" "family"]] (entry graph "bob")))
+          (is (= 2 (count (:graph/people graph))))
+          (is (= 2 (count (graph-access/mine store "bob")))))))))
+
+
+(deftest who-can-let-a-group-in
+  (with-people
+    (fn [store]
+      (let [uid (:graph/uid (make! store "ann" "Hers"))
+            add (fn [who group] (refused #(graph-access/add-group! store who uid group)))]
+        (provider-groups/remember! store "ann" ["dnd"])
+        (provider-groups/remember! store "bob" ["dnd"])
+        (testing "an owner, for a group of their own"
+          (is (= :not-in-group (add "ann" "Dnd")))
+          (is (= :not-in-group (add "ann" "dn")))
+          (is (= :not-found (add "bob" "dnd")))
+          (is (= :not-found (add "root" "dnd")) "an admin does not let themselves in")
+          (graph-access/add-person! store "ann" uid (email "bob"))
+          (is (= :owner-required (add "bob" "dnd")))
+          (is (nil? (add "ann" "dnd"))))
+        (testing "an admin who owns it, for any group"
+          (let [his (:graph/uid (make! store "root" "His"))]
+            (is (= ["not seen yet"] (map :group/name (:graph/groups (graph-access/add-group! store "root" his "not seen yet")))))))
+        (testing "with a name of 1 to 200 characters"
+          (doseq [bad [nil "" "  " (apply str (repeat 201 "a"))]]
+            (is (= :invalid-group-name (add "ann" bad)) (pr-str bad)))
+          (is (= :not-in-group (add "ann" (apply str (repeat 200 "a"))))))))))
+
+
+(deftest leaving-a-group
+  (with-group
+    (fn [store uid graph]
+      (testing "takes the graph away at the next sign-in"
+        (provider-groups/remember! store "bob" ["family"])
+        (is (not (graph-access/in? store uid "bob")))
+        (is (nil? (graph-access/agent-access store uid "bob")))
+        (is (= ["first"] (map :graph/uid (graph-access/mine store "bob")))))
+      (testing "or when the last one is too long ago"
+        (provider-groups/remember! store "bob" ["dnd"])
+        (is (graph-access/in? store uid "bob"))
+        (helpers/pass-days! store 7.1)
+        (is (not (graph-access/in? store uid "bob"))))
+      (testing "never takes an owner away"
+        (is (graph-access/in? store uid "ann")))
+      (testing "leaves whoever was added by hand as well"
+        (provider-groups/remember! store "bob" ["dnd"])
+        (is (= [:member ["dnd"]] (entry (graph-access/add-person! store "ann" uid (email "bob")) "bob")))
+        (is (= :in-graph (refused #(graph-access/add-person! store "ann" uid (email "bob")))))
+        (provider-groups/remember! store "bob" [])
+        (is (= [:member []] (entry (last (graph-access/mine store "ann")) "bob"))))
+      (is (= 1 (count (:graph/groups graph)))))))
+
+
+(deftest a-person-of-a-group
+  (with-group
+    (fn [store uid _]
+      (testing "cannot be taken out, or leave, while the group is in"
+        (is (= :in-group (refused #(graph-access/remove-person! store "ann" uid "bob"))))
+        (is (= :in-group (refused #(graph-access/remove-person! store "bob" uid "bob"))))
+        (is (graph-access/in? store uid "bob")))
+      (testing "has no agents there until they say so, and keeps that when added by hand"
+        (is (= :none (graph-access/agent-access store uid "bob")))
+        (is (= :read (:graph/agent-access (graph-access/let-agents! store "bob" uid :read))))
+        (is (= :write (:graph/agent-access (graph-access/let-agents! store "bob" uid :write))))
+        (is (= :write (graph-access/agent-access store uid "bob")))
+        (is (= :none (graph-access/agent-access store uid "ann")))
+        (graph-access/add-person! store "ann" uid (email "bob"))
+        (is (= :write (graph-access/agent-access store uid "bob"))))))
+  (with-group
+    (fn [store uid _]
+      (testing "stays through the group alone when made a member"
+        (is (= [:member ["dnd"]] (entry (graph-access/change-role! store "ann" uid "bob" :member) "bob")))
+        (provider-groups/remember! store "bob" [])
+        (is (not (graph-access/in? store uid "bob"))))
+      (testing "is in the graph by hand from when they are made an owner"
+        (provider-groups/remember! store "bob" ["dnd"])
+        (is (= [:owner ["dnd"]] (entry (graph-access/change-role! store "ann" uid "bob" :owner) "bob")))
+        (provider-groups/remember! store "bob" [])
+        (is (= :owner (:graph/role (last (graph-access/mine store "bob")))))
+        (is (nil? (refused #(graph-access/remove-person! store "ann" uid "bob"))))))))
+
+
+(deftest taking-a-group-out
+  (with-group
+    (fn [store uid graph]
+      (let [group   (:group/uid (first (:graph/groups graph)))
+            other   (:graph/uid (make! store "ann" "Other"))
+            _       (graph-access/add-group! store "ann" other "dnd")
+            remove! (fn [who a-graph a-group] (refused #(graph-access/remove-group! store who a-graph a-group)))]
+        (testing "is for an owner"
+          (is (= :owner-required (remove! "bob" uid group)))
+          (is (= :not-found (remove! "root" uid group))))
+        (testing "is refused for a group that is not in this graph"
+          (is (= :group-not-in-graph (remove! "ann" uid "dnd")))
+          (is (= :group-not-in-graph (remove! "ann" other group))))
+        (testing "ends it at once for who was in only through the group, in this graph"
+          (let [left (graph-access/remove-group! store "ann" uid group)]
+            (is (= [] (:graph/groups left)))
+            (is (= ["ann"] (map :user/uid (:graph/people left)))))
+          (is (not (graph-access/in? store uid "bob")))
+          (is (graph-access/in? store other "bob")))
+        (is (= :group-not-in-graph (remove! "ann" uid group)))))))
+
+
+(deftest deleting-a-graph-with-a-group
+  (with-group
+    (fn [store uid _]
+      (graph-access/let-agents! store "bob" uid :write)
+      (jdbc/with-transaction [tx (:datasource store)]
+                             (graph-access/delete! tx uid "ann"))
+      (is (not (graph-access/in? store uid "bob")))
+      (is (= [] (rows store "SELECT * FROM graph_groups")))
+      (is (= [] (rows store "SELECT * FROM graph_group_agents"))))))
+
+
+(deftest a-group-in-the-first-graph
+  (with-people
+    (fn [store]
+      (graph-access/remove-person! store "root" "first" "bob")
+      (provider-groups/remember! store "bob" ["dnd"])
+      (graph-access/add-group! store "root" "first" "dnd")
+      (testing "lets agents in from the start, as that graph always did"
+        (is (= :write (graph-access/agent-access store "first" "bob")))))))

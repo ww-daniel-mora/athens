@@ -83,6 +83,7 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/accounts/` | a library: the accounts of the people who can sign in | in place |
 | `src/clj/athens/features/api_tokens/` | a library: the tokens with which a program acts for an account | in place |
 | `src/clj/athens/features/graph_access/` | a library: which graphs there are, who is in them, and what agents may do there | in place |
+| `src/clj/athens/features/provider_groups/` | a library: the groups that a single sign-on provider puts people in, for as long as they count | in place |
 | `src/clj/athens/features/membership/` | a library: the first account, invites, and taking an account away | in place |
 | `src/clj/athens/features/instance_settings/` | a library: which parts of Athens are switched on | in place |
 | `src/clj/athens/features/sign_in/` | a library: who is asking, with sessions, tokens, passwords and the setup token | in place |

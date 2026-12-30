@@ -69,6 +69,10 @@
    :in-graph               409
    :not-in-graph           409
    :last-owner             409
+   :in-group               409
+   :group-not-in-graph     409
+   :not-in-group           403
+   :admin-by-group         409
    :first-graph            409
    :has-owner              409
    :delivery-failed        503})

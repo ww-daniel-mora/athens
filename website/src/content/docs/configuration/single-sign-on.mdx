@@ -92,7 +92,54 @@ provider.
 :::
 
 To remove someone, revoke their account in Athens too. If you remove them only at the provider, they stay
-signed in to Athens for up to 30 days.
+signed in to Athens for up to 30 days, or for up to 7 days if you use [groups](#open-graphs-to-groups).
+
+## Open graphs to groups
+
+If your provider keeps people in groups, the owner of a graph can open it to a whole group. Everyone in the
+group can then read and write in that graph. When someone joins or leaves the group at your provider, their
+access to the graph follows.
+
+<Steps>
+
+1. At your provider, allow the client of Athens to ask for the scope `groups`. Some providers use another
+   name for it, or send the groups without a scope.
+
+   :::caution[Do this first]
+   If Athens asks for a scope that the provider doesn't allow, nobody can sign in with the provider.
+   :::
+
+2. Add the scope and [:groups-claim](#groups-claim) to the settings:
+
+   ```clojure title="oidc.edn"
+   {:issuer "https://auth.example.com" :client-id "athens" :client-secret "your-secret" :scopes ["openid" "email" "profile" "groups"] :groups-claim "groups"}
+   ```
+
+3. Update the secret, and restart Athens.
+
+4. Sign out of Athens and sign in again. Athens learns the groups of a person when they sign in.
+
+5. Open the graph, go to **Settings** > **People**, and select **Add a group**. You can add the groups that
+   you're in. An administrator who owns the graph can add any group by its name.
+
+</Steps>
+
+People in the group need an account in Athens first. See [Choose who gets an account](#choose-who-gets-an-account).
+
+Someone from a group is a member of the graph. To make them an owner, use the menu next to their name. An
+owner stays in the graph, whatever groups they're in.
+
+Athens checks the groups when someone signs in, and at least every 7 days. When 7 days are over, Athens sends
+the person to your provider. If they're still signed in there, they come back without entering anything. So
+someone who leaves a group can keep its graphs for up to 7 days. To close a graph to someone sooner, remove
+the group from the graph, or revoke their account.
+
+### Make a group administrators
+
+To make everyone in one group an administrator of Athens, add [:admin-group](#admin-group). You can't change
+their role in Athens, because the group decides it.
+
+Keep at least one administrator who has the role in Athens itself. Athens doesn't let you remove the last one.
 
 ## Settings
 
@@ -119,7 +166,8 @@ The secret of that client, in plain text.
 
 <Setting type="list" default='["openid" "email" "profile"]' />
 
-What Athens asks the provider for. Athens needs the email address, and whether it is verified.
+What Athens asks the provider for. Athens needs the email address, and whether it is verified. To use
+groups, add the scope for them.
 
 ### :allow-sign-up?
 
@@ -127,6 +175,19 @@ What Athens asks the provider for. Athens needs the email address, and whether i
 
 Creates an account for everyone who signs in at the provider, without an invitation, and lets them read
 and write in the first graph. Any value other than `true` leaves it off.
+
+### :groups-claim
+
+<Setting type="string" />
+
+The name under which the provider lists the groups of a person, usually `groups`. Without it, Athens doesn't
+use groups. If you remove it later, everyone loses what a group gave them when Athens restarts.
+
+### :admin-group
+
+<Setting type="string" />
+
+The name of the group whose members are administrators of Athens. It needs [:groups-claim](#groups-claim).
 
 ### :resource
 
@@ -143,4 +204,5 @@ The address that programs use to access Athens with a token from the provider. S
 | The single sign-on service has not confirmed your email address | The provider must return `email_verified` as `true`. |
 | An account here already has your email address | Sign in with the password of that account, and connect it in **Settings**. If the account was revoked, the person can't sign up again. |
 | This Athens has no admin yet | Create the first account with the setup token. |
+| You can only add a group that you are in yourself | Sign out and in again, so that Athens learns your groups. If the group is still missing, check the scope and [:groups-claim](#groups-claim). |
 | The single sign-on service does not answer | Check `:issuer`, and that Athens can reach it. The log of Athens says more. |

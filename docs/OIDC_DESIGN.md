@@ -50,7 +50,7 @@ turns it on.
   its own.
 - An owner can take someone out of the first graph. Signing in again does not bring them
   back.
-- Groups and roles of the provider do not count.
+- Groups of the provider open graphs only as [below](#groups).
 - An address or an identity that an account has is refused. So someone who was removed in
   Athens cannot sign up again with either of them.
 - An invitation that does not work is still refused.
@@ -60,11 +60,31 @@ turns it on.
 Removing someone at the provider does not end their session in Athens. Remove them in Athens
 too.
 
+## Groups
+
+With `:groups-claim` in `:oidc`, the provider says at each sign-in what groups someone is in,
+in the userinfo under that name. Athens keeps the names for seven days. The next sign-in
+replaces them, and a sign-in without any leaves the account in none.
+
+- An owner lets a group into a graph. Everyone in it is a member of the graph.
+- An owner can name only groups that they are in themselves. An administrator who owns the
+  graph can name any.
+- Who is in a graph through a group is worked out at each request. It is never copied, so
+  nothing is left when the group ends.
+- An owner is always in the graph by hand. Losing a group takes no graph away from its owner.
+- `:admin-group` names one group whose people are administrators. The last administrator that
+  Athens protects is one that was made in Athens.
+- A session that starts with groups ends after seven days. The browser then goes to the
+  provider once by itself. The server closes what is open within a minute after the groups or
+  the session ended.
+
+Without `:groups-claim`, Athens forgets all groups when it starts, and sessions last 30 days.
+
 ## Configuration
 
 The `:oidc` application configuration supplies `:issuer`, `:client-id`,
 `:client-secret` and, if the default `openid email profile` is not enough,
-`:scopes`. The `OIDC` environment variable sets the same map as EDN, which keeps
+`:scopes`. `:groups-claim` and `:admin-group` are about [groups](#groups). The `OIDC` environment variable sets the same map as EDN, which keeps
 the secret out of `CONFIG_EDN`. Athens reads the provider's discovery document
 when someone first needs it, so it starts and runs without the provider; only
 this way of signing in then fails.

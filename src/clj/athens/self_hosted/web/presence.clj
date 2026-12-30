@@ -95,6 +95,7 @@
                           :username   username
                           :session-id session-id
                           :graph      (:graph log)
+                          :still-active? still-active?
                           :user/uid   (:user/uid session-user))]
     ;; Presence sessions carry durable account UIDs. Keep them out of logs;
     ;; operational visibility is the connection counter, not identity data.

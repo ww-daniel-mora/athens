@@ -19,14 +19,15 @@
   - `cancelled` when they gave up at the provider
   - `unavailable` when the provider does not answer"
   (:require
-    [athens.features.accounts.core   :as accounts]
-    [athens.features.membership.core :as membership]
-    [athens.features.sign-in.core    :as sign-in]
-    [athens.lib.logging.core         :as log]
-    [clojure.string                  :as str]
-    [compojure.core                  :as compojure]
-    [ring.middleware.oauth2          :as oauth2]
-    [ring.util.response              :as resp])
+    [athens.features.accounts.core        :as accounts]
+    [athens.features.membership.core      :as membership]
+    [athens.features.provider-groups.core :as provider-groups]
+    [athens.features.sign-in.core         :as sign-in]
+    [athens.lib.logging.core              :as log]
+    [clojure.string                       :as str]
+    [compojure.core                       :as compojure]
+    [ring.middleware.oauth2               :as oauth2]
+    [ring.util.response                   :as resp])
   (:import
     (clojure.lang
       ExceptionInfo)
@@ -76,19 +77,28 @@
    (assoc (resp/redirect (str "/?oidc=" outcome)) :session session)))
 
 
+(defn- start-session
+  "The session of someone who just signed in at the provider. When it says what groups they
+  are in, that is remembered, and has to be said again as often as groups need it."
+  [store {:keys [remember-groups!]} {:keys [groups]} {:user/keys [uid] :as user}]
+  (if groups
+    (do (remember-groups! store uid groups)
+        (sign-in/start user provider-groups/days))
+    (sign-in/start user)))
+
+
 (defn- connect!
   "Never signs in to another account, also when the identity has one."
-  [store issuer {:keys [subject]} {:oidc/keys [connect-until] :as session}]
+  [store {:keys [issuer] :as settings} {:keys [subject] :as identity} {:oidc/keys [connect-until] :as session}]
   (let [user (sign-in/signed-in store session)]
     (if (and user (< (now-ms) connect-until))
-      (go-to-app (sign-in/start user)
-                 (try
-                   (accounts/connect! store (:user/uid user) {:issuer issuer :subject subject})
-                   "connected"
-                   (catch ExceptionInfo ex
-                     (if (= :conflict (:refused (ex-data ex)))
-                       "identity-taken"
-                       (throw ex)))))
+      (try
+        (accounts/connect! store (:user/uid user) {:issuer issuer :subject subject})
+        (go-to-app (start-session store settings identity user) "connected")
+        (catch ExceptionInfo ex
+          (if (= :conflict (:refused (ex-data ex)))
+            (go-to-app (sign-in/start user) "identity-taken")
+            (throw ex))))
       (go-to-app (some-> user sign-in/start) "connect-expired"))))
 
 
@@ -96,7 +106,7 @@
   [store settings identity invite-token]
   (try
     (if-let [user (complete-or-login! store settings invite-token identity)]
-      (go-to-app (sign-in/start user))
+      (go-to-app (start-session store settings identity user))
       (go-to-app nil "not-invited"))
     (catch ExceptionInfo ex
       (if-let [refused (:refused (ex-data ex))]
@@ -125,12 +135,12 @@
 
 
 (defn- make-complete-handler
-  [store {:keys [provider who-signed-in]} {:keys [issuer] :as settings}]
+  [store {:keys [provider who-signed-in]} settings]
   (fn [{:keys [session] :as request}]
     (if provider
       (if-let [identity (who-signed-in (get-in request [:oauth2/access-tokens :oidc :token]))]
         (if (:oidc/connect-until session)
-          (connect! store issuer identity session)
+          (connect! store settings identity session)
           (sign-in! store settings identity (:oidc/invite-token session)))
         (give-up request "unavailable"))
       {:status 404 :headers {} :body "OIDC not configured"})))
@@ -151,6 +161,9 @@
   - `:sign-up?`, whether someone without an account and an invite gets an account, as
     `membership/sign-up!` makes it. An invite that does not work is still refused.
   - `:welcome!`, a function of the store and the uid of each new account
+  - `:remember-groups!`, a function of the store, the uid of an account and the names of its
+    groups, called at each sign-in where the provider says them. It has to do what
+    `provider-groups/remember!` does. The session then lasts `provider-groups/days`.
 
   Someone without a name at the provider gets the part of their email address before the `@`."
   [store oidc settings]

@@ -41,6 +41,7 @@
   []
   (reset! world {:asked [] :heard [] :toasts []})
   (rf/reg-fx :api #(swap! world update :asked conj %))
+  (rf/reg-fx :leave-for! #(swap! world update :left (fnil conj []) (:address %)))
   (rf/reg-fx :toast #(swap! world update :toasts conj (js->clj % :keywordize-keys true)))
   (doseq [event [(first (sync/connect server))
                  (first (graphs/load))
@@ -179,6 +180,95 @@
            (answer! answer)
            (is (= [] (:toasts @world)))
            (is (= "?oidc=surprise" (query)))))))
+
+
+;; Logging in again by itself
+
+(defn- check-and!
+  "Checks who is signed in, as a page that is loaded does, and plays the server's answer."
+  [play! body]
+  (swap! world dissoc :left)
+  (rf/dispatch (login/check server))
+  (play! body))
+
+
+(def ^:private by-single-sign-on
+  (assoc answer :user (assoc ada :user/auth-method :oidc) :oidc-enabled true))
+
+
+(defn- in-a-new-browser
+  "Calls `f` at this address, with nothing remembered before or after."
+  [address f]
+  (let [forget! #(do (.clear js/sessionStorage) (.removeItem js/localStorage "athens/renew-login"))]
+    (forget!)
+    (at address #(run-test-sync (outside!) (f)))
+    (forget!)))
+
+
+(deftest a-login-that-ended-by-itself
+  (testing "goes to single sign-on once, and whoever is still logged in there comes back to the same place"
+    (in-a-new-browser "/g/k7m2/?a=1#/page/x"
+                      (fn []
+                        (check-and! answer! by-single-sign-on)
+                        (is (nil? (:left @world)))
+                        (check-and! refuse! {:oidc-enabled true})
+                        (is (= ["/oidc/login"] (:left @world)))
+                        (is (not= :signed-out (session/status)) "the login page does not flash by")
+                        (.replaceState js/history nil "" "/")
+                        (swap! world assoc :heard [])
+                        (check-and! answer! by-single-sign-on)
+                        (is (= ["/g/k7m2/?a=1#/page/x"] (:left @world)))
+                        (is (= [] (heard)))
+                        (.replaceState js/history nil "" "/g/k7m2/?a=1#/page/x")
+                        (check-and! answer! by-single-sign-on)
+                        (is (nil? (:left @world)))
+                        (is (= opening (heard))))))
+
+  (testing "goes again when the next login ended"
+    (in-a-new-browser "/"
+                      (fn []
+                        (dotimes [_ 2]
+                          (check-and! answer! by-single-sign-on)
+                          (check-and! refuse! {:oidc-enabled true})
+                          (is (= ["/oidc/login"] (:left @world)))))))
+
+  (testing "stays at the login page when single sign-on did not log them in"
+    (doseq [address ["/" "/?oidc=cancelled"]]
+      (in-a-new-browser "/"
+                        (fn []
+                          (check-and! answer! by-single-sign-on)
+                          (check-and! refuse! {:oidc-enabled true})
+                          (.replaceState js/history nil "" address)
+                          (check-and! refuse! {:oidc-enabled true})
+                          (is (nil? (:left @world)))
+                          (is (= :signed-out (session/status)))))))
+
+  (testing "stays at the login page after a password, without single sign-on, without an answer, and with an invite"
+    (doseq [[what before body address]
+            [["a password" (assoc by-single-sign-on :user (assoc ada :user/auth-method :password)) {:oidc-enabled true} "/"]
+             ["no single sign-on any more" by-single-sign-on {:oidc-enabled false} "/"]
+             ["no answer" by-single-sign-on nil "/"]
+             ["an invite" by-single-sign-on {:oidc-enabled true} "/#/invite/abc"]
+             ["what single sign-on answered" by-single-sign-on {:oidc-enabled true} "/?oidc=not-invited"]]]
+      (in-a-new-browser "/"
+                        (fn []
+                          (check-and! answer! before)
+                          (.replaceState js/history nil "" address)
+                          (check-and! refuse! body)
+                          (is (nil? (:left @world)) what)
+                          (is (= :signed-out (session/status)) what)))))
+
+  (testing "stays at the login page after logging out"
+    (in-a-new-browser "/"
+                      (fn []
+                        (check-and! answer! by-single-sign-on)
+                        (swap! world assoc :heard [])
+                        (rf/dispatch (login/log-out))
+                        (rf/dispatch (second (first (heard))))
+                        (answer! nil)
+                        (check-and! refuse! {:oidc-enabled true})
+                        (is (nil? (:left @world)))
+                        (is (= :signed-out (session/status)))))))
 
 
 (deftest check-again

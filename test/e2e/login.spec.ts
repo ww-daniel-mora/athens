@@ -51,3 +51,29 @@ test('Connecting single sign-on asks for the password and leaves only when it is
     await page.getByLabel('Your password').press('Enter');
     await expect(page.getByText('the provider')).toBeVisible();
 });
+
+test('A login that ended goes by single sign-on and comes back to the same place', async ({ page }) => {
+    let over = false;
+    await page.route('**/api/v1/auth/session', async route => {
+        if (over) return route.fulfill({ status: 401, contentType: 'application/json', json: { oidcEnabled: true } });
+        const response = await route.fetch();
+        const json = await response.json();
+        return route.fulfill({ response, json: { ...json, oidcEnabled: true, user: { ...json.user, authMethod: 'oidc' } } });
+    });
+    // Who is still logged in at the provider is sent back at once, to the start page.
+    let visits = 0;
+    await page.route('**/oidc/login', route => {
+        visits += 1;
+        over = false;
+        return route.fulfill({ contentType: 'text/html', body: '<script>location.replace("/")</script>' });
+    });
+    await bootWithFeatures(page);
+    await page.goto('/#/pages');
+    await expect(page.locator('[data-athens-ready="true"]')).toBeVisible();
+
+    over = true;
+    await page.reload();
+    await expect(page.getByRole('columnheader', { name: /Title/ })).toBeVisible();
+    await expect(page).toHaveURL('/#/pages');
+    expect(visits).toBe(1);
+});

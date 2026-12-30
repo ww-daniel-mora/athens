@@ -10,7 +10,7 @@
 
 
 (def ^:private services
-  [:single-sign-on :email :dictation :search-by-meaning :text-cleanup :page-suggestions])
+  [:single-sign-on :groups :email :dictation :search-by-meaning :text-cleanup :page-suggestions])
 
 
 (def ^:private ada
@@ -26,6 +26,7 @@
                              :role "admin" :status "active" :authMethod "password"}
    :instanceFeatures        {:comments true :coverPhoto true :queries false}
    :oidcEnabled             true
+   :groupsEnabled           true
    :smtpEnabled             true
    :transcriptionEnabled    true
    :searchByMeaningEnabled  true
@@ -36,6 +37,7 @@
 ;; The answer as the code gets it, with each service apart from the others.
 (def ^:private answer-fields
   {:single-sign-on    :oidc-enabled
+   :groups            :groups-enabled
    :email             :smtp-enabled
    :dictation         :transcription-enabled
    :search-by-meaning :search-by-meaning-enabled
