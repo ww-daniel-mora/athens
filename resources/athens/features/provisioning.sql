@@ -21,10 +21,10 @@ WHERE email_normalized = :email_normalized;
 -- :name put-person! :! :n
 INSERT INTO provisioned_people (
   user_uid, external_id, user_name, user_name_normalized,
-  display_name, formatted_name, given_name, family_name, updated_at
+  display_name, formatted_name, given_name, family_name, said_active, updated_at
 ) VALUES (
   :user_uid, :external_id, :user_name, :user_name_normalized,
-  :display_name, :formatted_name, :given_name, :family_name, :now
+  :display_name, :formatted_name, :given_name, :family_name, :said_active, :now
 )
 ON CONFLICT (user_uid) DO UPDATE
 SET external_id = excluded.external_id,
@@ -34,6 +34,7 @@ SET external_id = excluded.external_id,
     formatted_name = excluded.formatted_name,
     given_name = excluded.given_name,
     family_name = excluded.family_name,
+    said_active = excluded.said_active,
     updated_at = excluded.updated_at;
 
 -- :name delete-person! :! :n

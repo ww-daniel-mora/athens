@@ -84,7 +84,7 @@
 
 
 (defn- save!
-  [tx user-uid {:keys [external-id user-name display-name formatted-name given-name family-name] :as person}]
+  [tx user-uid {:keys [external-id user-name display-name formatted-name given-name family-name active?] :as person}]
   (accounts/put-address! tx user-uid (address person))
   (queries/put-person! tx {:user_uid             user-uid
                            :external_id          external-id
@@ -94,8 +94,9 @@
                            :formatted_name       formatted-name
                            :given_name           given-name
                            :family_name          family-name
+                           :said_active          (if (get person :said-active? active?) 1 0)
                            :now                  (str (Instant/now))})
-  (set-active! tx user-uid (:active? person)))
+  (set-active! tx user-uid active?))
 
 
 (defn- follow-name!
@@ -150,14 +151,20 @@
     (tell! store tell user-uid was-active?)))
 
 
-(defn replace!
-  [store tell {:keys [id] :as person}]
+(defn- change!
+  "`person-of` makes the person of the row that is there now. Returns nil when there is none."
+  [store tell user-uid person-of]
   (when-some [was (refusal/translated
                     (jdbc/with-transaction [tx (:datasource store)]
-                                           (when-some [row (row-of tx id)]
-                                             (save! tx id person)
+                                           (when-some [row (row-of tx user-uid)]
+                                             (save! tx user-uid (person-of row))
                                              row)))]
-    (tell! store tell id (active? was))))
+    (tell! store tell user-uid (active? was))))
+
+
+(defn replace!
+  [store tell {:keys [id] :as person}]
+  (change! store tell id (constantly person)))
 
 
 (defn remove!
@@ -190,3 +197,74 @@
     (when (and (provisioned? row) (active? row))
       (accounts/connect! store (:user-uid row) identity)
       (accounts/active store (:user-uid row)))))
+
+
+;; For a directory that is read again and again
+
+(defn- said-active?
+  [row]
+  (= 1 (:said-active row)))
+
+
+(defn- in-directory
+  "The person that a row becomes when the directory has them. Whom an administrator took away
+  since the directory named them stays away."
+  [person row]
+  (assoc person
+         :active?      (or (not (said-active? row)) (active? row))
+         :said-active? true))
+
+
+(defn- as-before?
+  [person row]
+  (let [said (juxt :external-id :user-name :email :display-name :formatted-name :given-name :family-name)]
+    (and (said-active? row)
+         (= (said person) (said row)))))
+
+
+(defn- take-over!
+  "Someone with an address that was here before keeps the account of it, unless the directory
+  still has another person for that account."
+  [store tell {:keys [external-id] :as person} by-external-id by-address present?]
+  (let [at-address (get by-address (accounts/normalize-email (address person)))
+        row        (or (get by-external-id external-id)
+                       (when-not (present? (:external-id at-address))
+                         at-address))]
+    (cond
+      (nil? row)                (add! store tell (assoc person :active? true))
+      (as-before? person row)   nil
+      :else                     (change! store tell (:user-uid row) (partial in-directory person)))))
+
+
+(defn- leave!
+  "Someone new can have their user name."
+  [store tell {:keys [user-uid]}]
+  (change! store tell user-uid #(assoc (->person %) :user-name user-uid :active? false)))
+
+
+(defn follow!
+  "Makes these the people that the directory has. Returns the refusals, each with an
+  `:external-id` and `:why`. Those that are gone go first. Someone new with the address of
+  one that is gone is the same person, and so stays signed in."
+  [store tell people]
+  (let [rows           (queries/people (:datasource store) {})
+        by-external-id (into {} (comp (filter :external-id) (map (juxt :external-id identity))) rows)
+        by-address     (into {} (map (juxt :email-normalized identity)) rows)
+        present?       (into #{} (map :external-id) people)
+        new-address?   (into #{}
+                             (comp (remove (comp by-external-id :external-id)) (keep :email) (map accounts/normalize-email))
+                             people)
+        gone           (filter #(and (said-active? %)
+                                     (not (present? (:external-id %)))
+                                     (not (new-address? (:email-normalized %))))
+                               rows)]
+    (into (refusal/each gone :external-id #(leave! store tell %))
+          (refusal/each people :external-id #(take-over! store tell % by-external-id by-address present?)))))
+
+
+(defn uids
+  "The uid of each account, by the id that the directory has for the person."
+  [store]
+  (into {}
+        (comp (filter :external-id) (map (juxt :external-id :user-uid)))
+        (queries/people (:datasource store) {})))

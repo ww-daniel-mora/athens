@@ -35,11 +35,24 @@
       {:profile (build-profile oidc-config endpoints)})))
 
 
-(defn directory?
-  "Checks whether a directory says who has an account and what groups there are, see
-  `athens.features.provisioning.core`."
+(defn directory
+  "How a directory says who has an account and what groups there are, see
+  `athens.features.provisioning.core`: `:scim`, `:ldap`, or nil when there is none. Throws
+  when there are two, as each would take away the accounts of the other."
   [config]
-  (not (str/blank? (-> config :config :scim :token))))
+  (let [{:keys [scim ldap]} (:config config)
+        scim? (not (str/blank? (:token scim)))
+        ldap? (not (str/blank? (:url ldap)))]
+    (cond
+      (and scim? ldap?) (throw (ex-info "Only one of :scim and :ldap can be in the configuration." {}))
+      scim?             :scim
+      ldap?             :ldap)))
+
+
+(defn directory?
+  "Checks whether a directory says who has an account and what groups there are."
+  [config]
+  (some? (directory config)))
 
 
 (defn- groups-claim

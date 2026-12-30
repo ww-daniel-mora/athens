@@ -18,6 +18,7 @@
     [athens.self-hosted.components.oidc    :as oidc]
     [athens.self-hosted.directory          :as directory]
     [athens.self-hosted.health             :as health]
+    [athens.self-hosted.reading-directory  :as reading-directory]
     [athens.self-hosted.renaming           :as renaming]
     [athens.self-hosted.tracing            :as tracing]
     [athens.self-hosted.web.api-v1         :as api-v1]
@@ -419,16 +420,28 @@
         (ring.x-headers/wrap-frame-options :sameorigin))))
 
 
+(defn- first-graph?
+  "Whether someone new is in the first graph. Only `true` counts, which is the default."
+  [config]
+  (true? (get-in config [:config :oidc :join-first-graph?] true)))
+
+
+(defn- directory-tells
+  "Whom to tell of what a directory changes, see `provisioning/handler`."
+  [config rename!]
+  {:first-graph? (first-graph? config)
+   :rename!      rename!
+   :welcome!     directory/welcome!
+   :moved!       directory/moved!
+   :signed-out!  clients/disconnect-user!})
+
+
 (defn- make-provisioning-handler
-  "What a directory asks with SCIM, or nil when there is none. It gets nothing that a person
-  can do here, and a person gets nothing of this."
-  [config secure-store settings]
-  (when (oidc/directory? config)
-    (let [handler (provisioning/handler secure-store
-                                        (-> config :config :scim :token)
-                                        (merge settings {:welcome!    directory/welcome!
-                                                         :moved!      directory/moved!
-                                                         :signed-out! clients/disconnect-user!}))]
+  "What a directory asks with SCIM, or nil when there is none that does. It gets nothing that
+  a person can do here, and a person gets nothing of this."
+  [config secure-store tell]
+  (when (= :scim (oidc/directory config))
+    (let [handler (provisioning/handler secure-store (-> config :config :scim :token) tell)]
       (fn [request]
         (handler (cond-> request
                    ;; Behind a proxy that ends TLS. Answers have the address of what they are about.
@@ -451,6 +464,74 @@
       (if (str/starts-with? uri scim/path)
         (handler request)
         (as-json request)))))
+
+
+(defn- graph-handlers
+  "What answers about graphs, given a WebServer with everything that it uses:
+
+  - `:ws` and `:api`, the routes of the first graph
+  - `:open-graph`, a function of a graph and its ledger that opens it, with its `:handler`
+  - `:rename!`, which gives an account another name, see `renaming/rename!`"
+  [{:keys [config oidc secure-store invitation-mailer graphs]}]
+  (let [{:keys [datascript] :as first-graph} (:first-graph graphs)
+        blocks-of     (fn [{:graph/keys [uid ledger]}]
+                        (if (= graph-access/first-graph uid)
+                          (graphs/count-blocks @(:conn datascript))
+                          (graphs/blocks-in graphs uid ledger)))
+        graph-handler (fn [{:keys [datascript op-log meaning files]} & [rename!]]
+                        {:ws  (make-ws-route datascript op-log secure-store)
+                         :api (api-v1/make-handler datascript op-log config files secure-store invitation-mailer
+                                                   {:read-access-token (:read-access-token oidc)
+                                                    :meaning           (:meaning meaning)
+                                                    :blocks-of         blocks-of
+                                                    :erase-deleted!    #(erase-deleted! graphs secure-store)
+                                                    :rename!           rename!})})
+        open-graph    (fn [graph ledger]
+                        (graphs/open! graphs graph ledger
+                                      (fn [{:keys [datascript op-log] :as parts}]
+                                        (let [{:keys [ws api]} (graph-handler parts)]
+                                          {:parts   parts
+                                           :handler (compojure/routes (make-health-check-route datascript op-log secure-store)
+                                                                      ws
+                                                                      api)}))))
+        ;; What is about an account is asked of the first graph, so only its handler gets this.
+        rename!       (partial renaming/rename! secure-store
+                               (fn [graph ledger]
+                                 (if (= graph-access/first-graph graph)
+                                   first-graph
+                                   (:parts (open-graph graph ledger)))))]
+    (merge (graph-handler first-graph rename!)
+           {:open-graph open-graph :rename! rename!})))
+
+
+(defn- everything
+  "The handler of the main port, see `make-handler`."
+  [{:keys [config metrics oidc secure-store graphs]} {:keys [ws api open-graph rename!]}]
+  (let [{:keys [datascript op-log]} (:first-graph graphs)
+        {:keys [issuer] :as oidc-config} (-> config :config :oidc)]
+    (-> (compojure/routes web-client
+                          (make-health-check-route datascript op-log secure-store)
+                          (single-sign-on/routes secure-store oidc {:issuer           issuer
+                                                                    :sign-up?         (single-sign-on/sign-up? oidc-config)
+                                                                    :first-graph?     (first-graph? config)
+                                                                    :directory?       (oidc/directory? config)
+                                                                    :welcome!         directory/welcome!
+                                                                    :remember-groups! directory/remember-groups!
+                                                                    :rename!          rename!})
+                          (web.errors/wrap-unavailable
+                            (make-graphs-handler api secure-store (:read-access-token oidc) (comp :handler open-graph)))
+                          ws
+                          api)
+        (single-sign-on/wrap oidc)
+        wrap-anti-forgery-except-bearer
+        (wrap-provisioning (make-provisioning-handler config secure-store (directory-tells config rename!)))
+        (iapetos.ring/wrap-instrumentation (:registry metrics))
+        tracing/wrap-server-span
+        wrap-json
+        ring.params/wrap-params
+        (sign-in/with-sessions secure-store)
+        (web.errors/wrap-errors #(slurp (muuntaja/encode json-only "application/json" %)))
+        (wrap-security-headers (-> config :config :athens-debug boolean)))))
 
 
 (defn make-handler
@@ -487,60 +568,8 @@
   docstring for why the Bearer exemption is structural, not configured)
   and outside wrap-format (its 403 body is a plain map, encoded by
   wrap-format like every other error response)."
-  [{:keys [config metrics oidc secure-store invitation-mailer graphs]}]
-  (let [{:keys [datascript op-log] :as first-graph} (:first-graph graphs)
-        blocks-of     (fn [{:graph/keys [uid ledger]}]
-                        (if (= graph-access/first-graph uid)
-                          (graphs/count-blocks @(:conn datascript))
-                          (graphs/blocks-in graphs uid ledger)))
-        graph-handler (fn [{:keys [datascript op-log meaning files]} & [rename!]]
-                        {:ws  (make-ws-route datascript op-log secure-store)
-                         :api (api-v1/make-handler datascript op-log config files secure-store invitation-mailer
-                                                   {:read-access-token (:read-access-token oidc)
-                                                    :meaning           (:meaning meaning)
-                                                    :blocks-of         blocks-of
-                                                    :erase-deleted!    #(erase-deleted! graphs secure-store)
-                                                    :rename!           rename!})})
-        open-graph    (fn [graph ledger]
-                        (graphs/open! graphs graph ledger
-                                      (fn [{:keys [datascript op-log] :as parts}]
-                                        (let [{:keys [ws api]} (graph-handler parts)]
-                                          {:parts   parts
-                                           :handler (compojure/routes (make-health-check-route datascript op-log secure-store)
-                                                                      ws
-                                                                      api)}))))
-        ;; What is about an account is asked of the first graph, so only its handler gets this.
-        rename!       (partial renaming/rename! secure-store
-                               (fn [graph ledger]
-                                 (if (= graph-access/first-graph graph)
-                                   first-graph
-                                   (:parts (open-graph graph ledger)))))
-        {:keys [ws api]} (graph-handler first-graph rename!)
-        {:keys [issuer join-first-graph?] :or {join-first-graph? true} :as oidc-config} (-> config :config :oidc)
-        first-graph?  (true? join-first-graph?)]
-    (-> (compojure/routes web-client
-                          (make-health-check-route datascript op-log secure-store)
-                          (single-sign-on/routes secure-store oidc {:issuer           issuer
-                                                                    :sign-up?         (single-sign-on/sign-up? oidc-config)
-                                                                    :first-graph?     first-graph?
-                                                                    :directory?       (oidc/directory? config)
-                                                                    :welcome!         directory/welcome!
-                                                                    :remember-groups! directory/remember-groups!
-                                                                    :rename!          rename!})
-                          (web.errors/wrap-unavailable
-                            (make-graphs-handler api secure-store (:read-access-token oidc) (comp :handler open-graph)))
-                          ws
-                          api)
-        (single-sign-on/wrap oidc)
-        wrap-anti-forgery-except-bearer
-        (wrap-provisioning (make-provisioning-handler config secure-store {:first-graph? first-graph? :rename! rename!}))
-        (iapetos.ring/wrap-instrumentation (:registry metrics))
-        tracing/wrap-server-span
-        wrap-json
-        ring.params/wrap-params
-        (sign-in/with-sessions secure-store)
-        (web.errors/wrap-errors #(slurp (muuntaja/encode json-only "application/json" %)))
-        (wrap-security-headers (-> config :config :athens-debug boolean)))))
+  [server]
+  (everything server (graph-handlers server)))
 
 
 (defn- use-groups!
@@ -549,11 +578,11 @@
   (let [source (oidc/group-source config)
         {:keys [admin-group groups-claim]} (-> config :config :oidc)]
     (when (and admin-group (nil? source))
-      (log/warn "The setting :admin-group of :oidc does nothing without :groups-claim or :scim."))
+      (log/warn "The setting :admin-group of :oidc does nothing without :groups-claim, :scim or :ldap."))
     (when (and groups-claim (= :directory source))
-      (log/warn "The setting :groups-claim of :oidc does nothing beside :scim, which says what groups there are."))
+      (log/warn "The setting :groups-claim of :oidc does nothing beside a directory, which says what groups there are."))
     (when (and (= :directory source) (nil? (-> config :config :oidc)))
-      (log/warn "The people that :scim adds cannot sign in without :oidc."))
+      (log/warn "The people that the directory adds cannot sign in without :oidc."))
     (provider-groups/configure! secure-store {:source source :admin-group admin-group})))
 
 
@@ -571,7 +600,7 @@
 
 
 (defrecord WebServer
-  [config httpkit metrics-httpkit closing-ended graphs metrics oidc secure-store invitation-mailer]
+  [config httpkit metrics-httpkit closing-ended reading-directory graphs metrics oidc secure-store invitation-mailer]
 
   component/Lifecycle
 
@@ -581,7 +610,8 @@
       (do
         (log/warn "Server already started, it's ok. Though it means we're not managing it properly.")
         component)
-      (let [metrics-config (-> config :config :metrics)]
+      (let [metrics-config (-> config :config :metrics)
+            handlers       (graph-handlers component)]
         (log/info "Starting the web server on port" (-> config :config :http :port))
         ;; Pi-hole-style first-run gate (see sign-in/process-setup-token):
         ;; only worth printing when bootstrap is actually still reachable (no
@@ -595,8 +625,11 @@
         (future (erase-deleted! graphs secure-store))
         (cond-> (assoc component
                        :closing-ended (start-closing-ended!)
+                       :reading-directory (when (= :ldap (oidc/directory config))
+                                            (reading-directory/start! (-> config :config :ldap)
+                                                                      #(provisioning/follow! secure-store (directory-tells config (:rename! handlers)) %)))
                        :httpkit
-                       (http/run-server (make-handler component)
+                       (http/run-server (everything component handlers)
                                         ;; An address holds the title of a page, or a place in a list.
                                         (merge {:max-line 65536} (-> config :config :http))))
           ;; A separate listener, only started at all when explicitly
@@ -617,9 +650,10 @@
     [component]
     (log/info "Stopping WebServer")
     (when closing-ended (.shutdownNow ^ScheduledExecutorService closing-ended))
+    (when reading-directory (reading-directory/stop! reading-directory))
     (when httpkit (httpkit :timeout 100))
     (when metrics-httpkit (metrics-httpkit :timeout 100))
-    (assoc component :httpkit nil :metrics-httpkit nil :closing-ended nil)))
+    (assoc component :httpkit nil :metrics-httpkit nil :closing-ended nil :reading-directory nil)))
 
 
 (defn new-web-server

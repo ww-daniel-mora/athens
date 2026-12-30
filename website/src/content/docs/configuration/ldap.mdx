@@ -1,0 +1,175 @@
+---
+title: Read an LDAP directory
+description: Manage people and groups in LLDAP, OpenLDAP or another LDAP directory, and let Athens follow it.
+sidebar:
+  label: Directory (LDAP)
+---
+
+import { Steps } from '@astrojs/starlight/components'
+import Setting from '../../../components/Setting.astro'
+
+If you keep your people and groups in an LDAP directory, such as LLDAP or OpenLDAP, Athens can read them
+there. Everyone in the directory gets an account, and you can open a graph to any group. Athens reads
+the directory every five minutes and never changes it.
+
+If your directory is Okta or Microsoft Entra ID, use [SCIM](/athens/configuration/directory/) instead.
+Athens can't use both. It doesn't support Active Directory.
+
+## Before you begin
+
+You need:
+
+- [Single sign-on](/athens/configuration/single-sign-on/) through a provider that uses the same directory,
+  such as Authelia. Athens reads accounts from LDAP, but people sign in to them with single sign-on. The
+  provider must return `email_verified` as `true`.
+- An account in the directory that can read people and groups, and nothing else.
+- The administrator account of Athens. Athens reads nothing before it exists.
+
+## Connect the directory
+
+The commands use the release name `athens` and the namespace `athens`.
+
+<Steps>
+
+1. Save the password of the account that reads the directory in a secret:
+
+   ```sh
+   kubectl --namespace athens create secret generic athens-ldap --from-literal=password='<password>'
+   ```
+
+2. Add the directory to your values, and
+   [upgrade the release](/athens/get-started/kubernetes/#change-the-configuration). This example is
+   for LLDAP, and leaves out its own accounts and groups:
+
+   ```yaml title="values.yaml"
+   extraEnv:
+     - name: LDAP
+       value: |
+         {:url           "ldap://lldap:3890"
+          :bind-dn       "uid=athens,ou=people,dc=example,dc=com"
+          :base-dn       "dc=example,dc=com"
+          :people-filter "(&(objectClass=person)(!(memberOf=cn=lldap_admin,ou=groups,dc=example,dc=com))(!(memberOf=cn=lldap_password_manager,ou=groups,dc=example,dc=com))(!(memberOf=cn=lldap_strict_readonly,ou=groups,dc=example,dc=com)))"
+          :group-filter  "(&(objectClass=groupOfNames)(!(cn=lldap_*)))"}
+     - name: LDAP_PASSWORD
+       valueFrom:
+         secretKeyRef:
+           name: athens-ldap
+           key: password
+   ```
+
+   In LLDAP, put the account that reads into the group `lldap_strict_readonly`.
+
+3. Check the log of Athens. It says `Athens has everyone and every group of the LDAP directory`, or what
+   is wrong.
+
+4. Open a graph to a group, as described in
+   [Open graphs to groups](/athens/configuration/single-sign-on/#open-graphs-to-groups).
+
+</Steps>
+
+Without the Helm chart, set the environment variables `LDAP` and `LDAP_PASSWORD`.
+
+## What the directory decides
+
+- **Accounts.** Everyone whom [:people-filter](#people-filter) finds gets an account as a member, and joins
+  the first graph unless [:join-first-graph?](/athens/configuration/single-sign-on/#join-first-graph) is
+  `false`.
+- **Names and email addresses.** Athens uses those of the directory. Everyone needs an email address.
+- **Groups.** The groups of the directory replace those of single sign-on. If you rename a group, it
+  keeps its graphs. Athens doesn't look into groups that are members of other groups.
+
+Athens reads nothing else about people, and never their passwords.
+
+### People who already have an account
+
+Athens finds people by their email address. Someone with that address keeps their account, with
+everything in it. An account whose address isn't in the directory stays as it is.
+
+### Remove someone
+
+When you remove a person from the directory, Athens ends their sessions, revokes their API tokens, and closes
+their open pages the next time it reads the directory. What they wrote stays. If you add them again with
+the same email address, they get the same account back, without the old API tokens.
+
+If you can't wait five minutes, also remove them in Athens under **Settings**. They stay out for as long as the
+directory has them. To let them in again, remove them from the directory, wait until Athens has read it, and add them
+again.
+
+Athens refuses to remove its last administrator. Only someone who has the role in Athens itself counts, and
+not someone who has it through a group.
+
+While Athens can't read the directory, or finds nobody in it, everyone keeps what they have.
+
+## Settings
+
+The environment variable `LDAP` holds these settings.
+
+### :url
+
+<Setting type="string" required="yes" />
+
+The address of the directory, such as `ldaps://ldap.example.com`. The port is 389 for `ldap://` and 636
+for `ldaps://`, unless the address has one.
+
+:::caution[Encrypt the connection]
+With `ldap://`, the password and everything that Athens reads travel unencrypted. Use it only inside a
+network that you trust, such as one cluster. With `ldaps://`, Java has to trust the certificate.
+:::
+
+### :bind-dn
+
+<Setting type="string" />
+
+The account that reads the directory. Without it, Athens reads as a guest.
+
+### :password
+
+<Setting type="string" />
+
+The password of that account. Set it with the environment variable `LDAP_PASSWORD`, so that it can stay in a
+secret.
+
+### :base-dn
+
+<Setting type="string" required="yes" />
+
+The entry that holds the people and the groups, such as `dc=example,dc=com`.
+
+### :people-filter
+
+<Setting type="string" default='"(objectClass=person)"' />
+
+An LDAP filter for the people who get an account. For example, `(memberOf=cn=athens,ou=groups,dc=example,dc=com)`
+allows only the group `athens`.
+
+### :group-filter
+
+<Setting type="string" default='"(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"' />
+
+An LDAP filter for the groups.
+
+### :id-attribute
+
+<Setting type="string" default='"entryUUID"' />
+
+The attribute with an ID that stays the same when a person or group gets another name.
+
+### :minutes
+
+<Setting type="number" default="5" />
+
+How many minutes pass until Athens reads the directory again.
+
+## If something fails
+
+Athens writes each problem to its log once. It keeps working, and tries again the next time.
+
+| Problem | What to do |
+|---|---|
+| Athens doesn't start | The log names the setting that is wrong. |
+| The directory could not be read: `connect error` | Check [:url](#url), and that Athens can reach the directory. With `ldaps://`, check that Java trusts the certificate. |
+| The directory could not be read: `invalid credentials` | Check [:bind-dn](#bind-dn) and the password. |
+| Something in the directory has no `entryUUID` | Choose another [:id-attribute](#id-attribute), or allow the account to read it. |
+| Athens needs the email address of this person | Add one in the directory, or leave the account out with [:people-filter](#people-filter). |
+| Another person has this email address | Two people in the directory have the same address, or someone else in Athens had it before. |
+| A person can't sign in | Check that the provider returns their address from the directory, and `email_verified` as `true`. |

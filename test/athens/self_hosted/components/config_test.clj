@@ -158,6 +158,21 @@
       (is (nil? (key-with {property ""}))))))
 
 
+(deftest the-ldap-directory
+  (let [ldap #(:ldap (started-config %))]
+    (testing "is not there by itself, and has settings that fit most directories"
+      (is (= {:url nil :bind-dn nil :password nil :base-dn nil :id-attribute "entryUUID" :minutes 5
+              :people-filter "(objectClass=person)"
+              :group-filter  "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"}
+             (ldap {}) (ldap {:ldap-password ""}))))
+    (testing "has a password from the environment, and CONFIG_EDN has the last word"
+      (is (= ["from-env" "ldap://localhost" 5]
+             ((juxt :password :url :minutes) (ldap {:ldap-password "from-env" :config-edn {:ldap {:url "ldap://localhost"}}}))))
+      (is (= "from-edn" (:password (ldap {:ldap-password "from-env" :config-edn {:ldap {:password "from-edn"}}})))))
+    (testing "can be set with a variable of its own"
+      (is (= "dc=example,dc=com" (:base-dn (ldap {:ldap {:base-dn "dc=example,dc=com"}})))))))
+
+
 (deftest the-token-of-a-directory
   (let [token #(get-in (started-config %) [:scim :token])]
     (testing "is not there by itself, nor when it is empty"
