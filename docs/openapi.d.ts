@@ -1277,6 +1277,8 @@ export interface components {
             pageSuggestionsEnabled: boolean;
             /** @description Whether Athens can find blocks by what they mean, with `like`. */
             searchByMeaningEnabled: boolean;
+            /** @description Whether everyone whom that service lets in gets an account when they first sign in. */
+            signUpEnabled: boolean;
             /** @description Whether Athens can send invites by email. */
             smtpEnabled: boolean;
             /** @description Whether Athens can write a text again. */

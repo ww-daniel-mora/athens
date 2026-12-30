@@ -739,6 +739,20 @@
       (is (true? (get-in (request! with-mailer :get "/api/v1/auth/session" {:session session}) [:body :smtpEnabled]))))))
 
 
+(deftest v1-session-says-whether-people-can-sign-up
+  (let [admin   (helpers/bootstrap-admin! *secure-store*)
+        session {:user/uid (:user/uid admin)}
+        said    (fn [oidc]
+                  (get-in (request! (api-v1/make-handler {:conn (common-db/create-conn)} (op-log-helpers/new-op-log)
+                                                         (assoc-in in-memory-config [:config :oidc] oidc)
+                                                         (test-asset-store) *secure-store* (disabled-mailer))
+                                    :get "/api/v1/auth/session" {:session session})
+                          [:body :signUpEnabled]))]
+    (is (true? (said {:allow-sign-up? true})))
+    (is (false? (said {:allow-sign-up? "false"})))
+    (is (false? (said nil)))))
+
+
 (deftest v1-auth-logout-clears-session
   (let [conn    (common-db/create-conn)
         handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))

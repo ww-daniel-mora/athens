@@ -101,6 +101,7 @@
        :body   {:user              user
                 :instance-features (instance-settings/parts store)
                 :oidc-enabled?     (boolean (get-in config [:config :oidc]))
+                :sign-up-enabled?  (single-sign-on/sign-up? (get-in config [:config :oidc]))
                 :smtp-enabled?     (mailer/enabled? invitation-mailer)
                 :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
                 :search-by-meaning-enabled? (not (str/blank? (get-in config [:config :embeddings :url])))

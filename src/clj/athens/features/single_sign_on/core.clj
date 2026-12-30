@@ -39,20 +39,30 @@
   (.toEpochMilli (Instant/now)))
 
 
+(defn sign-up?
+  "Checks whether everyone whom the provider lets in gets an account, given the settings
+  of single sign-on. Only `true` counts: a text such as \"false\" lets nobody in."
+  [{:keys [allow-sign-up?]}]
+  (true? allow-sign-up?))
+
+
 (defn- complete-or-login!
   [store {:keys [issuer sign-up? welcome!]} invite-token {:keys [email email-verified? name subject]}]
-  (or (accounts/of-identity store issuer subject)
-      (let [claim {:email           email
-                   :email-verified? email-verified?
-                   ;; A provider need not give a name.
-                   :display-name    (if (str/blank? name) (first (str/split (str email) #"@")) name)
-                   :issuer          issuer
-                   :subject         subject}]
-        (when-some [user (cond
-                           invite-token (membership/accept! store invite-token claim)
-                           sign-up?     (membership/sign-up! store claim))]
-          (welcome! store (:user/uid user))
-          user))))
+  (if-some [{:user/keys [uid]} (accounts/of-identity store issuer subject)]
+    (do (when email-verified?
+          (accounts/follow-address! store uid email))
+        (accounts/active store uid))
+    (let [claim {:email           email
+                 :email-verified? email-verified?
+                 ;; A provider need not give a name.
+                 :display-name    (if (str/blank? name) (first (str/split (str email) #"@")) name)
+                 :issuer          issuer
+                 :subject         subject}]
+      (when-some [user (cond
+                         invite-token (membership/accept! store invite-token claim)
+                         sign-up?     (membership/sign-up! store claim))]
+        (welcome! store (:user/uid user))
+        user))))
 
 
 (def ^:private connect-time-ms
@@ -152,7 +162,9 @@
     `membership/sign-up!` makes it. An invite that does not work is still refused.
   - `:welcome!`, a function of the store and the uid of each new account
 
-  Someone without a name at the provider gets the part of their email address before the `@`."
+  Someone without a name at the provider gets the part of their email address before the `@`.
+  At each later sign-in, the account gets the address that the provider has verified, as
+  `accounts/follow-address!` does it. Its name stays."
   [store oidc settings]
   (compojure/routes
     (compojure/GET "/oidc/invite" request ((make-invite-start-handler) request))

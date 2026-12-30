@@ -36,16 +36,18 @@
   (throw (ex-info message {:refused kind})))
 
 
+(defn- address?
+  [email]
+  (and (string? email) (str/includes? email "@")))
+
+
 (defn normalize-email
   "Returns the form in which two email addresses are compared: without spaces at the ends
   and in lower case. Refuses with `:invalid-email` nil and a text without `@`."
   [email]
-  (let [normalized (some-> email str/trim (.toLowerCase Locale/ROOT))]
-    (when-not (and (string? normalized)
-                   (not (str/blank? normalized))
-                   (str/includes? normalized "@"))
-      (fail! :invalid-email "A valid email address is required."))
-    normalized))
+  (when-not (address? email)
+    (fail! :invalid-email "A valid email address is required."))
+  (-> ^String email str/trim (.toLowerCase Locale/ROOT)))
 
 
 (defn require-role
@@ -258,6 +260,22 @@
                                   :oidc_subject subject
                                   :now          (now)}))
       (fail! :conflict "Only an active account with a password can be connected."))))
+
+
+(defn follow-address!
+  "Gives an account that signs in with single sign-on the email address that the provider
+  has for it. The caller makes sure that the provider verified the address. Returns nil.
+
+  Changes nothing when `email` is no address, when another account has it, also one that was
+  taken away, or when the account is unknown, taken away or signs in with a password."
+  [store user-uid email]
+  (when (address? email)
+    (queries/update-account-address! (sqlite/connectable store)
+                                     {:user_uid         user-uid
+                                      :email            (str/trim email)
+                                      :email_normalized (normalize-email email)
+                                      :now              (now)}))
+  nil)
 
 
 (defn add!

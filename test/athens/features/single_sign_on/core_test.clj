@@ -261,6 +261,37 @@
             (is (nil? (account "c")))))))))
 
 
+(deftest signing-in-again
+  (helpers/with-store
+    (fn [store]
+      (helpers/bootstrap-admin! store)
+      (let [who     (atom {:email "old@example.com" :email-verified? true :name "Kim"})
+            return  #((single-sign-on/routes store {:provider (constantly {}) :who-signed-in (fn [_] (assoc @who :subject "kim"))}
+                                             {:issuer issuer :sign-up? true :welcome! (fn [_ _])})
+                      {:request-method :get :uri "/oidc/complete" :session {}
+                       :oauth2/access-tokens {:oidc {:token "t"}}})
+            account #(accounts/of-identity store issuer "kim")
+            _       (return)
+            uid     (:user/uid (account))]
+        (testing "gives the account the address that the provider has now"
+          (reset! who {:email "new@example.com" :email-verified? true :name "Kim"})
+          (is (= {:user/uid uid} (:session (return))))
+          (is (= "new@example.com" (:user/email (account)))))
+        (testing "keeps the address, and signs in, when the provider has none that works here"
+          (doseq [there [{:email "unverified@example.com" :email-verified? false}
+                         {:email nil :email-verified? true}
+                         {:email "admin@example.com" :email-verified? true}]]
+            (reset! who there)
+            (is (= {:user/uid uid} (:session (return))) (pr-str there))
+            (is (= "new@example.com" (:user/email (account))) (pr-str there))))))))
+
+
+(deftest who-may-sign-up
+  (is (true? (single-sign-on/sign-up? {:allow-sign-up? true})))
+  (doseq [settings [nil {} {:allow-sign-up? false} {:allow-sign-up? "true"} {:allow-sign-up? "false"}]]
+    (is (false? (single-sign-on/sign-up? settings)) (pr-str settings))))
+
+
 (deftest starting-to-accept-an-invite
   (let [routes (single-sign-on/routes nil {} {:issuer issuer})
         ask    (fn [uri params]

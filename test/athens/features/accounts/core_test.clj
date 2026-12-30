@@ -335,3 +335,39 @@
                        (is (true? (accounts/address-taken? tx " ANN@example.com ")))
                        (is (false? (accounts/address-taken? tx "an@example.com")))
                        (is (= :invalid-email (refused #(accounts/address-taken? tx "bad"))))))))))
+
+
+(deftest following-the-address-at-the-provider
+  (helpers/with-store
+    (fn [store]
+      (add! store {:uid "sso" :email "s@x" :display-name "S" :role :member :issuer idp :subject "s"})
+      (member! store)
+      (add! store {:uid "gone" :email "gone@x" :display-name "G" :role :member :issuer idp :subject "g"})
+      (admin! store)
+      (remove! store "root" "gone")
+      (let [email #(:user/email (accounts/active store %))]
+        (testing "gives the account the new address, also for looking it up, and changes nothing else"
+          (let [before (accounts/active store "sso")]
+            (is (nil? (accounts/follow-address! store "sso" " New@X ")))
+            (is (= "New@X" (email "sso")))
+            (is (= "sso" (:user/uid (accounts/of-address store "new@x"))))
+            (is (nil? (accounts/of-address store "s@x")))
+            (is (= (dissoc before :user/email :user/updated-at)
+                   (dissoc (accounts/active store "sso") :user/email :user/updated-at)))))
+        (testing "changes nothing for the address that it has"
+          (let [before (accounts/active store "sso")]
+            (accounts/follow-address! store "sso" "New@X")
+            (is (= before (accounts/active store "sso")))))
+        (testing "changes nothing when another account has the address, also one that was taken away"
+          (doseq [taken ["ANN@example.com" "gone@x"]]
+            (is (nil? (accounts/follow-address! store "sso" taken)))
+            (is (= "New@X" (email "sso")) taken)))
+        (testing "changes nothing for what is no address"
+          (doseq [nothing [nil "" "  " "somebody"]]
+            (is (nil? (accounts/follow-address! store "sso" nothing)))
+            (is (= "New@X" (email "sso")) (pr-str nothing))))
+        (testing "leaves alone an account that has a password, was taken away or is unknown"
+          (doseq [uid ["ann" "gone" "nobody"]]
+            (is (nil? (accounts/follow-address! store uid "free@x"))))
+          (is (= "ann@Example.com" (email "ann")))
+          (is (nil? (accounts/of-address store "free@x"))))))))

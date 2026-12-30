@@ -1260,6 +1260,10 @@
             "description" : "Whether Athens can find blocks by what they mean, with `like`.",
             "type" : "boolean"
           },
+          "signUpEnabled" : {
+            "description" : "Whether everyone whom that service lets in gets an account when they first sign in.",
+            "type" : "boolean"
+          },
           "smtpEnabled" : {
             "description" : "Whether Athens can send invites by email.",
             "type" : "boolean"
@@ -1276,7 +1280,7 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "signUpEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled" ],
         "type" : "object"
       },
       "SuggestedPages" : {

@@ -23,6 +23,10 @@ different ways.
 - Everyone else's graphs stay closed. Their owners decide who is in them, as
   [ADR 26](0026-owners-decide-who-and-what-is-in-a-graph.md) says. The owner of the first graph
   can take people out, and signing in again does not bring them back.
+- Where this is on, the page for adding people offers no invitation. It says that the person
+  gets an account when they first sign in.
+- The provider also decides which email address someone has. Each sign-in takes it over when it
+  is verified and free.
 - Athens reads no groups or roles from the provider.
 - Removing an account in Athens is stronger than the provider: that person cannot sign up
   again with the same identity or address.
