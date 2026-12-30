@@ -23,7 +23,8 @@ than whether others may be there.
   always keeps one. Anyone can leave.
 - An owner adds a person by the email address of their account. There is no list of accounts to
   choose from. Someone without an account needs an invite, which only an administrator can
-  make. An invite can be for a graph, and the new account is then in that graph only.
+  make. Every invite names its graph, which the administrator must own, and the new account is
+  in that graph only.
 - An administrator sees the name, the color, the owners and the number of blocks of every graph,
   and cannot open it. They can name an owner for a graph that has none, and only someone who is
   in it.

@@ -767,7 +767,7 @@
   (let [conn    (common-db/create-conn)
         handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config (test-asset-store) *secure-store* (disabled-mailer))
         admin   (helpers/bootstrap-admin! *secure-store*)
-        invite  (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member})
+        invite  (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member :graph "first"})
         result  (request! handler :post "/api/v1/auth/complete-invite"
                           {:body-params {:inviteToken (:invite/token invite)
                                          :email "member@example.com"
@@ -807,22 +807,28 @@
                                           (test-asset-store) *secure-store* mailer)]
       (testing "link creation"
         (let [response (request! handler :post "/api/v1/admin/invites"
-                                 {:session admin :body-params {:kind "link" :role "member"}})]
+                                 {:session admin :body-params {:kind "link" :role "member" :graph "first"}})]
           (is (= 201 (:status response)))
           (is (re-find #"athens_inv_" (get-in response [:body :url])))))
       (testing "email creation"
         (let [response (request! handler :post "/api/v1/admin/invites"
                                  {:session admin
-                                  :body-params {:kind "email" :email "invitee@example.com" :role "member"}})
+                                  :body-params {:kind "email" :email "invitee@example.com" :role "member" :graph "first"}})
               rendered (pr-str response)]
           (is (= 201 (:status response)))
           (is (.startsWith ^String (:raw-token @delivered) "athens_inv_"))
           (is (not (re-find (re-pattern (:raw-token @delivered)) rendered)))
           (is (not (contains? (:body response) :url)))
           (is (= "sent" (get-in response [:body :emailDeliveryStatus])))))
+      (testing "an invite that names no graph is refused, and not one to the first graph"
+        (let [before (count (membership/invites *secure-store* "admin-uid"))]
+          (doseq [graph [{} {:graph nil}]]
+            (is (= 400 (:status (request! handler :post "/api/v1/admin/invites"
+                                          {:session admin :body-params (merge {:kind "link" :role "member"} graph)})))))
+          (is (= before (count (membership/invites *secure-store* "admin-uid"))))))
       (testing "unrecognized kind"
         (is (= 400 (:status (request! handler :post "/api/v1/admin/invites"
-                                      {:session admin :body-params {:kind "not-a-kind" :role "member"}}))))))))
+                                      {:session admin :body-params {:kind "not-a-kind" :role "member" :graph "first"}}))))))))
 
 
 (deftest v1-admin-expected-delivery-failure-revokes-without-revealing-the-secret
@@ -839,7 +845,7 @@
         handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* mailer)
         response  (request! handler :post "/api/v1/admin/invites"
-                            {:session admin :body-params {:kind "email" :email "failed@example.com" :role "member"}})
+                            {:session admin :body-params {:kind "email" :email "failed@example.com" :role "member" :graph "first"}})
         invites   (membership/invites *secure-store* "admin-uid")
         failed    (some #(when (= "failed@example.com" (:invite/email %)) %) invites)]
     (is (= 503 (:status response)))
@@ -863,7 +869,7 @@
         handler   (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
                                        (test-asset-store) *secure-store* mailer)
         sent      (request! handler :post "/api/v1/admin/invites"
-                            {:session admin :body-params {:kind "email" :email "again@example.com" :role "member"}})
+                            {:session admin :body-params {:kind "email" :email "again@example.com" :role "member" :graph "first"}})
         resend!   #(request! handler :post (str "/api/v1/admin/invites/" (get-in % [:body :uid]) "/resend")
                              {:session admin})
         again     (resend! sent)]

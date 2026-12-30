@@ -48,7 +48,7 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   const displayName = `E2E Second ${unique}`;
   const inviteRes = await adminPage.request.post('/api/v1/admin/invites', {
     headers: csrfHeaders,
-    data: { kind: 'link', role: 'member' },
+    data: { kind: 'link', role: 'member', graph: 'first' },
   });
   expect(inviteRes.ok()).toBeTruthy();
   const { url } = await inviteRes.json();

@@ -209,9 +209,9 @@
              :handler     (list-handler "invites" (juxt :invite/created-at :invite/uid) collection/newest-first
                                         #(membership/invites store %))}
       :post {:openapi    {:operationId "createInvite"}
-             :summary    "Invite someone. For an admin"
+             :summary    "Invite someone to a graph. For an admin who owns it"
              :parameters {:body v1-schema/invite-create-body}
-             :responses  (merge {201 {:body v1-schema/invite-created}} (v1-schema/problems 403 409))
+             :responses  (merge {201 {:body v1-schema/invite-created}} (v1-schema/problems 403 404 409))
              :handler    (invite-handler store invitation-mailer)}}]
     ["/:uid"
      {:delete {:openapi    {:operationId "revokeInvite"}
@@ -221,7 +221,7 @@
                :handler    (revoke-invite-handler store)}}]
     ["/:uid/resend"
      {:post {:openapi     {:operationId "resendInvite"}
-             :summary     "Send an invite by email again. For an admin"
+             :summary     "Send an invite by email again. For an admin who owns its graph"
              :description "Revokes it and makes a new one, which is the answer."
              :parameters  {:path v1-schema/uid-path}
              :responses   (merge {201 {:body v1-schema/invite-created}} (v1-schema/problems 403 404 409))

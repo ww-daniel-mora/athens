@@ -62,3 +62,14 @@
   (is (= 16125
          (#'mailer/maximum-request-ms
           {:timeout-ms 5000 :max-attempts 3 :retry-initial-ms 250}))))
+
+
+(deftest the-email-says-which-graph-it-is-for
+  (let [message (#'mailer/make-message
+                 {:sender "athens@example.com" :endpoint {:host "localhost" :port 25}}
+                 {:invite/email "invitee@example.com" :invite/graph-name "Book club" :invite/expires-at "2026-01-08T00:00:00Z"}
+                 "https://athens.example.com/#/invite/token"
+                 "<invite-1@athens.local>")
+        text    (.getContent message)]
+    (is (.contains ^String text "invited to the graph \"Book club\" in Athens"))
+    (is (.contains ^String text "https://athens.example.com/#/invite/token"))))

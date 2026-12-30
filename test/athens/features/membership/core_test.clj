@@ -6,6 +6,7 @@
     [athens.features.membership.core              :as membership]
     [athens.lib.secrets.core                      :as secrets]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
+    [clojure.java.io                              :as io]
     [clojure.test                                 :refer [deftest is testing]]
     [next.jdbc                                    :as jdbc]
     [next.jdbc.result-set                         :as result-set])
@@ -21,7 +22,7 @@
 
 
 (def ^:private invite-keys
-  #{:invite/uid :invite/reserved-user-uid :invite/kind :invite/email :invite/role :invite/graph-uid :invite/inviter-user-uid
+  #{:invite/uid :invite/reserved-user-uid :invite/kind :invite/email :invite/role :invite/graph-uid :invite/graph-name :invite/inviter-user-uid
     :invite/created-at :invite/expires-at :invite/consumed-at :invite/revoked-at
     :invite/email-delivery-status :invite/email-delivery-attempts :invite/email-delivered-at
     :invite/email-failed-at :invite/email-last-error-code})
@@ -57,7 +58,7 @@
   ([store]
    (link! store "root" :member))
   ([store actor role]
-   (membership/invite! store actor {:kind :link :role role})))
+   (membership/invite! store actor {:kind :link :role role :graph "first"})))
 
 
 (defn- sent
@@ -76,7 +77,7 @@
    (mail! store email :member))
   ([store email role]
    (let [token  (atom nil)
-         invite (membership/invite! store "root" {:kind :email :email email :role role}
+         invite (membership/invite! store "root" {:kind :email :email email :role role :graph "first"}
                                     (fn [_ raw-token] (reset! token raw-token) {:sent? true :attempts 1}))]
      (assoc invite :invite/token @token))))
 
@@ -130,7 +131,7 @@
   (with-people
     (fn [store]
       (testing "returns the invite with its token"
-        (let [invite (membership/invite! store "root" {:kind :link :role "admin" :email "not-used@example.com"})]
+        (let [invite (membership/invite! store "root" {:kind :link :role "admin" :email "not-used@example.com" :graph "first"})]
           (is (= (conj invite-keys :invite/token) (set (keys invite))))
           (is (= [:link nil :admin "root" nil nil nil]
                  ((juxt :invite/kind :invite/email :invite/role :invite/inviter-user-uid :invite/consumed-at
@@ -147,7 +148,7 @@
           (testing "and no other answer holds it"
             (is (= [(dissoc invite :invite/token)] (membership/invites store "root"))))))
       (testing "a kind that there is not throws, and saves nothing"
-        (is (thrown? IllegalArgumentException (membership/invite! store "root" {:kind :post :role :member}))))
+        (is (thrown? IllegalArgumentException (membership/invite! store "root" {:kind :post :role :member :graph "first"}))))
       (testing "refuses a role that there is not"
         (is (= :invalid-role (refused #(link! store "root" :owner)))))
       (testing "is whole"
@@ -162,7 +163,7 @@
       (testing "is saved, then sent with its token, outside any transaction"
         (let [seen   (atom nil)
               invite (membership/invite!
-                       store "root" {:kind :email :email " New@Example.com " :role :member}
+                       store "root" {:kind :email :email " New@Example.com " :role :member :graph "first"}
                        (fn [invite raw-token]
                          (reset! seen {:invite invite :token raw-token :listed (invite-of store invite)})
                          (jdbc/execute! (:datasource store) ["UPDATE accounts SET display_name = 'Written' WHERE user_uid = 'ann'"])
@@ -181,7 +182,7 @@
       (testing "that is not sent is revoked and marked as failed"
         (let [token (atom nil)]
           (is (= :delivery-failed
-                 (refused #(membership/invite! store "root" {:kind :email :email "failed@example.com" :role :member}
+                 (refused #(membership/invite! store "root" {:kind :email :email "failed@example.com" :role :member :graph "first"}
                                                (fn [invite raw-token] (reset! token raw-token) (not-sent invite raw-token))))))
           (let [failed (some #(when (= "failed@example.com" (:invite/email %)) %) (membership/invites store "root"))]
             (is (= [:failed 3 "network-transient"]
@@ -192,13 +193,13 @@
           (is (= :invite-unavailable (refused #(membership/accept! store @token (claim "failed@example.com")))))))
       (testing "stays pending when the sender throws, and the exception goes through"
         (is (thrown-with-msg? ExceptionInfo #"broken"
-              (membership/invite! store "root" {:kind :email :email "thrown@example.com" :role :member} broken)))
+              (membership/invite! store "root" {:kind :email :email "thrown@example.com" :role :member :graph "first"} broken)))
         (let [pending (some #(when (= "thrown@example.com" (:invite/email %)) %) (membership/invites store "root"))]
           (is (= [:pending nil] ((juxt :invite/email-delivery-status :invite/revoked-at) pending)))))
       (testing "that was revoked while it was sent is refused"
         (doseq [[email answer] [["a@example.com" sent] ["b@example.com" not-sent]]]
           (is (= :invite-unavailable
-                 (refused #(membership/invite! store "root" {:kind :email :email email :role :member}
+                 (refused #(membership/invite! store "root" {:kind :email :email email :role :member :graph "first"}
                                                (fn [invite raw-token]
                                                  (membership/revoke-invite! store "root" (:invite/uid invite))
                                                  (answer invite raw-token)))))
@@ -206,7 +207,7 @@
       (testing "that was used while it was sent stays used, and is not marked"
         (doseq [[email answer] [["c@example.com" sent] ["d@example.com" not-sent]]]
           (is (= :invite-unavailable
-                 (refused #(membership/invite! store "root" {:kind :email :email email :role :member}
+                 (refused #(membership/invite! store "root" {:kind :email :email email :role :member :graph "first"}
                                                (fn [invite raw-token]
                                                  (membership/accept! store raw-token {:display-name "Quick" :password "long enough"})
                                                  (answer invite raw-token)))))
@@ -222,7 +223,7 @@
     (fn [store]
       (let [send! (fn [_ _] (is false "nothing is sent"))
             ask   (fn [actor email role]
-                    (refused #(membership/invite! store actor {:kind :email :email email :role role} send!)))]
+                    (refused #(membership/invite! store actor {:kind :email :email email :role role :graph "first"} send!)))]
         (testing "a bad address, then one that has an account, then a role"
           (is (= :invalid-email (ask "root" "bad" :owner)))
           (is (= :conflict (ask "root" "ANN@example.com" :owner)))
@@ -230,7 +231,7 @@
         (is (= [] (membership/invites store "root")))
         (testing "is whole"
           (with-redefs [athens.features.membership.core/->invite broken]
-            (is (thrown? Exception (membership/invite! store "root" {:kind :email :email "new@example.com" :role :member} send!))))
+            (is (thrown? Exception (membership/invite! store "root" {:kind :email :email "new@example.com" :role :member :graph "first"} send!))))
           (is (= [] (membership/invites store "root"))))))))
 
 
@@ -241,7 +242,7 @@
             before (membership/invites store "root")]
         (doseq [[actor kind] [["ann" :admin-required] ["nobody" :not-active]]
                 ask          [#(link! store actor :member)
-                              #(membership/invite! store actor {:kind :email :email "bad" :role :member} sent)
+                              #(membership/invite! store actor {:kind :email :email "bad" :role :member :graph "first"} sent)
                               #(membership/invites store actor)
                               #(membership/revoke-invite! store actor invite)
                               #(membership/revoke-invite! store actor "nothing")
@@ -386,20 +387,49 @@
           (let [invite (invite! "root" mine)]
             (is (= mine (:invite/graph-uid invite)))
             (is (= [[mine :member]] (graphs (membership/accept! store (:invite/token invite) (claim "new@example.com")))))))
-        (testing "is one to the first graph when it names that or none"
-          (doseq [graph ["first" nil]]
-            (is (nil? (:invite/graph-uid (invite! "root" graph))))))
+        (testing "says the name that the graph has now"
+          (let [invite (invite! "root" mine)]
+            (is (= "root" (:invite/graph-name invite)))
+            (graph-access/change! store "root" mine {:name "Renamed"})
+            (is (= "Renamed" (:invite/graph-name (invite-of store invite))))))
+        (testing "is refused when it names none, and is not one to the first graph"
+          (let [before (membership/invites store "root")]
+            (is (= :not-found (refused #(invite! "root" nil))))
+            (is (= :not-found (refused #(membership/invite! store "root" {:kind :link :role :member}))))
+            (is (= :not-found (refused #(membership/invite! store "root" {:kind :email :email "n@example.com" :role :member} sent))))
+            (is (= before (membership/invites store "root")))))
         (testing "is for an admin who owns the graph"
           (is (= :admin-required (refused #(invite! "ann" hers))))
           (is (= :not-found (refused #(invite! "root" hers))))
           (graph-access/add-person! store "ann" hers "root@example.com")
-          (is (= :owner-required (refused #(invite! "root" hers)))))
+          (is (= :owner-required (refused #(invite! "root" hers))))
+          (testing "the first graph too"
+            (helpers/insert-account! store {:uid "eve" :email "eve@example.com" :display-name "Eve"})
+            (accounts/change! store "root" "eve" {:role :admin})
+            (is (= :owner-required (refused #(invite! "eve" "first"))))))
         (testing "keeps its graph when it is sent again"
           (let [old   (membership/invite! store "root" {:kind :email :email "m@example.com" :role :member :graph mine} sent)
                 token (atom nil)
                 new   (membership/resend! store "root" (:invite/uid old) (fn [_ raw] (reset! token raw) (sent nil raw)))]
             (is (= mine (:invite/graph-uid new)))
+            (testing "and only by an owner of it, else the old one stays"
+              (helpers/insert-account! store {:uid "max" :email "max@example.com" :display-name "Max" :role :admin})
+              (is (= :not-found (refused #(membership/resend! store "max" (:invite/uid new) sent))))
+              (is (nil? (:invite/revoked-at (invite-of store new)))))
             (is (= [[mine :member]] (graphs (membership/accept! store @token (claim "m@example.com")))))))))))
+
+
+;; Invites from before other graphs could have them.
+(deftest an-invite-that-was-saved-without-a-graph
+  (with-people
+    (fn [store]
+      (let [old (link! store)]
+        (jdbc/execute! (:datasource store) ["UPDATE invites SET graph_uid = NULL"])
+        (jdbc/execute! (:datasource store) [(slurp (io/resource "db/migration/V009__invites_name_their_graph.sql"))])
+        (testing "is one to the first graph, which it now says"
+          (is (= ["first" "Athens"] ((juxt :invite/graph-uid :invite/graph-name) (invite-of store old))))
+          (let [account (membership/accept! store (:invite/token old) (claim "new@example.com"))]
+            (is (= ["first"] (mapv :graph/uid (graph-access/mine store (:user/uid account)))))))))))
 
 
 (deftest accepting-has-one-winner
@@ -480,7 +510,7 @@
         (helpers/insert-account! store {:uid "maker" :email "maker@example.com" :display-name "Maker" :role :admin})
         (let [{:invite/keys [token]} (link! store "maker" :admin)
               mailed (atom nil)]
-          (membership/invite! store "maker" {:kind :email :email "m@example.com" :role :member}
+          (membership/invite! store "maker" {:kind :email :email "m@example.com" :role :member :graph "first"}
                               (fn [_ raw-token] (reset! mailed raw-token) {:sent? true :attempts 1}))
           (change store)
           (testing "it still works"
