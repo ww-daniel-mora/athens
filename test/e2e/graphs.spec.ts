@@ -159,7 +159,7 @@ test('An owner invites, adds and removes people, and who is taken out no longer 
 
     // The list of accounts names the graph of each invite, and leads here to make one.
     await goToSection(page, 'Accounts');
-    await expect(form.getByText(`to ${name}`)).toBeVisible();
+    await expect(form.getByText(`to ${name}`, { exact: true })).toBeVisible();
     await form.getByRole('button', { name: `Invite someone to ${name}` }).click();
     await expect(form.getByRole('button', { name: 'Add a person' })).toBeVisible();
 

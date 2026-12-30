@@ -44,12 +44,14 @@ const Settings = ({ section: first = 'profile', isListed: listed = true, outcome
 };
 
 const isNarrow = () => window.innerWidth < 768;
+// The page fades in, and until that has begun nothing in it is visible.
+const opened = () => waitFor(() => expect(screen.getByRole('dialog', { name: 'Settings' })).toBeVisible());
 const entry = (name: RegExp) => screen.getByRole('button', { name });
 
 export const AList = meta.story({
   render: () => <Settings />,
   play: async ({ userEvent }) => {
-    await screen.findByRole('dialog', { name: 'Settings' });
+    await opened();
     await userEvent.click(entry(/^Look/));
     await expect(await screen.findByText('What is in look')).toBeVisible();
     await expect(screen.getByText('Only for this device.')).toBeVisible();
@@ -96,6 +98,7 @@ export const Searching = meta.story({
   render: () => <Settings />,
   play: async ({ userEvent }) => {
     onClose.mockClear();
+    await opened();
     const search = await screen.findByRole('searchbox', { name: 'Search settings' });
     await userEvent.type(search, 'dark');
     await expect(entry(/^Look ?Dark mode/)).toBeVisible();
