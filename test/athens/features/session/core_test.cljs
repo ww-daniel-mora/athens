@@ -10,7 +10,7 @@
 
 
 (def ^:private services
-  [:single-sign-on :groups :email :dictation :search-by-meaning :text-cleanup :page-suggestions])
+  [:single-sign-on :groups :email :dictation :search-by-meaning :text-cleanup :page-suggestions :ask])
 
 
 (def ^:private ada
@@ -31,7 +31,8 @@
    :transcriptionEnabled    true
    :searchByMeaningEnabled  true
    :textCleanupEnabled      true
-   :pageSuggestionsEnabled  true})
+   :pageSuggestionsEnabled  true
+   :ask                     {:model "Small" :host "models.test"}})
 
 
 ;; The answer as the code gets it, with each service apart from the others.
@@ -42,7 +43,8 @@
    :dictation         :transcription-enabled
    :search-by-meaning :search-by-meaning-enabled
    :text-cleanup      :text-cleanup-enabled
-   :page-suggestions  :page-suggestions-enabled})
+   :page-suggestions  :page-suggestions-enabled
+   :ask               :ask})
 
 
 (defn- offered
@@ -142,6 +144,18 @@
    :parts  (session/parts)
    :can    (offered db)
    :other  (:something db)})
+
+
+(deftest who-answers-questions
+  (run-test-sync
+    (reset! rf-db/app-db {})
+    (rf/clear-subscription-cache!)
+    (testing "is nobody before the server names a model, and a view follows"
+      (is (= [nil {:model "Small" :host "models.test"} nil]
+             (follow session/who-answers
+                     [(change! session/signed-in (session/read-answer answer-as-sent))
+                      (change! assoc :unrelated 6)
+                      (change! session/signed-in {:user ada})]))))))
 
 
 (deftest being-signed-out

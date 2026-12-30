@@ -1,4 +1,4 @@
-# 30. Groups of the provider open graphs
+# 31. Groups of the provider open graphs
 
 Date: 2026-12-30
 

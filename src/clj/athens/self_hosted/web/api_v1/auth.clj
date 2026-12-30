@@ -20,6 +20,7 @@
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.components.oidc              :as oidc]
     [athens.self-hosted.directory                    :as directory]
+    [athens.self-hosted.web.api-v1.answers           :as v1-answers]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.errors                   :as errors]
     [clojure.string                                  :as str])
@@ -107,7 +108,8 @@
                 :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
                 :search-by-meaning-enabled? (not (str/blank? (get-in config [:config :embeddings :url])))
                 :text-cleanup-enabled? (language-model-for? config :text-cleanup?)
-                :page-suggestions-enabled? (language-model-for? config :page-suggestions?)}}
+                :page-suggestions-enabled? (language-model-for? config :page-suggestions?)
+                :ask                       (v1-answers/service (-> config :config :language-model))}}
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (accounts/any? store))

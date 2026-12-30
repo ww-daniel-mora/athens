@@ -72,6 +72,17 @@
   (some #(when (:here? %) %) (all)))
 
 
+(defn open-to-agents?
+  "Checks whether the person who is signed in lets agents read the graph that is open.
+  Returns false before the server has said. Takes the app state. Without it, a view that
+  calls this updates when the answer changes."
+  ([] @(rf/subscribe [::open-to-agents?]))
+  ([db] (contains? #{:read :write} (:agents (some #(when (:here? %) %) (::known/all db))))))
+
+
+(rf/reg-sub ::open-to-agents? (fn [db _] (open-to-agents? db)))
+
+
 (defn closed?
   "Checks whether the open address is of a graph that is not there, or that the person who
   is signed in is not in. The server does not say which. False before it has said anything,

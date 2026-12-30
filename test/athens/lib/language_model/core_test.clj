@@ -55,3 +55,44 @@
   (testing "makes it throw like any question to the service"
     (doseq [[status type] {500 :ai-service/unanswered 401 :ai-service/refused}]
       (is (= type (try (said {:status status}) (catch Exception ex (:type (ex-data ex)))))))))
+
+
+(defn- replied
+  "What `reply!` returns when the service gives this message. `asked` gets the request."
+  [message asked & arguments]
+  (let [server (http/run-server (fn [{:keys [body]}]
+                                  (reset! asked (json/read-str (slurp body) :key-fn keyword))
+                                  {:status 200 :body (json/write-str {:choices [message]})})
+                                {:port 0 :legacy-return-value? false :ip "127.0.0.1"})]
+    (try
+      (apply language-model/reply!
+             (ai-service/service {:url (str "http://127.0.0.1:" (http/server-port server) "/v1") :model "writer"})
+             arguments)
+      (finally @(http/server-stop! server)))))
+
+
+(def ^:private conversation [{:role "system" :content "Be brief."} {:role "user" :content "Hi"}])
+
+
+(deftest a-reply
+  (testing "has the words of the model, without thoughts, and what goes into the conversation"
+    (let [asked (atom nil)]
+      (is (= {:text "Hello" :calls [] :message {:role "assistant" :content "<think>Hm</think> Hello"}}
+             (replied {:message {:role "assistant" :content "<think>Hm</think> Hello"}} asked conversation)))
+      (is (= {:model "writer" :messages conversation} @asked))))
+  (testing "has the tools that the model wants to use, in order"
+    (let [calls [{:id "1" :type "function" :function {:name "read" :arguments "{\"page\":\"Bees\"}"}}
+                 {:id "2" :type "function" :function {:name "find" :arguments "{\"text\":"}}
+                 {:id "3" :type "function" :function {:name "find" :arguments "[1]"}}]]
+      (is (= {:text    nil
+              :calls   [{:id "1" :tool "read" :arguments {:page "Bees"}} {:id "2" :tool "find" :arguments nil} {:id "3" :tool "find" :arguments nil}]
+              :message {:role "assistant" :content "" :tool_calls calls}}
+             (replied {:finish_reason "tool_calls" :message {:role "assistant" :content nil :tool_calls calls}} (atom nil) conversation)))))
+  (testing "has no text when the model breaks off"
+    (is (nil? (:text (replied {:finish_reason "length" :message {:content "Hel"}} (atom nil) conversation)))))
+  (testing "is asked for with the tools, and whether one has to be used"
+    (let [tool {:name "read" :description "Reads" :parameters {:type "object"}}]
+      (doseq [[use choice] {:may "auto" :must "required" :never "none"}]
+        (let [asked (atom nil)]
+          (replied {:message {:content "a"}} asked conversation [tool] use)
+          (is (= [[{:type "function" :function tool}] choice] ((juxt :tools :tool_choice) @asked))))))))

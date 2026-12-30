@@ -4,6 +4,7 @@
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
+    [athens.features.ask.core :as ask]
     [athens.features.dictation.core :as dictation]
     [athens.features.help.core :as help]
     [athens.features.shortcuts.core :as shortcuts]
@@ -146,11 +147,13 @@
 
 
 (defn- shortcut-groups
-  "The shortcuts that do something here: without a speech service nobody can dictate."
+  "The shortcuts that do something here: without a speech service nobody can dictate, and
+  without a language model nobody can ask."
   []
-  (let [shown (if (dictation/button)
-                (shortcuts/shortcuts)
-                (remove (comp #{:dictate} :id) (shortcuts/shortcuts)))]
+  (let [without (cond-> #{}
+                  (not (dictation/button)) (conj :dictate)
+                  (not (ask/enabled?))     (conj :ask))
+        shown   (remove (comp without :id) (shortcuts/shortcuts))]
     (vec (for [group (distinct (keep :group shown))]
            {:name  group
             :items (vec (for [shortcut shown

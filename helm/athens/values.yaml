@@ -328,7 +328,7 @@ transcription:
 languageModel:
   # -- address, for example `https://api.openai.com/v1`; an outside service gets the texts of the jobs below that are on. They are all off when this is empty and `server.enabled` is false
   url: ""
-  # -- name of the model; required with `url`
+  # -- name of the model, which people see under an answer; required with `url`, and else the file name in `server.modelUrl`
   model: ""
   # -- secret that holds the key; none is sent when empty
   existingSecret: ""
@@ -340,6 +340,8 @@ languageModel:
   textCleanup: true
   # -- suggest new pages after a dictation; the model gets every dictated text
   pageSuggestions: false
+  # -- offer Ask, which answers questions from the notes; the model gets each question and the blocks that fit it. Needs `mcp.enabled`
+  ask: false
   # server: a language model of your own, in llama.cpp; used when `url` is empty
   server:
     # -- run it, beside Athens; it downloads its model at each start of the pod

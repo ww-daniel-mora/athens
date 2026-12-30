@@ -137,3 +137,30 @@
         (testing "is nil when the account was taken away, though the token was not revoked"
           (remove! store "ann")
           (is (nil? (api-tokens/account-of store read))))))))
+
+
+(deftest lending-a-token
+  (with-people
+    (fn [store]
+      (testing "gives a token of the account that can only read, and returns what the function returns"
+        (is (= ["ann" :read "athens_pat_"]
+               (api-tokens/lend store "ann" (fn [token]
+                                              (let [account (api-tokens/account-of store token)]
+                                                [(:user/uid account) (:token/access account) (subs token 0 11)]))))))
+      (testing "stops the token when the function returns"
+        (is (nil? (api-tokens/account-of store (api-tokens/lend store "ann" identity)))))
+      (testing "stops it when the function throws"
+        (let [lent (atom nil)]
+          (is (thrown? ExceptionInfo (api-tokens/lend store "ann" #(do (reset! lent %) (throw (ex-info "no" {}))))))
+          (is (nil? (api-tokens/account-of store @lent)))))
+      (testing "leaves another lent token working"
+        (api-tokens/lend store "ann" (fn [first-token]
+                                       (is (not= first-token (api-tokens/lend store "ann" identity)))
+                                       (is (= "ann" (:user/uid (api-tokens/account-of store first-token)))))))
+      (testing "lists none"
+        (api-tokens/lend store "ann" (fn [_] (is (= [] (api-tokens/mine store "ann"))))))
+      (testing "gives one that works in this store only, and not for an account that is taken away"
+        (api-tokens/lend store "ann" (fn [token]
+                                       (with-people #(is (nil? (api-tokens/account-of % token))))
+                                       (remove! store "ann")
+                                       (is (nil? (api-tokens/account-of store token)))))))))

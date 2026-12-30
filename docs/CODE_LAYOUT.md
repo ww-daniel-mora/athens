@@ -52,6 +52,7 @@ exists. For the others, the last column says where that code is.
 | `features/shortcuts/` | the one list of keyboard shortcuts, and which one a key press is | in place |
 | `features/search/` | finding or making a page | `views/athena.cljs` |
 | `features/bottom_bar/` | the bar at the bottom of a narrow or touch screen: navigation, or the keys an on-screen keyboard does not have | in place |
+| `features/ask/` | questions about the notes that a language model answers: the question, its answer, looking further | in place |
 | `features/dictation/` | speaking a text into a block: the microphone, the bar that shows it, where the text goes | in place |
 | `features/link_offers/` | links to the pages that a new text mentions, and to new ones: the card that offers them, and putting them in | in place |
 | `features/rewriting/` | Clean up and Summarize: a language model writes the text of a block again | in place |
@@ -81,6 +82,7 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/meaning/` | finding blocks by what they mean, with a service that runs a model | in place |
 | `src/clj/athens/features/page_finder/` | finding the pages that a text mentions, by their names and by what the text means, and telling which names could be new pages | in place |
 | `src/clj/athens/features/accounts/` | a library: the accounts of the people who can sign in | in place |
+| `src/clj/athens/features/ask/` | a library: looking up what fits a question, and an answer from that by a language model | in place |
 | `src/clj/athens/features/api_tokens/` | a library: the tokens with which a program acts for an account | in place |
 | `src/clj/athens/features/graph_access/` | a library: which graphs there are, who is in them, and what agents may do there | in place |
 | `src/clj/athens/features/provider_groups/` | a library: the groups that a single sign-on provider puts people in, for as long as they count | in place |
@@ -90,7 +92,8 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/features/single_sign_on/` | a library: signing in, accepting an invite and connecting an account with an OIDC provider | in place |
 | `src/clj/athens/lib/sqlite/` | a library: running statements on a SQLite file and refusing conflicts | in place |
 | `src/clj/athens/lib/ai_service/` | a library: asking a service that runs a model | in place |
-| `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text | in place |
+| `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text, or answer with tools | in place |
+| `src/clj/athens/lib/mcp_client/` | a library: using the tools of an MCP server | in place |
 | `src/clj/athens/lib/encryption/` | a library: encrypting bytes before they are on a disk | in place |
 | `src/clj/athens/lib/oidc/` | a library: asking a single sign-on provider who signed in and what a token allows | in place |
 | `src/clj/athens/lib/secrets/` | a library: passwords, tokens and comparing secrets | in place |

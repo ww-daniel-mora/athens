@@ -15,6 +15,7 @@
 (def ^:private listed
   "Each shortcut as `[id name keys group]`, in order."
   [[:search "Toggle Search" "mod+k" "App"]
+   [:ask "Toggle Ask" "mod+shift+k" "App"]
    [:left-sidebar "Toggle Left Sidebar" "mod+\\" "App"]
    [:right-sidebar "Toggle Right Sidebar" "mod+shift+\\" "App"]
    [:text-bigger "Increase Text Size" "mod+plus" "App"]
@@ -84,7 +85,7 @@
 
 
 (def ^:private legend
-  {\. nil, \S :search, \L :left-sidebar, \R :right-sidebar, \G :settings, \H :theme, \X :developer-tools
+  {\. nil, \S :search, \Q :ask, \L :left-sidebar, \R :right-sidebar, \G :settings, \H :theme, \X :developer-tools
    \U :undo, \r :redo, \C :comment, \m :dictate, \o :open-link, \z :zoom-out, \D :daily-notes, \V :graph, \A :all-pages
    \E :select-all, \b :bold, \i :italic, \y :strikethrough, \u :underline, \h :highlight
    \< :back, \> :forward, \k :checkbox, \T :indent, \t :unindent
@@ -93,7 +94,7 @@
 
 (def ^:private table
   "Each key as `[name key-code on-a-Mac elsewhere]`."
-  [["K" KeyCodes.K ".... .... SSSS SSSS" ".... SSSS .... SSSS"]
+  [["K" KeyCodes.K ".... .... SQSQ SQSQ" ".... SQSQ .... SQSQ"]
    ["backslash" KeyCodes.BACKSLASH ".... .... LRLR LRLR" ".... LRLR .... LRLR"]
    ["comma" KeyCodes.COMMA ".... .... GGGG GGGG" ".... GGGG .... GGGG"]
    ["Z" KeyCodes.Z ".... .... UrUr UrUr" ".... UrUr .... UrUr"]

@@ -425,6 +425,29 @@
   (named "Rewrite" [:map [:text {:description "The new text. On one line when the old one was."} :string]]))
 
 
+;; Asking
+
+(def question
+  [:map
+   [:question [:and [:string {:min 1 :max 1000}] [:re #"\S"]]]
+   [:before {:optional    true
+             :description "The answer before. The model then looks further for a fuller one, which takes longer."}
+    [:map
+     [:text [:string {:min 1 :max 10000}]]
+     [:blocks {:description "The uids of its `blocks`."} [:sequential {:max 200} [:string {:min 1 :max 200}]]]]]
+   [:today {:optional    true
+            :description "The day it is for whoever asks, like `June 30, 2026`. The day in UTC when you leave it out."}
+    [:string {:min 1 :max 40}]]])
+
+
+(def answer
+  (named "Answer"
+         [:map
+          [:text {:description "A few sentences. A number in square brackets, like `[1]`, says from which of the `blocks` a statement is. Null when nothing in the graph fits the question."}
+           [:maybe :string]]
+          [:blocks {:description "The blocks that the numbers are for, in their order from 1."} [:sequential block]]]))
+
+
 ;; Signing in
 
 (def ^:private features
@@ -452,7 +475,11 @@
           [:transcriptionEnabled {:description "Whether Athens can turn speech into text."} :boolean]
           [:searchByMeaningEnabled {:description "Whether Athens can find blocks by what they mean, with `like`."} :boolean]
           [:textCleanupEnabled {:description "Whether Athens can write a text again."} :boolean]
-          [:pageSuggestionsEnabled {:description "Whether Athens can suggest new pages for a text."} :boolean]]))
+          [:pageSuggestionsEnabled {:description "Whether Athens can suggest new pages for a text."} :boolean]
+          [:ask {:description "Who answers questions about a graph that you opened to agents. Null when nobody does."}
+           [:maybe [:map
+                    [:model {:description "The name of the language model."} :string]
+                    [:host {:description "Where it runs, which is where a question and the blocks that fit it go."} :string]]]]]))
 
 
 (def session-missing

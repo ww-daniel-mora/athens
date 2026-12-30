@@ -1,19 +1,23 @@
 (ns athens.views.athena
   (:require
-    ["/components/Icons/Icons" :refer [PageAddIcon XmarkIcon ArrowRightIcon ChevronLeftIcon]]
+    ["/components/Ask/AskView" :refer [ASK_FIELD AskView]]
+    ["/components/Ask/BoxLine" :refer [BoxLine]]
+    ["/components/Icons/Icons" :refer [AskIcon PageAddIcon XmarkIcon ArrowRightIcon ChevronLeftIcon]]
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
     ["@chakra-ui/react" :refer [Dialog VStack Button IconButton Input HStack Heading Text Box]]
+    [athens.features.ask.core :as ask]
     [athens.features.find.core :as find]
     [athens.features.graph.core :as graph]
     [athens.features.graphs.core :as graphs]
     [athens.features.pages.core :as pages]
     [athens.features.right-sidebar.core :as right-sidebar]
+    [athens.features.session.core :as session]
     [athens.lib.logging.core :as log]
     [athens.lib.text.core :as text]
     [athens.router       :as router]
     [athens.subs]
-    [athens.util         :refer [scroll-into-view]]
+    [athens.util         :refer [is-mac? scroll-into-view]]
     [clojure.string      :as str]
     [goog.dom            :refer [getElement]]
     [goog.events         :as events]
@@ -100,6 +104,11 @@
                               :on-found #(swap! state assoc :like %)})))))
 
 
+(defn- result-list
+  [input-el]
+  (.. input-el (closest ".athena-modal") (querySelector "[data-results]")))
+
+
 (defn key-down-handler
   [e state]
   (let [key                           (.. e -keyCode)
@@ -146,9 +155,7 @@
         (let [cur-index (:index @state)
               ;; Search input box
               input-el  (.. e -target)
-              ;; Get the result list container which is the last element child
-              ;; of the whole athena component.
-              result-el (.. input-el (closest ".athena-modal") -lastElementChild)
+              result-el (result-list input-el)
               ;; Get next element in the result list
               next-el   (nth (array-seq (.querySelectorAll result-el "button")) cur-index)]
           ;; Check if next el is beyond the bounds of the result list and scroll if so
@@ -160,7 +167,7 @@
         (swap! state update :index #(if (= % (dec (count results))) 0 (inc %)))
         (let [cur-index (:index @state)
               input-el  (.. e -target)
-              result-el (.. input-el (closest ".athena-modal") -lastElementChild)
+              result-el (result-list input-el)
               next-el   (nth (array-seq (.querySelectorAll result-el "button")) cur-index)]
           (scroll-into-view next-el result-el (zero? cur-index))))
 
@@ -332,7 +339,8 @@
 
 (defn search-results-el
   [{:keys [results] :as state}]
-  [:> VStack {:align "stretch"
+  [:> VStack {:data-results ""
+              :align "stretch"
               :borderTopWidth "1px"
               :borderTopStyle "solid"
               :borderColor "separator.divider"
@@ -357,43 +365,33 @@
       (result-rows state (count results) found)])])
 
 
-(defn athena-component
-  []
-  (let [athena-open?         (subscribe [:athena/open])
-        state                (r/atom {:index   0
-                                      :query   nil
-                                      :results []})
-        search-handler       (create-search-handler state)]
-    (fn []
-      ;; v3's Modal -> Dialog rename: isOpen/onClose -> open/onOpenChange, closeOnEsc ->
-      ;; closeOnEscape. Dialog.Root renders no DOM itself, so the style props Modal used to take
-      ;; directly (maxHeight/display/outline) move onto Dialog.Content, the actual visible
-      ;; surface.
-      [:<>
-       [:> BackCloses {:open    (boolean @athena-open?)
-                       :onClose #(dispatch [:athena/close])}]
-       [:> (.-Root Dialog) {:scrollBehavior "inside"
-                            :size           "md"
-                            :motionPreset   "none"
-                            :closeOnEscape  true
-                            :initialFocusEl #(getElement "athena-input")
-                            :open           @athena-open?
-                            :onOpenChange   (fn [details]
-                                              (when-not (.-open details)
-                                                (dispatch [:athena/close])))}
-        [:> (.-Backdrop Dialog)]
-        [:> (.-Positioner Dialog)
-         [:> (.-Content Dialog) (merge {:aria-label "Find or create a page"
-                                        :display "flex"
-                                        :outline "none"
-                                        :width {:base "100%" :md "45rem"}
-                                        :class "athena-modal"
-                                        :overflow "hidden"
-                                        :backdropFilter "blur(20px)"
-                                        :bg "background.vibrancy"}
-                                       (-> (js->clj fullScreenBelowMd :keywordize-keys true)
-                                           (assoc-in [:maxWidth :md] "calc(100vw - 4rem)")
-                                           (assoc-in [:maxHeight :md] "60vh")))
+(defn- focus!
+  "Puts the cursor behind what is in the field with this id."
+  [id]
+  (when-let [field (getElement id)]
+    (.focus field)
+    (.setSelectionRange field (count (.-value field)) (count (.-value field)))))
+
+
+(defn- search-view
+  "Search, which begins with the words that are there already."
+  [words]
+  (let [state          (r/atom {:index   0
+                                :query   nil
+                                :results []})
+        search-handler (create-search-handler state)
+        on-typed       (fn [typed]
+                         (dispatch [:athena/typed typed])
+                         (search-handler typed))]
+    (r/create-class
+      {:display-name "search-view"
+       :component-did-mount
+       (fn [_]
+         (focus! "athena-input")
+         (when-not (str/blank? words) (search-handler words)))
+       :reagent-render
+       (fn [words]
+         [:<> {}
           ;; From md up a click beside the dialog closes it; a full screen has no
           ;; beside.
           [:> IconButton {:aria-label "Close search"
@@ -432,7 +430,8 @@
             :css {"::placeholder" {:color "foreground.secondary"}
                   "::-webkit-search-cancel-button" {:display "none"}}
             :placeholder "Find or Create Page"
-            :on-change   (fn [e] (search-handler (.. e -target -value)))
+            :default-value words
+            :on-change   (fn [e] (on-typed (.. e -target -value)))
             :on-key-down (fn [e] (key-down-handler e state))}]
           (when (:query @state)
             [:> IconButton {:aria-label "Clear search"
@@ -451,10 +450,120 @@
                             :display "flex"
                             :top {:base "calc(var(--safe-area-inset-top) + 1.25rem)" :md "2rem"}
                             :onClick (fn []
-                                       (search-handler "")
+                                       (on-typed "")
                                        (doto (getElement "athena-input")
                                          (-> .-value (set! ""))
                                          (.focus)))}
              [:> XmarkIcon {:boxSize 6}]])
           [results-el state]
-          [search-results-el (assoc @state :on-hover #(swap! state assoc :index %))]]]]])))
+          [search-results-el (assoc @state :on-hover #(swap! state assoc :index %))]
+          (when (ask/enabled?)
+            [:> BoxLine {:icon     AskIcon
+                         :does     (if (str/blank? (:query @state)) "Ask a question" "Ask")
+                         :words    (str/trim (or (:query @state) ""))
+                         :keys     (if (is-mac?) "⇧⌘K" "Ctrl+Shift+K")
+                         :isTinted true
+                         :onClick  #(dispatch [:athena/toggle-ask])}])])})))
+
+
+(defn- open-source!
+  "Opens a block that an answer is from."
+  [uid event]
+  (dispatch [:athena/close])
+  (router/navigate-uid uid event))
+
+
+(defn- ask-view
+  "Ask, which shows the last question and its answer. `words` are in the field at first."
+  [_words]
+  (r/create-class
+    {:display-name "ask-view"
+     :component-did-mount
+     (fn [_]
+       (if (= :working (:stage (ask/question)))
+         ;; The question of someone who comes from search is on its way. In the field, the
+         ;; keyboard of a phone would cover the answer.
+         (.focus (.closest (getElement ASK_FIELD) "[role=dialog]"))
+         (focus! ASK_FIELD)))
+     :reagent-render
+     (fn [words]
+       (let [{:keys [text stage found answer further problem]} (ask/question)
+             {:keys [model host]} (session/who-answers)
+             source (fn [{:keys [uid string page]}] {:uid uid :text string :page page})]
+         [:> AskView {:graphName  (:name (graphs/here))
+                      :model      model
+                      :host       host
+                      :words      words
+                      :stage      (some-> stage name)
+                      :question   text
+                      :found      (map #(source {:uid (:block/open %) :string (:block/string %) :page (:node/title (:block/page %))}) found)
+                      :answer     (:text answer)
+                      :sources    (map source (:blocks answer))
+                      :further    (some-> further name)
+                      :problem    problem
+                      :searchKeys (if (is-mac?) "⌘K" "Ctrl+K")
+                      :onAsk      ask/ask!
+                      :onFurther  ask/look-further!
+                      :onStop     ask/stop!
+                      :onOpen     open-source!
+                      :onType     #(dispatch [:athena/typed %])
+                      :onSearch   #(dispatch [:athena/toggle])
+                      :onClose    #(dispatch [:athena/close])}]))}))
+
+
+(rf/reg-event-fx
+  :athena/toggle-ask
+  (fn [{:keys [db]} _]
+    (let [{:athena/keys [open words]} db
+          before (:text (ask/question db))
+          asks? (and (= :search open) (not (str/blank? words)))]
+      (cond
+        (= :ask open)            {:db (assoc db :athena/open false)}
+        (not (ask/enabled? db))  nil
+        ;; The words of search are the question. It is on its way before the view is there.
+        asks?                    {:db (assoc db :athena/open :ask)
+                                  ::ask! words}
+        :else                    {:db (assoc db :athena/open :ask :athena/words (or before ""))}))))
+
+
+(rf/reg-fx ::ask! ask/ask!)
+
+
+(defn athena-component
+  "The box for search and for Ask, which are two views of it."
+  []
+  (let [view  @(subscribe [:athena/open])
+        words @(subscribe [:athena/words])]
+    ;; v3's Modal -> Dialog rename: isOpen/onClose -> open/onOpenChange, closeOnEsc ->
+    ;; closeOnEscape. Dialog.Root renders no DOM itself, so the style props Modal used to take
+    ;; directly (maxHeight/display/outline) move onto Dialog.Content, the actual visible
+    ;; surface.
+    [:<>
+     [:> BackCloses {:open    (boolean view)
+                     :onClose #(dispatch [:athena/close])}]
+     [:> (.-Root Dialog) {:scrollBehavior "inside"
+                          :size           "md"
+                          :motionPreset   "none"
+                          :closeOnEscape  true
+                          :initialFocusEl #(getElement (if (= :ask view) ASK_FIELD "athena-input"))
+                          :open           (boolean view)
+                          :onOpenChange   (fn [details]
+                                            (when-not (.-open details)
+                                              (dispatch [:athena/close])))}
+      [:> (.-Backdrop Dialog)]
+      [:> (.-Positioner Dialog)
+       [:> (.-Content Dialog) (merge {:aria-label (if (= :ask view) "Ask about your notes" "Find or create a page")
+                                      :display "flex"
+                                      :outline "none"
+                                      :width {:base "100%" :md "45rem"}
+                                      :class "athena-modal"
+                                      :overflow "hidden"
+                                      :backdropFilter "blur(20px)"
+                                      :bg "background.vibrancy"}
+                                     (-> (js->clj fullScreenBelowMd :keywordize-keys true)
+                                         (assoc-in [:maxWidth :md] "calc(100vw - 4rem)")
+                                         (assoc-in [:maxHeight :md] "60vh")))
+        (case view
+          :search [search-view words]
+          :ask    [ask-view words]
+          nil)]]]]))

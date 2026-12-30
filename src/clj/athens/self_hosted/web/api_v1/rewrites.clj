@@ -54,7 +54,7 @@
 
 (defn- answer
   [places service kind text]
-  (let [response (ai-job/answer places "language model" #(rewrite service kind text))]
+  (let [response (ai-job/answer places "language model" #(some->> (rewrite service kind text) (hash-map :text)))]
     (if (and (= "cleanUp" kind)
              (= 200 (:status response))
              (not (keeps-links? text (get-in response [:body :text]))))
