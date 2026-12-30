@@ -482,13 +482,12 @@
             "description" : "Like `2026-01-31T12:00:00Z`.",
             "type" : "string"
           },
+          "graphName" : {
+            "type" : "string"
+          },
           "graphUid" : {
-            "description" : "The graph that the new account is in. Null for the first graph.",
-            "oneOf" : [ {
-              "type" : "string"
-            }, {
-              "type" : "null"
-            } ]
+            "description" : "The graph that the new account is in.",
+            "type" : "string"
           },
           "inviterUserUid" : {
             "type" : "string"
@@ -522,7 +521,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "kind", "role", "graphUid", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
+        "required" : [ "uid", "kind", "role", "graphUid", "graphName", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
         "type" : "object"
       },
       "Link" : {
@@ -706,13 +705,12 @@
             "description" : "Like `2026-01-31T12:00:00Z`.",
             "type" : "string"
           },
+          "graphName" : {
+            "type" : "string"
+          },
           "graphUid" : {
-            "description" : "The graph that the new account is in. Null for the first graph.",
-            "oneOf" : [ {
-              "type" : "string"
-            }, {
-              "type" : "null"
-            } ]
+            "description" : "The graph that the new account is in.",
+            "type" : "string"
           },
           "inviterUserUid" : {
             "type" : "string"
@@ -750,7 +748,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "kind", "role", "graphUid", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
+        "required" : [ "uid", "kind", "role", "graphUid", "graphName", "email", "reservedUserUid", "inviterUserUid", "createdAt", "expiresAt", "consumedAt", "revokedAt", "emailDeliveryStatus", "emailDeliveryAttempts", "emailDeliveredAt", "emailFailedAt", "emailLastErrorCode" ],
         "type" : "object"
       },
       "NewToken" : {
@@ -1999,12 +1997,8 @@
                     } ]
                   },
                   "graph" : {
-                    "description" : "The uid of the graph that the new account is in, which you must own. The first graph when you leave it out.",
-                    "oneOf" : [ {
-                      "type" : "string"
-                    }, {
-                      "type" : "null"
-                    } ]
+                    "description" : "The uid of the graph that the new account is in, and no other. You must own it.",
+                    "type" : "string"
                   },
                   "kind" : {
                     "enum" : [ "link", "email" ],
@@ -2015,7 +2009,7 @@
                     "type" : "string"
                   }
                 },
-                "required" : [ "kind", "role" ],
+                "required" : [ "kind", "role", "graph" ],
                 "type" : "object"
               }
             }
@@ -2083,6 +2077,16 @@
             },
             "description" : "This account may not do that, or not with this token."
           },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
           "409" : {
             "content" : {
               "application/json" : {
@@ -2107,7 +2111,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Invite someone. For an admin",
+        "summary" : "Invite someone to a graph. For an admin who owns it",
         "tags" : [ "People" ]
       }
     },
@@ -2323,7 +2327,7 @@
         "security" : [ {
           "session" : [ ]
         } ],
-        "summary" : "Send an invite by email again. For an admin",
+        "summary" : "Send an invite by email again. For an admin who owns its graph",
         "tags" : [ "People" ]
       }
     },

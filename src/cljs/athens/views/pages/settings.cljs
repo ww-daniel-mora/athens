@@ -190,7 +190,7 @@
              :sections [{:id :graph :title "Name and color" :savesItself (= :owner (:role graph)) :icon TagIcon :content (:graph cards)
                          :settings ["Name of the graph" "Color of the graph"]}
                         {:id :people :title "People" :savesItself (= :owner (:role graph)) :icon PeopleIcon :content (:people cards)
-                         :settings ["Add a person" "Owners" "Invite to the graph" "Leave this graph"]}]})
+                         :settings ["Add a person" "Owners" "Invite someone" "Leave this graph"]}]})
 
       (session/admin?)
       (conj {:id "server" :title "Server" :affects "For everyone on this server. Only admins see this."

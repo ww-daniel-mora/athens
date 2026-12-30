@@ -46,6 +46,12 @@
    :notifications (fn [shape] [notifications.view/button (if (= :row shape) :menu shape)])})
 
 
+(defn- accounts
+  []
+  [members.view/card {:graph     (graphs/here)
+                      :on-invite #(rf/dispatch [:settings/open :people])}])
+
+
 (defn main
   []
   (let [loading        (rf/subscribe [:loading?])
@@ -172,7 +178,7 @@
                                        :agents  graphs.view/agents
                                        :graph   graphs.view/look
                                        :people  graphs.view/people
-                                       :members members.view/card
+                                       :members accounts
                                        :graphs  graphs.view/card
                                        :parts   server-settings.view/parts-card
                                        :status  server-settings.view/status-card}])])]]]]]])))

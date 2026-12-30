@@ -216,7 +216,8 @@
    [:uid :string]
    [:kind {:description "With a link that you pass on, or by an email that Athens sends."} [:enum "link" "email"]]
    [:role role]
-   [:graphUid {:description "The graph that the new account is in. Null for the first graph."} [:maybe :string]]
+   [:graphUid {:description "The graph that the new account is in."} :string]
+   [:graphName :string]
    [:email [:maybe :string]]
    [:reservedUserUid {:description "The uid that the new user will have."} [:maybe :string]]
    [:inviterUserUid :string]
@@ -248,8 +249,7 @@
    [:kind [:enum "link" "email"]]
    [:role role]
    [:email {:optional true :description "Whom to send it to, for an invite by email."} [:maybe :string]]
-   [:graph {:optional true :description "The uid of the graph that the new account is in, which you must own. The first graph when you leave it out."}
-    [:maybe :string]]])
+   [:graph {:description "The uid of the graph that the new account is in, and no other. You must own it."} :string]])
 
 
 ;; Graphs

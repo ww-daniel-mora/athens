@@ -282,7 +282,7 @@
     (.setSubject message "Your Athens invitation" (.name StandardCharsets/UTF_8))
     (.setSentDate message (Date.))
     (.setText message
-              (str "You have been invited to Athens.\n\n"
+              (str "You have been invited to the graph \"" (:invite/graph-name invite) "\" in Athens.\n\n"
                    "This invitation can be used once and expires at "
                    (:invite/expires-at invite) ".\n\n" url "\n")
               (.name StandardCharsets/UTF_8))

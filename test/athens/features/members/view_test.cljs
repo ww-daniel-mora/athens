@@ -17,10 +17,10 @@
 
 
 (def ^:private invites
-  [{:invite/uid "i-1" :invite/kind :link :invite/role :member :invite/expires-at later}
-   {:invite/uid "i-2" :invite/kind :email :invite/email "dee@athens.test" :invite/role :admin
+  [{:invite/uid "i-1" :invite/graph-name "Book club" :invite/kind :link :invite/role :member :invite/expires-at later}
+   {:invite/uid "i-2" :invite/kind :email :invite/graph-name "Athens" :invite/email "dee@athens.test" :invite/role :admin
     :invite/email-delivery-status :sent :invite/expires-at past}
-   {:invite/uid "i-3" :invite/kind :email :invite/email "eve@athens.test" :invite/role :member
+   {:invite/uid "i-3" :invite/kind :email :invite/graph-name "Athens" :invite/email "eve@athens.test" :invite/role :member
     :invite/consumed-at past :invite/expires-at later}])
 
 
@@ -35,7 +35,7 @@
            (stage/signed-in) [] done
            (fn []
              (stage/drawn
-               [view/card]
+               [view/card nil]
                (fn [el]
                  (testing "asks for the accounts and the invites when it appears"
                    (is (= [[:get "/admin/users" nil] [:get "/admin/invites" nil]] (stage/request))))
@@ -57,15 +57,13 @@
                                 (is (= [true false true]
                                        (mapv #(.-disabled (selects el (str "Role for " %))) ["Ada" "bo@athens.test" "Cy"]))))
                               (testing "shows each invite with what became of it"
-                                (is (re-find #"Unbound linklinkmemberpending" (stage/text el)))
-                                (is (re-find #"dee@athens.testemailadminexpiredsent" (stage/text el)))
-                                (is (re-find #"eve@athens.testemailmemberconsumed" (stage/text el))))
+                                (is (re-find #"Unbound linkto Book clublinkmemberpending" (stage/text el)))
+                                (is (re-find #"dee@athens.testto Athensemailadminexpiredsent" (stage/text el)))
+                                (is (re-find #"eve@athens.testto Athensemailmemberconsumed" (stage/text el))))
                               (testing "offers to revoke and resend where that does something"
                                 ;; One account, then the pending and the expired invite.
                                 (is (= 3 (count (stage/named el "button" "Revoke"))))
                                 (is (= 1 (count (stage/named el "button" "Resend")))))
-                              (testing "offers no invite by email where there is none"
-                                (is (= ["link"] (mapv stage/text (stage/all (selects el "Invitation type") "option")))))
                               (reset! stage/asked [])
                               (stage/set!* (selects el "Role for bo@athens.test") "admin")))
                      (.then #(stage/click! el "Revoke" 0))
@@ -97,44 +95,36 @@
                      (.then (fn []
                               (testing "says why the server refused"
                                 (is (stage/own? "Not that one." "members"))
-                                (is (re-find #"Not that one\." (stage/text el))))
-                              (reset! stage/asked [])
-                              (stage/click! el "Invite")))
-                     (.then (fn []
-                              (testing "invites with a link"
-                                (is (= [[:post "/admin/invites" {:kind "link" :role "member"}]] (stage/request))))
-                              (testing "takes the message away at the next change"
-                                (is (not (re-find #"Not that one" (stage/text el)))))
-                              (stage/answer! "/admin/invites" {:url "/join/tok-1"})))
-                     (.then (fn []
-                              (testing "shows the new link as a whole address"
-                                (is (re-find #"Copy this one-time invitation link now\." (stage/text el)))
-                                (is (re-find (re-pattern (str (.. js/window -location -origin) "/join/tok-1")) (stage/text el))))
-                              (testing "and asks for the invites again"
-                                (is (= "/admin/invites" (:path (last @stage/asked)))))
-                              (stage/click! el "Dismiss")))
-                     (.then #(testing "shows the link once: not after it is dismissed"
-                               (is (not (re-find #"tok-1|one-time" (stage/text el)))))))))))))
+                                (is (re-find #"Not that one\." (stage/text el))))))
+                     (.then #(stage/click! el "Revoke" 1))
+                     (.then #(testing "takes the message away at the next change"
+                               (is (not (re-find #"Not that one" (stage/text el))))))
+                     (.then #(stage/refuse! "/admin/invites" nil))
+                     (.then #(testing "says so when the server gives no reason"
+                               (is (re-find #"Something went wrong\." (stage/text el))))))))))))
 
 
-(deftest an-invite-by-email
+(deftest where-to-invite
   (async done
          (stage/stage
-           (stage/signed-in stage/ada {:smtp-enabled true}) [] done
+           (stage/signed-in) [] done
            (fn []
-             (stage/drawn
-               [view/card]
-               (fn [el]
-                 (-> (stage/set!* (selects el "Invitation type") "email")
-                     (.then #(stage/set!* (first (stage/all el "input[type=email]")) "fay@athens.test"))
-                     (.then #(stage/set!* (selects el "Role for the invitation") "admin"))
-                     (.then #(stage/click! el "Invite"))
-                     (.then #(testing "goes to the address, with the role"
-                               (is (= [:post "/admin/invites" {:kind "email" :role "admin" :email "fay@athens.test"}]
-                                      (last (stage/request))))))
-                     (.then #(stage/refuse! "/admin/users" nil))
-                     (.then #(testing "says so when the server gives no reason for no accounts"
-                               (is (re-find #"Something went wrong\." (stage/text el)))))
-                     (.then #(stage/refuse! "/admin/invites" "No invites now."))
-                     (.then #(testing "says why there are no invites"
-                               (is (re-find #"No invites now\." (stage/text el))))))))))))
+             (let [went (atom 0)
+                   draw (fn [graph f] (stage/drawn [view/card {:graph graph :on-invite #(swap! went inc)}] f))]
+               (-> (draw {:name "Book club" :role :owner}
+                         (fn [el]
+                           (testing "makes no invite here, where no graph is meant"
+                             (is (empty? (stage/named el "button" "Invite"))))
+                           (-> (stage/click! el "Invite someone to Book club")
+                               (.then #(testing "leads to the people of the open graph"
+                                         (is (= 1 @went))
+                                         (is (not-any? #{:post} (map first (stage/request)))))))))
+                   (.then (fn []
+                            (js/Promise.all
+                              (for [graph [{:name "Book club" :role :member} nil]]
+                                (draw graph
+                                      (fn [el]
+                                        (testing "offers nothing where you cannot invite"
+                                          (is (empty? (filter #(re-find #"Invite" (stage/text %)) (stage/all el "button"))))
+                                          (is (re-find #"open a graph that you own" (stage/text el))))
+                                        (js/Promise.resolve)))))))))))))

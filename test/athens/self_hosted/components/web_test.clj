@@ -379,7 +379,7 @@
 (deftest an-invite-through-single-sign-on
   (testing "goes through the whole server: to the provider, back, and into an account"
     (let [admin    (helpers/bootstrap-admin! *secure-store*)
-          token    (:invite/token (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member}))
+          token    (:invite/token (membership/invite! *secure-store* (:user/uid admin) {:kind :link :role :member :graph "first"}))
           welcomed (atom [])
           profile  {:authorize-uri "https://idp.example.com/authorize" :access-token-uri "https://idp.example.com/token"
                     :client-id "id" :client-secret "secret" :scopes [:openid]

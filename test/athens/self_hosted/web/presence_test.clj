@@ -76,7 +76,7 @@
       (let [conn   (common-db/create-conn)
             log    (:connection (op-log-helpers/new-op-log))
             admin  (helpers/bootstrap-admin! store)
-            invite (membership/invite! store (:user/uid admin) {:kind :link :role :member})
+            invite (membership/invite! store (:user/uid admin) {:kind :link :role :member :graph "first"})
             member (membership/accept!
                      store (:invite/token invite)
                      {:email "member@example.com"
