@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.56 (2026-12-30)
+
+### Feat
+
+- **ui**: say less on screen (#84)
+
 ## v3.0.0-beta.55 (2026-12-30)
 
 ### Feat
