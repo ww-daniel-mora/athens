@@ -39,15 +39,19 @@
         (problem/problem 503 category (ex-message ex)))))
 
 
+(def ^:private two-texts [:tuple :string :string])
+
+
 (defn- list-handler
-  "`find-all` gives everything that the admin with this uid may see."
-  [list-name position compare-positions find-all]
+  "`find-all` gives everything that the admin with this uid may see. A `position` fits
+  `position-schema`."
+  [list-name position position-schema compare-positions find-all]
   (fn [{:keys [actor parameters]}]
     (try
       (collection/answer (:query parameters)
                          {:list-name       list-name
                           :position        position
-                          :position-schema [:tuple :string :string]
+                          :position-schema position-schema
                           :fetch           (collection/sorted position (find-all (:user/uid actor)) compare-positions)})
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
@@ -61,7 +65,7 @@
 (defn- graphs-handler
   "Counts only what it answers with."
   [store blocks-of]
-  (let [handler (list-handler "all graphs" (juxt :graph/created-at :graph/uid) compare
+  (let [handler (list-handler "all graphs" (juxt :graph/created-at :graph/uid) two-texts compare
                               #(graph-access/all store %))]
     (fn [request]
       (let [{:keys [status] :as response} (handler request)]
@@ -195,7 +199,7 @@
            :summary    "Every account, by email address. For an admin"
            :parameters {:query collection/query}
            :responses  (merge {200 {:body (collection/of v1-schema/account)}} (v1-schema/problems 403))
-           :handler    (list-handler "accounts" (juxt :user/email :user/uid) compare
+           :handler    (list-handler "accounts" (juxt :user/email :user/uid) two-texts compare
                                      #(accounts/all store %))}}]
 
    ["/invites"
@@ -206,7 +210,7 @@
              :description "Also those that are used or revoked."
              :parameters  {:query collection/query}
              :responses   (merge {200 {:body (collection/of v1-schema/invite)}} (v1-schema/problems 403))
-             :handler     (list-handler "invites" (juxt :invite/created-at :invite/uid) collection/newest-first
+             :handler     (list-handler "invites" (juxt :invite/created-at :invite/uid) two-texts collection/newest-first
                                         #(membership/invites store %))}
       :post {:openapi    {:operationId "createInvite"}
              :summary    "Invite someone to a graph. For an admin who owns it"
@@ -243,6 +247,16 @@
             :parameters  {:path v1-schema/uid-path :body v1-schema/graph-owner-body}
             :responses   (merge {200 {:body v1-schema/graph-summary}} (v1-schema/problems 403 404 409))
             :handler     (name-owner-handler store blocks-of)}}]]
+
+   ["/groups"
+    {:get {:openapi     {:operationId "listDirectoryGroups"}
+           :tags        ["Graphs"]
+           :summary     "The groups of the directory, by name. For an admin"
+           :description "All that the directory sent with SCIM, also those that nobody here is in. None without a directory, as single sign-on only says what groups one person is in."
+           :parameters  {:query collection/query}
+           :responses   (merge {200 {:body (collection/of v1-schema/group)}} (v1-schema/problems 403))
+           :handler     (list-handler "directory groups" :group/name :string compare
+                                      #(mapv (partial hash-map :group/name) (graph-access/groups-to-choose store %)))}}]
 
    ["/instance"
     {:get {:openapi   {:operationId "getInstance"}

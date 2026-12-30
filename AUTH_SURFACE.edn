@@ -168,6 +168,8 @@
   :justification "Ends what the route above did, for an owner of the graph only, with the session cookie only. Closes the connections of everyone who is no longer in the graph."}
  {:method :get :path "/api/v1/groups"                        :auth :dual-auth
   :justification "The groups that the caller is in, as the single sign-on provider said at their last sign-in. With the session cookie only. Nobody else's."}
+ {:method :get :path "/api/v1/admin/groups"                  :auth :dual-auth
+  :justification "The names of all groups that a directory sent with SCIM, for an admin with the session cookie only. Not who is in them. Empty without a directory."}
  {:method :get :path "/api/v1/admin/graphs"                  :auth :dual-auth
   :justification "Name, color, owners and number of blocks of every graph, for an admin with the session cookie only. Not who else is in it, and nothing of what is in it."}
  {:method :put :path "/api/v1/admin/graphs/:uid/owner"       :auth :dual-auth

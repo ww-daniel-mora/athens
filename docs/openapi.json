@@ -1331,8 +1331,12 @@
               "type" : "null"
             } ]
           },
+          "directoryEnabled" : {
+            "description" : "Whether a directory says with SCIM who has an account and what groups there are.",
+            "type" : "boolean"
+          },
           "groupsEnabled" : {
-            "description" : "Whether that service says what groups people are in.",
+            "description" : "Whether that service, or a directory, says what groups people are in.",
             "type" : "boolean"
           },
           "instanceFeatures" : {
@@ -1370,7 +1374,7 @@
             "$ref" : "#/components/schemas/Account"
           }
         },
-        "required" : [ "user", "instanceFeatures", "oidcEnabled", "groupsEnabled", "signUpEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled", "ask" ],
+        "required" : [ "user", "instanceFeatures", "oidcEnabled", "groupsEnabled", "directoryEnabled", "signUpEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled", "ask" ],
         "type" : "object"
       },
       "SuggestedPages" : {
@@ -1859,6 +1863,136 @@
           "session" : [ ]
         } ],
         "summary" : "Name an owner for a graph that has none. For an admin",
+        "tags" : [ "Graphs" ]
+      }
+    },
+    "/api/v1/admin/groups" : {
+      "get" : {
+        "description" : "All that the directory sent with SCIM, also those that nobody here is in. None without a directory, as single sign-on only says what groups one person is in.",
+        "operationId" : "listDirectoryGroups",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Group"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The groups of the directory, by name. For an admin",
         "tags" : [ "Graphs" ]
       }
     },

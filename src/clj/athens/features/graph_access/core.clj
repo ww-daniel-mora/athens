@@ -403,6 +403,17 @@
                            (->graph tx (require-graph! tx graph-uid user-uid)))))
 
 
+(defn groups-to-choose
+  "Returns the names of all groups that an admin can let into a graph without knowing how
+  they are spelled, as `athens.features.provider-groups.core/of-directory` does.
+
+  Refuses as `accounts/require-admin!` does."
+  [store user-uid]
+  (jdbc/with-transaction [tx (:datasource store)]
+                         (accounts/require-admin! tx user-uid)
+                         (provider-groups/of-directory tx)))
+
+
 (defn remove-group!
   "Ends that a group may use a graph, and returns the graph. Who is in the graph only through
   this group is out at once. `group-uid` is the `:group/uid` of the group in this graph.

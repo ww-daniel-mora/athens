@@ -251,6 +251,41 @@ export const GroupsForAnAdmin = meta.story({
   },
 });
 
+export const GroupsOfADirectory = meta.story({
+  render: () => (
+    <GraphGroups
+      {...groups} groups={[{ uid: 'g1', name: 'Design', people: 4 }]} mine={['Design']} isAdmin
+      all={['Board', 'Design', 'Engineering', 'Finance', 'Front desk', 'Legal', 'Marketing', 'People and places in the north of the country']}
+    />
+  ),
+  play: async ({ canvas, userEvent }) => {
+    groups.onAdd.mockClear();
+    await userEvent.click(canvas.getByRole('button', { name: 'Add a group' }));
+    await expect(canvas.queryByRole('button', { name: 'Design' })).toBeNull();
+    const search = canvas.getByRole('searchbox', { name: 'Search groups' });
+    await expect(search).toHaveFocus();
+    await userEvent.type(search, 'f{Enter}');
+    await expect(groups.onAdd).not.toHaveBeenCalled();
+    await userEvent.type(search, 'RONT{Enter}');
+    await expect(groups.onAdd).toHaveBeenCalledWith('Front desk');
+    await userEvent.type(search, 'x');
+    await expect(canvas.getByRole('status')).toHaveTextContent('No matches');
+    await userEvent.clear(search);
+    await userEvent.click(canvas.getByRole('button', { name: 'Legal' }));
+    await expect(groups.onAdd).toHaveBeenCalledWith('Legal');
+    await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }));
+    await expect(canvas.queryByRole('searchbox')).toBeNull();
+  },
+});
+
+export const DirectoryWithoutGroups = meta.story({
+  render: () => <GraphGroups {...groups} groups={[]} mine={[]} isAdmin all={[]} />,
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole('button', { name: 'Add a group' }));
+    await expect(canvas.getByRole('status')).toHaveTextContent('No groups to add');
+  },
+});
+
 export const NoGroupToAdd = meta.story({
   render: () => <GraphGroups {...groups} groups={[]} mine={[]} isAdmin={false} />,
   play: async ({ canvas, userEvent }) => {
