@@ -134,7 +134,7 @@
   (case id
     :notifications ((:notifications handed) shape)
     :graph         (if (left-menu?)
-                     [main-menu/graph-row]
+                     [main-menu/graph-switcher]
                      [door shape])
     :shortcuts     (case shape
                      :row  [:f> shortcuts/global-shortcuts]

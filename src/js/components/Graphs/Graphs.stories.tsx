@@ -2,6 +2,7 @@ import preview from '../../../../.storybook/preview';
 import * as React from 'react';
 import { expect, fn, screen, waitFor } from 'storybook/test';
 import { Flex } from '@chakra-ui/react';
+import { Graph } from '@/MainMenu/GraphSwitcher';
 import { GraphAgents } from './GraphAgents';
 import { GraphDeletion } from './GraphDeletion';
 import { GraphForm } from './GraphForm';
