@@ -5,6 +5,7 @@
     [athens.features.session.core :as session]
     [athens.lib.problem.core      :as problem]
     [athens.lib.saving.core       :as saving]
+    [athens.lib.wire.core         :as wire]
     [re-frame.core                :as rf]))
 
 
@@ -74,15 +75,41 @@
       (when (= service refused) detail))))
 
 
+(defn- change
+  "The effects that send a change to the setup of `service`."
+  [db service request]
+  (saving/save (dissoc db ::setup-error)
+               (assoc request
+                      :on-success [::setup-changed]
+                      :on-failure [::setup-refused service])))
+
+
 (rf/reg-event-fx
   ::change-setup
   (fn [{:keys [db]} [_ service settings]]
-    (saving/save (dissoc db ::setup-error)
-                 {:method     :patch
-                  :path       "/admin/instance/setup"
-                  :body       {service settings}
-                  :on-success [::setup-changed]
-                  :on-failure [::setup-refused service]})))
+    (change db service {:method :patch :path "/admin/instance/setup" :body {service settings}})))
+
+
+;; More providers for a service. `provider` has a name, an address, a model and perhaps a key.
+
+(rf/reg-event-fx
+  ::add-provider
+  (fn [{:keys [db]} [_ service provider]]
+    (change db service {:method :post
+                        :path   "/admin/instance/setup/providers"
+                        :body   (assoc provider :service (name (first (keys (wire/public {service nil})))))})))
+
+
+(rf/reg-event-fx
+  ::change-provider
+  (fn [{:keys [db]} [_ service id settings]]
+    (change db service {:method :patch :path (str "/admin/instance/setup/providers/" id) :body settings})))
+
+
+(rf/reg-event-fx
+  ::remove-provider
+  (fn [{:keys [db]} [_ service id]]
+    (change db service {:method :delete :path (str "/admin/instance/setup/providers/" id)})))
 
 
 (rf/reg-event-fx

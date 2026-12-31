@@ -208,7 +208,9 @@
 
     (testing "tells when the key is refused"
       (doseq [status [401 403]]
-        (is (= :refuses-key (answering status)) status)))
+        (is (= :refuses-key (answering status)) status))
+      (is (= :refuses-key (with-server (constantly {:status 400 :body "[{\"error\": {\"message\": \"Please pass a valid API key\"}}]"}) #(state {} %)))
+          "in the way of Google"))
 
     (testing "is no answer from one that is broken or away"
       (doseq [status [500 502 503 504]]

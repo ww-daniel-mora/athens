@@ -1,0 +1,64 @@
+---
+title: OpenRouter
+description: Use OpenRouter as the language model of Athens.
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+[OpenRouter](https://openrouter.ai) offers the models of many providers with one account and one key.
+
+:::caution
+Athens sends the texts that it works on to OpenRouter, which passes them on to the provider of the model. See
+[what an outside provider gets](/athens/integration/language-model/introduction/#choose-a-provider).
+:::
+
+:::note
+This guide follows the documentation of OpenRouter. It has not been tested with an OpenRouter account.
+:::
+
+## Before you begin
+
+You need an OpenRouter account and an [API key](https://openrouter.ai/settings/keys).
+
+## Add it in Athens
+
+<Steps>
+
+1. Open **Settings > Server > AI models** and select **Add provider** under **Language model**.
+
+2. Choose **Other** and enter the address `https://openrouter.ai/api/v1`. For the model, enter its name from the
+   [list of models](https://openrouter.ai/models), with the provider in front, such as `openai/gpt-5.2`. Choose a model that
+   supports tools, which **Look further** needs.
+
+3. Enter your key and select **Add**. **Answers** only shows that Athens reaches OpenRouter.
+   Ask a question to make sure that the key is right.
+
+</Steps>
+
+## Or set it with the Helm chart
+
+<Steps>
+
+1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY` first:
+
+   ```sh
+   kubectl --namespace athens create secret generic athens-language-model --from-literal=api-key="$KEY"
+   ```
+
+2. Set the address, the model, and the name of the secret:
+
+   ```yaml title="values.yaml"
+   languageModel:
+     url: https://openrouter.ai/api/v1
+     model: openai/gpt-5.2
+     existingSecret: athens-language-model
+   ```
+
+3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
+
+</Steps>
+
+## See also
+
+- [API overview in the OpenRouter documentation](https://openrouter.ai/docs/api/reference/overview)
+- [Connect a language model](/athens/integration/language-model/introduction/)

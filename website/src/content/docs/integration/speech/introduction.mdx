@@ -29,6 +29,9 @@ configure one. Athens does not store recordings.
 | [OpenAI](/athens/integration/speech/openai/) | OpenAI | An account and an API key |
 | [Another speech service](/athens/integration/speech/other/) | The operator of the service | A service that is compatible with OpenAI's API |
 
+An administrator can add a service without the Helm chart: under **Settings > Server > AI models**, select
+**Add provider** below **Dictation**. Groq and OpenAI are in the list. For another service, choose **Other**.
+
 To try dictation, start with whisper.cpp on a CPU. It takes one setting and no account. For the most
 accurate results in your own cluster, use a GPU, which makes the largest Whisper model practical.
 
@@ -75,30 +78,9 @@ that you mentioned. They appear in the same list, marked **new page**, a few sec
 others. Select the ones that you want. When you select **Link**, Athens creates those pages and links
 to them.
 
-This requires a language model. Athens doesn't include one, so choose where it runs in the
-`languageModel` section of the Helm chart. To use an external service that is compatible with OpenAI's
-API, set its address, its model, and a secret that holds your API key under `api-key`:
-
-```yaml title="values.yaml"
-languageModel:
-  url: https://api.openai.com/v1
-  model: your-model
-  existingSecret: athens-language-model
-  pageSuggestions: true
-```
-
-To keep the texts in your cluster, let the chart run a model. It needs about 4 GB of memory:
-
-```yaml title="values.yaml"
-languageModel:
-  pageSuggestions: true
-  server:
-    enabled: true
-```
-
-With `pageSuggestions`, Athens sends every dictated text to the model. The key stays on the server. The
-same model also turns on the commands **Clean up** and **Summarize** for blocks. To leave them off, set
-`textCleanup` to `false`.
+This requires a [language model](/athens/integration/language-model/introduction/). An administrator turns the suggestions on
+under **Settings > Server > AI models > New pages**, or with `languageModel.pageSuggestions` in the Helm chart. Athens then sends
+every dictated text to the model.
 
 ## See also
 

@@ -552,7 +552,17 @@
   "It is off until it has an address and a model."
   [[:model [:maybe :string]]
    address
-   [:hasKey {:description "Whether Athens sends it a key."} :boolean]])
+   [:hasKey {:description "Whether Athens sends it a key."} :boolean]
+   [:provider {:description "The id of the provider in use. Null for the one of the configuration."} [:maybe :string]]
+   [:providers {:description "The one of the configuration, without an id and a name, then those that an admin added."}
+    [:vector [:map
+              [:id [:maybe :string]]
+              [:name [:maybe :string]]
+              [:model [:maybe :string]]
+              address
+              [:hasKey :boolean]]]]
+   [:choices {:description "Outside services that the configuration suggests to add. Nothing goes to them before."}
+    [:vector [:map [:name :string] address [:model :string]]]]])
 
 
 (def ^:private setup-map
@@ -593,7 +603,8 @@
 (def ^:private changed-model
   [[:address {:optional true} one-line]
    [:model {:optional true} one-line]
-   [:key {:optional true :description "For a service that asks for one."} one-line]])
+   [:key {:optional true :description "For a service that asks for one."} one-line]
+   [:provider {:optional true :description "The id of the provider to use. Null for the one of the configuration, which the address, the model and the key are always for."} one-line]])
 
 
 (def setup-body
@@ -606,6 +617,26 @@
    [:email {:optional true}
     (into [:map] (for [setting [:address :sender :publicUrl :username :password]]
                    [setting {:optional true} one-line]))]])
+
+
+(def ^:private some-line
+  (second one-line))
+
+
+(def provider-body
+  [:map
+   [:service [:enum "languageModel" "transcription"]]
+   [:name some-line]
+   [:address some-line]
+   [:model some-line]
+   [:key {:optional true :description "For a service that asks for one."} one-line]])
+
+
+(def provider-change-body
+  [:map
+   [:address {:optional true} some-line]
+   [:model {:optional true} some-line]
+   [:key {:optional true :description "Null takes it away."} one-line]])
 
 
 (def instance

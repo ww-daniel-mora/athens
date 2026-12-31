@@ -1,16 +1,19 @@
 (ns ^:no-doc athens.features.server-settings.view
   "What the sections of the server in Settings draw."
   (:require
-    ["/components/Icons/Icons" :refer [ArrowAngleUpLeftIcon]]
+    ["/components/Confirmation/Confirmation" :refer [Confirmation]]
+    ["/components/Icons/Icons" :refer [ArrowAngleUpLeftIcon PlusIcon]]
+    ["/components/SettingsShell/ProviderForm" :refer [ProviderForm]]
     ["/components/SettingsShell/SavedInput" :refer [SavedInput]]
     ["/components/utils/SimpleSwitch" :refer [SimpleSwitch]]
-    ["@chakra-ui/react" :refer [Box Field Flex Grid IconButton Link Text]]
+    ["@chakra-ui/react" :refer [Box Button Field Flex Grid IconButton Link NativeSelectField NativeSelectIndicator NativeSelectRoot Text]]
     [athens.features.server-settings.impl.events :as events]
     [athens.features.session.core                :as session]
     [athens.lib.settings-card.core               :as settings-card]
     [athens.lib.wire.core                        :as wire]
     [clojure.string                              :as string]
-    [re-frame.core                               :refer [dispatch subscribe]]))
+    [re-frame.core                               :refer [dispatch subscribe]]
+    [reagent.core                                :as r]))
 
 
 (defn parts-card
@@ -144,7 +147,8 @@
 
 
 (defn- setting-field
-  "Draws a text of the setup. `props` go to the input."
+  "Draws a text of the setup. `props` go to the input. `:on-save` gets a new text, and
+  without it that is a change over the configuration."
   [service setting label value changed & [{:keys [on-save] :as props}]]
   [:> (.-Root Field) {}
    [:> (.-Label Field) {} label]
@@ -158,10 +162,10 @@
 (defn- secret-field
   "Draws a key or a password. The server never sends it, so the field only says that there is
   one. `address` is what it is for: with another one, the field forgets what was typed."
-  [service setting label there? address changed]
+  [service setting label there? address changed & [props]]
   ^{:key (str address there?)}
   [setting-field service setting label "" changed
-   {:type "password" :autoComplete "new-password" :placeholder (if there? "Set" "None")}])
+   (merge {:type "password" :autoComplete "new-password" :placeholder (if there? "Set" "None")} props)])
 
 
 (defn- setting-switch
@@ -187,15 +191,69 @@
                 :label   (string/capitalize (state-words state))}])
 
 
+(defn- provider-name
+  "What people call a provider. The one of the configuration has no name of its own."
+  [{:keys [model address] provider-name :name}]
+  (let [title (or provider-name (if address "Server default" "Off"))]
+    (if model (str title " · " model) title)))
+
+
+(defn- providers-row
+  "Draws which provider of `service` is in use, and lets an admin choose another, add one or
+  remove the one that they added."
+  [_service _setup]
+  (let [adding?   (r/atom false)
+        removing? (r/atom false)]
+    (fn [service {:keys [provider providers choices]}]
+      (let [in-use (some #(when (= provider (:id %)) %) providers)]
+        [:> Flex {:align "flex-end" :gap "0.5rem" :wrap "wrap"}
+         (when (next providers)
+           [:> (.-Root Field) {:flex "1 1 16rem" :width "auto" :minWidth 0}
+            [:> (.-Label Field) {} "Provider"]
+            [:> NativeSelectRoot {}
+             (into [:> NativeSelectField {:value    (or provider "")
+                                          :onChange #(dispatch [::events/change-setup service {:provider (not-empty (.. % -target -value))}])}]
+                   (map (fn [{:keys [id] :as provider}] [:option {:value (or id "")} (provider-name provider)]))
+                   providers)
+             [:> NativeSelectIndicator]]])
+         [:> Flex {:gap "0.5rem"}
+          [:> Button {:onClick #(reset! adding? true)} [:> PlusIcon] "Add provider"]
+          (when provider
+            [:> Button {:variant "ghost" :onClick #(reset! removing? true)} "Remove"])]
+         [:> ProviderForm {:open    @adding?
+                           :choices (clj->js choices)
+                           :onClose #(reset! adding? false)
+                           :onAdd   (fn [provider]
+                                      (reset! adding? false)
+                                      (dispatch [::events/add-provider service (js->clj provider :keywordize-keys true)]))}]
+         [:> Confirmation {:isOpen      @removing?
+                           :title       (str "Remove " (:name in-use) "?")
+                           :message     "Athens forgets its key."
+                           :confirmText "Remove"
+                           :onConfirm   #(dispatch [::events/remove-provider service provider])
+                           :onClose     #(reset! removing? false)}]]))))
+
+
 (defn- model-card
-  "Draws a service that runs a model and can be changed here."
-  [title service state {:keys [model address has-key changed]} & more]
-  (into [settings-card/card {:title title}
-         [state-pill state]
-         [setting-field service :address "Address" address changed {:type "url" :inputMode "url"}]
-         [setting-field service :model "Model" model changed]
-         [secret-field service :key "Key" has-key address changed]]
-        (concat more [[setup-error service]])))
+  "Draws a service that runs a model and can be changed here. The fields are for the provider
+  in use, and are away while nothing is set."
+  [title service state {:keys [model address has-key changed provider] :as setup} & more]
+  (let [;; Only what is over the configuration has a way back.
+        changed (when-not provider changed)
+        saved   (fn [setting props]
+                  (cond-> props
+                    provider (assoc :on-save #(dispatch [::events/change-provider service provider {setting %}]))))]
+    (into [settings-card/card {:title title}
+           [state-pill state]
+           [providers-row service setup]
+           (when (or address model (some #{"address" "model"} changed))
+             ;; A field of one provider must not go on with the text of another.
+             ^{:key (str provider)}
+             [:<> {}
+              [setting-field service :address "Address" address changed (saved :address {:type "url" :inputMode "url"})]
+              [setting-field service :model "Model" model changed (saved :model {})]
+              [secret-field service :key "Key" has-key address changed (saved :key {})]])]
+          (concat more [[setup-error service]]))))
 
 
 (defn- service-card

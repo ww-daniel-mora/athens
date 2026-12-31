@@ -212,7 +212,7 @@
                         {:id :features :title "Features" :icon ToggleIcon :content (:parts cards)
                          :settings ["Experimental features" "Queries" "Reactions" "Notifications" "Properties" "Cover photo" "Comments"]}
                         {:id :models :title "AI models" :icon CleanUpIcon :content (:models cards)
-                         :settings ["Language model" "Dictation" "Search by meaning" "Ask" "Clean up" "New pages" "Address" "Key"]}
+                         :settings ["Language model" "Dictation" "Search by meaning" "Ask" "Clean up" "New pages" "Provider" "Address" "Key"]}
                         {:id :sign-in :title "Sign-in" :icon KeyIcon :content (:sign-in cards)
                          :settings ["Single sign-on" "OIDC" "Directory" "LDAP" "SCIM"]}
                         {:id :storage :title "Storage and email" :icon DatabaseIcon :content (:storage cards)

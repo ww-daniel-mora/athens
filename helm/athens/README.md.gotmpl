@@ -109,7 +109,10 @@ OpenAI's API:
 | After a dictation, Athens suggests new pages, for example for a person or a book | `languageModel.pageSuggestions`, off | Every dictated text |
 | Ask answers a question from the notes, and says from which blocks | `languageModel.ask`, off. Also needs `mcp.enabled` | Each question, also one that somebody only typed, and the blocks and pages that fit it |
 
-All of them are off until you do one of these:
+All of them are off until there is a model. An administrator can add a provider in Athens, under
+**Settings > Server > AI models**. The [documentation](https://ww-daniel-mora.github.io/athens/integration/language-model/introduction/)
+has a page for Anthropic, Google, OpenAI, OpenRouter and Ollama. `languageModel.providers` replaces
+the list that Athens suggests there. To set the model with this chart, do one of these:
 
 - **Use a service**, an outside one or your own. Set `languageModel.url`,
   `languageModel.model` and, for the key, `languageModel.existingSecret`.

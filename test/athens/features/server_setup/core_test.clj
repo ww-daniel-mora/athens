@@ -66,6 +66,67 @@
         (is (= {:address "smtp://c:25" :sender "b@example.com"} (:email (change! {:email {:address "smtp://c:25"}}))))))))
 
 
+(def ^:private words {:name "Words" :address "http://words/v1" :model "w" :key "key of words"})
+(def ^:private tales {:name "Tales" :address "http://tales/v1" :model "t"})
+
+
+(defn- in-use
+  [changes]
+  (select-keys (:language-model (server-setup/in-force configured changes)) [:address :model :key]))
+
+
+(deftest more-providers
+  (helpers/with-store
+    (fn [store]
+      (let [uid     (:user/uid (helpers/bootstrap-admin! store))
+            use!    #(server-setup/change! store uid configured {:language-model {:provider %}})
+            added   (server-setup/add-provider! store uid :language-model words)
+            both    (server-setup/add-provider! store uid :language-model tales)
+            [w t]   (map :id (get-in both [:language-model :providers]))
+            of      (fn [changes id] (dissoc (some #(when (= id (:id %)) %) (get-in changes [:language-model :providers])) :id))]
+        (testing "are in use once they are added"
+          (is (= {:address "http://words/v1" :model "w" :key "key of words"} (in-use added)))
+          (is (= {:address "http://tales/v1" :model "t" :key nil} (in-use both)) "without the key of another"))
+        (testing "are kept in the order in which they came"
+          (is (= [words (assoc tales :key nil)] (mapv #(dissoc % :id) (get-in both [:language-model :providers]))))
+          (is (= both (server-setup/changes store))))
+        (testing "are switched, each with its key, and nil is the one of the configuration"
+          (is (= {:address "http://words/v1" :model "w" :key "key of words"} (in-use (use! w))))
+          (is (= {:address "http://a/v1" :model "small" :key "key of a"} (in-use (use! nil)))))
+        (testing "leave the jobs, and what was changed for the one of the configuration"
+          (server-setup/change! store uid configured {:language-model {:ask true :model "big"}})
+          (is (= {:address "http://tales/v1" :model "t" :key nil :text-cleanup true :ask true}
+                 (:language-model (server-setup/in-force configured (use! t)))))
+          (is (= {:address "http://a/v1" :model "big" :key "key of a"} (in-use (use! nil)))))
+        (testing "do not take a key of the configuration's own away"
+          (server-setup/change! store uid configured {:language-model {:address "http://b/v1" :key "key of b"}})
+          (use! w)
+          (server-setup/change! store uid configured {:language-model {:address "http://b/v1"}})
+          (is (= {:address "http://b/v1" :model "big" :key "key of b"} (in-use (use! nil)))))
+        (testing "change by themselves"
+          (is (= (assoc words :model "w2") (of (server-setup/change-provider! store uid w {:model "w2"}) w)))
+          (is (= (assoc tales :key "key of tales") (of (server-setup/change-provider! store uid t {:key "key of tales"}) t))))
+        (testing "lose the key with a new address, unless one comes with it"
+          (is (= {:name "Words" :address "http://new/v1" :model "w2" :key nil}
+                 (of (server-setup/change-provider! store uid w {:address "http://new/v1"}) w)))
+          (is (= {:name "Words" :address "http://newer/v1" :model "w2" :key "k"}
+                 (of (server-setup/change-provider! store uid w {:address "http://newer/v1" :key "k"}) w)))
+          (is (= "k" (:key (of (server-setup/change-provider! store uid w {:address "http://newer/v1"}) w))) "the same address leaves it"))
+        (testing "belong to one service"
+          (is (= :not-found (try (server-setup/change! store uid configured {:transcription {:provider w}})
+                                 (catch ExceptionInfo ex (:refused (ex-data ex)))))))
+        (testing "go, and the one in use stays"
+          (use! t)
+          (let [left (server-setup/remove-provider! store uid w)]
+            (is (= [t] (map :id (get-in left [:language-model :providers]))))
+            (is (= t (get-in left [:language-model :provider])))))
+        (testing "go, and that of the configuration takes over from the one in use"
+          (is (= {:address "http://b/v1" :model "big" :key "key of b"} (in-use (server-setup/remove-provider! store uid t)))))
+        (testing "are refused when there is no such one"
+          (doseq [f [#(use! w) #(server-setup/change-provider! store uid w {:model "x"}) #(server-setup/remove-provider! store uid w)]]
+            (is (= :not-found (try (f) (catch ExceptionInfo ex (:refused (ex-data ex))))))))))))
+
+
 (deftest the-setup-in-force
   (testing "is the configuration when nothing is changed"
     (is (= configured (server-setup/in-force configured {}))))
@@ -92,3 +153,16 @@
           (is (= :not-active (refusal "unknown"))))
         (testing "and nothing is changed"
           (is (= {} (server-setup/changes store))))))))
+
+
+(deftest only-an-admin-changes-the-providers
+  (helpers/with-store
+    (fn [store]
+      (let [uid (:user/uid (helpers/bootstrap-admin! store))
+            id  (get-in (server-setup/add-provider! store uid :transcription words) [:transcription :provider])]
+        (helpers/insert-account! store {:uid "ann" :email "ann@example.com" :display-name "Ann"})
+        (doseq [f [#(server-setup/add-provider! store "ann" :transcription tales)
+                   #(server-setup/change-provider! store "ann" id {:model "x"})
+                   #(server-setup/remove-provider! store "ann" id)]]
+          (is (= :admin-required (try (f) (catch ExceptionInfo ex (:refused (ex-data ex)))))))
+        (is (= [(assoc words :id id)] (get-in (server-setup/changes store) [:transcription :providers])))))))

@@ -8,7 +8,10 @@
   (:require
     [athens.lib.ai-service.core :as ai-service]
     [clojure.data.json          :as json]
-    [clojure.string             :as string]))
+    [clojure.string             :as string])
+  (:import
+    (clojure.lang
+      ExceptionInfo)))
 
 
 (def ^:private rule
@@ -22,6 +25,22 @@
   (let [{:keys [choices]} (ai-service/ask! service "/chat/completions" body)
         choice            (when (sequential? choices) (first choices))]
     (when (map? choice) choice)))
+
+
+(defn- ask-with-tools!
+  "Like `ask!`, for a body with tools. Some models refuse what others need, and say so with
+  the status 400. Those get the question again in another form: newer ones of OpenAI use
+  tools here only when they do not reason first, and newer ones of Anthropic only when they
+  may also answer without one."
+  [service {:keys [tool_choice] :as body}]
+  (let [forms (cond-> [body (assoc body :reasoning_effort "none")]
+                (= "required" tool_choice) (conj (assoc body :tool_choice "auto")))]
+    (loop [[form & more] forms]
+      (let [choice (try
+                     (ask! service form)
+                     (catch ExceptionInfo ex
+                       (if (and more (= {:type :ai-service/refused :status 400} (ex-data ex))) ::refused (throw ex))))]
+        (if (= ::refused choice) (recur more) choice)))))
 
 
 (defn- said
@@ -76,15 +95,18 @@
   `messages` is the conversation, in the form of OpenAI's API. `tools` are the tools that
   the model may use, each a map with `:name`, `:description` and `:parameters`, a JSON
   schema. `use` is `:may`, `:must` for a model that has to use one now, or `:never` for one
-  that has to answer now. Not every model obeys. Leave out both for a conversation without
+  that has to answer now. Not every model obeys, and one that refuses to be told that it
+  must gets the question again with `:may`. Leave out both for a conversation without
   tools."
   ([service messages]
    (reply! service messages [] :never))
   ([service messages tools use]
    (let [{:keys [message] :as choice}
-         (ask! service (cond-> {:messages messages}
-                         (seq tools) (assoc :tools (mapv (fn [tool] {:type "function" :function tool}) tools)
-                                            :tool_choice ({:may "auto" :must "required" :never "none"} use))))
+         (if (seq tools)
+           (ask-with-tools! service {:messages    messages
+                                     :tools       (mapv (fn [tool] {:type "function" :function tool}) tools)
+                                     :tool_choice ({:may "auto" :must "required" :never "none"} use)})
+           (ask! service {:messages messages}))
          calls (filterv map? (when (sequential? (:tool_calls message)) (:tool_calls message)))]
      {:text    (said choice)
       :calls   (mapv read-call calls)

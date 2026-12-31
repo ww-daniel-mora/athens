@@ -25,6 +25,19 @@ export default defineConfig({
           label: 'Integration',
           items: [
             {
+              label: 'Language model',
+              items: [
+                'integration/language-model/introduction',
+                'integration/language-model/anthropic',
+                'integration/language-model/google',
+                'integration/language-model/openai',
+                'integration/language-model/openrouter',
+                'integration/language-model/ollama',
+                'integration/language-model/helm-chart',
+                'integration/language-model/other',
+              ],
+            },
+            {
               label: 'Dictation',
               items: [
                 'integration/speech/introduction',
