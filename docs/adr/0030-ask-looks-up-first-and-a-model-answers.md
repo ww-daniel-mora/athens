@@ -30,8 +30,13 @@ corrected 2 of its 3 wrong answers.
 
 - Athens looks up first: the closest blocks, their pages, the pages that those link to, and what
   links to a page that the question names. The model answers from that in a few sentences.
+- The model is told what "the graph" is, and gets an overview with each question: the name of the
+  graph and its 25 pages with the most links. When a question names nothing in particular, such as
+  "Tell me about the graph", Athens looks up the main pages instead of the closest blocks. Those would only
+  have the same words, like a note about the graph of a function.
 - **Look further** lets the model go on from its answer with the tools. It is a button, because
-  it takes longer, and because small models do not know when they need it.
+  it takes longer, and because small models do not know when they need it. The model is told how to
+  explore then: find blocks, find pages, read them, and see what links to them.
 - Athens looks things up as a client of its own MCP server. So there is one description of the
   tools, and what an agent may see is what Ask may see. A graph that somebody closed to agents
   has no Ask for them.

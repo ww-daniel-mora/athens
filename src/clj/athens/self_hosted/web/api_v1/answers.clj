@@ -40,9 +40,16 @@
   (.format (LocalDate/now ZoneOffset/UTC) (DateTimeFormatter/ofPattern "MMMM dd, yyyy" Locale/US)))
 
 
+(defn- graph-name
+  [store user-uid graph]
+  (or (some #(when (= graph (:graph/uid %)) (:graph/name %)) (graph-access/mine store user-uid))
+      "Athens"))
+
+
 (defn- sources
-  [api graph language-model mcp-server token]
-  {:look-up  (fn [tool arguments]
+  [api graph graph-name language-model mcp-server token]
+  {:graph-name graph-name
+   :look-up  (fn [tool arguments]
                (let [{:keys [text refused?]} (mcp-client/use! mcp-server token tool (assoc arguments :graph graph))]
                  (when-not refused? text)))
    :tools    #(mcp-client/tools mcp-server token)
@@ -58,7 +65,7 @@
   (api-tokens/lend
     store user-uid
     (fn [token]
-      (let [sources (sources api graph language-model mcp-server token)
+      (let [sources (sources api graph (graph-name store user-uid graph) language-model mcp-server token)
             today   (or today (day-in-utc))]
         (some-> (if before
                   (ask/look-further! sources question before today)

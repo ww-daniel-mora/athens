@@ -95,18 +95,26 @@
         (fn [ask store]
           (ask {:question "Who fixed the gate?"})
           (is (= #{"first"} (into #{} (map (comp :graph :arguments)) @used)))
-          (is (= "Who fixed the gate?" (:like (:arguments (first @used)))))
+          (is (some #{"Who fixed the gate?"} (map (comp :like :arguments) @used)))
           (is (string/starts-with? (:token (first @used)) "athens_pat_"))
           (is (nil? (api-tokens/account-of store (:token (first @used)))))))))
+
+  (testing "tells the model what the graph is called"
+    (let [asked (atom nil)
+          model (fn [request] (reset! asked (-> request :body :messages last :content)) ((saying "a") request))]
+      (with-api {:model model}
+        (fn [ask _]
+          (ask {:question "Who?"})
+          (is (string/includes? @asked "The graph is called \"Athens\"."))))))
 
   (testing "says which day it is, for whoever asks when they tell"
     (let [asked (atom nil)
           model (fn [request] (reset! asked (-> request :body :messages first :content)) ((saying "a") request))]
       (with-api {:model model}
         (fn [ask _]
-          (ask {:question "a" :today "June 30, 2026"})
+          (ask {:question "Who?" :today "June 30, 2026"})
           (is (string/includes? @asked "Today is June 30, 2026."))
-          (ask {:question "a"})
+          (ask {:question "Who?"})
           (is (re-find #"Today is [A-Z][a-z]+ \d\d, \d{4}\." @asked))))))
 
   (testing "with an answer before makes the model look further with the tools"
@@ -146,21 +154,21 @@
   (testing "without an account, or with a token"
     (with-api {}
       (fn [ask store]
-        (is (= 401 (:status (ask {:question "a"} :session nil))))
+        (is (= 401 (:status (ask {:question "Who?"} :session nil))))
         (let [{:token/keys [value]} (api-tokens/make! store "ann" {:access :write})]
-          (is (= 403 (:status (ask {:question "a"} :headers {"authorization" (str "Bearer " value)}))))))))
+          (is (= 403 (:status (ask {:question "Who?"} :headers {"authorization" (str "Bearer " value)}))))))))
 
   (testing "in a graph that is closed to agents, and nothing goes to the model"
     (let [used (atom [])]
       (with-api {:mcp (tool used) :model (fn [_] (swap! used conj :model) {:status 500})}
         (fn [ask store]
           (jdbc/execute! (:datasource store) ["UPDATE graph_members SET agent_access = 'none'"])
-          (is (= [403 "This graph is closed to agents. You can open it in its settings."] (detail (ask {:question "a"}))))
+          (is (= [403 "This graph is closed to agents. You can open it in its settings."] (detail (ask {:question "Who?"}))))
           (is (= [] @used))))))
 
   (testing "without a model, the switch or an MCP server"
     (doseq [settings [{:url ""} {:ask? false} {:mcp-url " "}]]
-      (with-api {:settings settings} (fn [ask _] (is (= 404 (:status (ask {:question "a"}))) settings)))))
+      (with-api {:settings settings} (fn [ask _] (is (= 404 (:status (ask {:question "Who?"}))) settings)))))
 
   (testing "for no question or a very long one"
     (with-api {}
@@ -169,6 +177,6 @@
 
   (testing "when the model or the MCP server is away, and the answer says which"
     (with-api {:model (constantly {:status 500})}
-      (fn [ask _] (is (= [503 "The language model did not answer. Try again later."] (detail (ask {:question "a"}))))))
+      (fn [ask _] (is (= [503 "The language model did not answer. Try again later."] (detail (ask {:question "Who?"}))))))
     (with-api {:mcp (constantly {:status 401})}
-      (fn [ask _] (is (= [503 "Athens could not look into your notes. Try again later."] (detail (ask {:question "a"}))))))))
+      (fn [ask _] (is (= [503 "Athens could not look into your notes. Try again later."] (detail (ask {:question "Who?"}))))))))
