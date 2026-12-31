@@ -78,7 +78,7 @@ const setUpServer = async (page: Page) => {
 };
 
 const inviteJonas = async (admin: Page, page: Page) => {
-    const invite = await admin.request.post('/api/v1/admin/invites', { headers: csrfHeaders, data: { kind: 'link', role: 'member' } });
+    const invite = await admin.request.post('/api/v1/admin/invites', { headers: csrfHeaders, data: { kind: 'link', role: 'member', graph: 'first' } });
     const inviteToken = decodeURIComponent((await invite.json()).url.split('/#/invite/')[1]);
     const response = await page.request.post('/api/v1/auth/complete-invite', { headers: csrfHeaders, data: { inviteToken, ...jonas } });
     expect(response.ok()).toBe(true);
