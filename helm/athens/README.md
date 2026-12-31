@@ -323,7 +323,7 @@ Kubernetes: `>=1.29.0-0`
 | languageModel.apiKeyKey | string | `"api-key"` | key of the key in the secret |
 | languageModel.ask | bool | `false` | offer Ask, which answers questions from the notes; the model gets each question and the blocks that fit it. Needs `mcp.enabled` |
 | languageModel.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
-| languageModel.model | string | `""` | name of the model, which people see under an answer; required with `url`, and else the file name in `server.modelUrl` |
+| languageModel.model | string | `""` | name of the model, which people see under an answer; required with `url`, and else taken from the file name in `server.modelUrl` |
 | languageModel.pageSuggestions | bool | `false` | suggest new pages after a dictation; the model gets every dictated text |
 | languageModel.server.affinity | object | `{}` | affinity for scheduling |
 | languageModel.server.contextSize | int | `8192` | how long a text and its answer can be together, in tokens, which are words or parts of words; more take more memory |
@@ -398,7 +398,7 @@ Kubernetes: `>=1.29.0-0`
 | tolerations | list | `[]` | tolerations for scheduling |
 | transcription.apiKeyKey | string | `"api-key"` | key of the key in the secret |
 | transcription.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
-| transcription.model | string | `""` | name of the model; required with `url` |
+| transcription.model | string | `""` | name of the model; required with `url`, and else taken from the file name in `server.modelUrl` |
 | transcription.server.affinity | object | `{}` | affinity for scheduling |
 | transcription.server.enabled | bool | `false` | run it, beside Athens; it downloads its model at each start of the pod |
 | transcription.server.extraEnv | list | `[]` | extra environment variables for the speech server |

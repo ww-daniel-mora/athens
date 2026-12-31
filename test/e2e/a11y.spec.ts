@@ -27,7 +27,7 @@ const surfaces: Record<string, (page: Page) => Promise<void>> = {
         await page.goto('/#/pages');
         await page.getByRole('row').filter({ hasText: 'Welcome' }).first().waitFor();
     },
-    ...Object.fromEntries(['Profile', 'AI agents', 'Look', 'Notifications', 'Reset', 'Name and color', 'People', 'Accounts', 'Graphs', 'Features', 'Status']
+    ...Object.fromEntries(['Profile', 'AI agents', 'Look', 'Notifications', 'Reset', 'Name and color', 'People', 'Accounts', 'Graphs', 'Features', 'AI models', 'Sign-in', 'Storage and email', 'Status']
         .map(section => [`settings, ${section}`, async (page: Page) => {
             await page.goto('/#/pages');
             await page.locator('[data-athens-ready="true"]').waitFor();

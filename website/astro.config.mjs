@@ -38,7 +38,7 @@ export default defineConfig({
           ],
         },
         { label: 'Themes', items: ['themes/build-a-theme', 'themes/properties'] },
-        { label: 'Configuration', items: ['configuration/single-sign-on', 'configuration/directory', 'configuration/ldap', 'configuration/encryption', 'configuration/dictation'] },
+        { label: 'Configuration', items: ['configuration/server', 'configuration/single-sign-on', 'configuration/directory', 'configuration/ldap', 'configuration/encryption', 'configuration/dictation'] },
         {
           label: 'Reference',
           items: [

@@ -177,4 +177,7 @@
                                         :members accounts
                                         :graphs  graphs.view/card
                                         :parts   server-settings.view/parts-card
+                                        :models  server-settings.view/models
+                                        :sign-in server-settings.view/sign-in
+                                        :storage server-settings.view/storage
                                         :status  server-settings.view/status-card}])])]]]]]]])))

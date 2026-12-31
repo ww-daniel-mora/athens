@@ -63,8 +63,8 @@
 
 
 (defn routes
-  "`service` is the language model, or nil when there is none."
-  [service]
+  "`current-service` gives the language model, or nil when there is none."
+  [current-service]
   (let [places (ai-job/places 4)]
     ["/rewrites"
      {:of-account true
@@ -75,6 +75,6 @@
              :parameters  {:body v1-schema/rewrite-body}
              :responses   (merge {200 {:body v1-schema/rewrite}} (v1-schema/problems 404 502 503))
              :handler     (fn [{{{:keys [kind text]} :body} :parameters}]
-                            (if (nil? service)
-                              (problem/not-found "This Athens has no language model.")
-                              (answer places service (name kind) text)))}}]))
+                            (if-some [service (current-service)]
+                              (answer places service (name kind) text)
+                              (problem/not-found "This Athens has no language model.")))}}]))

@@ -37,8 +37,8 @@
 
 
 (defn routes
-  "`service` is the language model, or nil when there is none."
-  [api service]
+  "`current-service` gives the language model, or nil when there is none."
+  [api current-service]
   (let [places (ai-job/places 2)]
     ["/suggested-pages"
      {:post {:openapi     {:operationId "suggestPages"}
@@ -48,9 +48,9 @@
              :parameters  {:body v1-schema/mentions-body}
              :responses   (merge {200 {:body v1-schema/suggested-pages}} (v1-schema/problems 404 502 503))
              :handler     (fn [{{{:keys [text]} :body} :parameters}]
-                            (if (nil? service)
-                              (problem/not-found "This Athens has no language model that suggests pages.")
+                            (if-some [service (current-service)]
                               (let [response (ai-job/answer places "language model" #(when-some [names (some-> (language-model/work-on! service task text) names)] {:names names}))]
                                 (cond-> response
                                   (= 200 (:status response))
-                                  (assoc :body {:pages (graph-api/find-new-pages api text (get-in response [:body :names]))})))))}}]))
+                                  (assoc :body {:pages (graph-api/find-new-pages api text (get-in response [:body :names]))})))
+                              (problem/not-found "This Athens has no language model that suggests pages.")))}}]))

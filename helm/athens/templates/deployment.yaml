@@ -133,9 +133,11 @@ spec:
                   name: {{ .Values.assets.s3.existingSecret }}
                   key: {{ .Values.assets.s3.secretAccessKeyKey }}
             {{- end }}
-            {{- if .Values.smtp.enabled }}
+            {{- if or .Values.smtp.enabled .Values.smtp.publicUrl }}
             - name: ATHENS_PUBLIC_URL
               value: {{ required "smtp.publicUrl is required when smtp.enabled is true" .Values.smtp.publicUrl | quote }}
+            {{- end }}
+            {{- if .Values.smtp.enabled }}
             - name: ATHENS_SMTP_ADDRESS
               value: {{ required "smtp.address is required when smtp.enabled is true" .Values.smtp.address | quote }}
             - name: ATHENS_SMTP_SENDER

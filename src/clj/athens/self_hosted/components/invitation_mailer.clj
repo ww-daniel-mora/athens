@@ -1,15 +1,19 @@
 (ns athens.self-hosted.components.invitation-mailer
   "Synchronous SMTP delivery for email-bound invitations.
 
-  Configuration is environment-only so SMTP credentials never enter CONFIG_EDN.
-  Startup validates configuration shape but deliberately makes no network call."
+  The configuration comes from the environment, so SMTP credentials never enter CONFIG_EDN.
+  What an admin changed in Athens wins over it. Startup validates configuration shape but
+  deliberately makes no network call."
   (:require
+    [athens.features.server-setup.core     :as server-setup]
     [athens.lib.logging.core               :as log]
     [athens.self-hosted.components.metrics :as metrics]
     [clojure.java.io                       :as io]
     [clojure.string                        :as str]
     [com.stuartsierra.component            :as component])
   (:import
+    (clojure.lang
+      ExceptionInfo)
     (io.github.resilience4j.core
       IntervalFunction)
     (io.github.resilience4j.retry
@@ -46,6 +50,11 @@
 (defprotocol InvitationMailer
 
   (enabled? [this])
+
+  (configured
+    [this]
+    "What the environment says, as the `:email` of a setup in `athens.features.server-setup.core`.
+    Without what an admin changed. It holds the password.")
 
   (invitation-url [this raw-token])
 
@@ -91,6 +100,7 @@
 
 
 (defn- smtp-endpoint
+  "Its errors name the variable of the environment. `check!` has those for an admin."
   [address]
   (try
     (let [uri      (URI. address)
@@ -199,6 +209,51 @@
           :max-attempts     (parse-positive-long env "ATHENS_SMTP_MAX_ATTEMPTS" 3)
           :retry-initial-ms (parse-positive-long env "ATHENS_SMTP_RETRY_INITIAL_MS" 250)
           :endpoint         endpoint})))))
+
+
+(def ^:private endpoint-text
+  "The address of an endpoint, as `smtp-endpoint` reads it."
+  #(str (:scheme %) "://" (:host %) ":" (:port %)))
+
+
+(defn- configured-email
+  [{:keys [endpoint sender public-url username password]}]
+  {:address (some-> endpoint endpoint-text) :sender sender :public-url public-url :username username :password password})
+
+
+(def ^:private defaults
+  "What the environment says about the rest when it says nothing about email."
+  {:require-tls? true :starttls? true :timeout-ms 5000 :max-attempts 3 :retry-initial-ms 250})
+
+
+(defn- with-changes
+  "`smtp-config` with what an admin changed. Email is on when all is there that it needs."
+  [smtp-config changes]
+  (let [{:keys [address sender public-url username password]}
+        (:email (server-setup/in-force {:email (configured-email smtp-config)} changes))
+        account? (and username password)]
+    (merge defaults
+           smtp-config
+           {:enabled?   (every? some? [address sender public-url])
+            :endpoint   (some-> address smtp-endpoint)
+            :sender     sender
+            :public-url public-url
+            :username   (when account? username)
+            :password   (when account? password)})))
+
+
+(defn check!
+  "Throws when a value of `email`, the `:email` of a setup, cannot be used. The message is for
+  the admin who typed it."
+  [{:keys [address sender public-url]}]
+  (doseq [[value read-value message] [[address smtp-endpoint "The address of a mail server has to be like smtp://host:587 or smtps://host:465"]
+                                      [sender validate-sender "The sender has to be an email address"]
+                                      [public-url public-origin "The address of Athens has to be like https://athens.example.com"]]]
+    (when value
+      (try
+        (read-value value)
+        (catch ExceptionInfo ex
+          (throw (ex-info message (ex-data ex) ex)))))))
 
 
 (defn- transport-exception-chain
@@ -339,8 +394,14 @@
     (+ (* attempts (long timeout-ms)) max-backoff-ms)))
 
 
+(defn- in-force
+  [{:keys [smtp-config secure-store]}]
+  (cond-> smtp-config
+    secure-store (with-changes (server-setup/changes secure-store))))
+
+
 (defrecord SmtpInvitationMailer
-  [smtp-config]
+  [smtp-config secure-store]
 
   component/Lifecycle
 
@@ -360,12 +421,15 @@
 
   InvitationMailer
 
-  (enabled? [_] (boolean (:enabled? smtp-config)))
+  (enabled? [this] (boolean (:enabled? (in-force this))))
+
+
+  (configured [_] (configured-email smtp-config))
 
 
   (invitation-url
-    [_ raw-token]
-    (str (or (:public-url smtp-config) "")
+    [this raw-token]
+    (str (or (:public-url (in-force this)) "")
          "/#/invite/"
          (URLEncoder/encode raw-token StandardCharsets/UTF_8)))
 
@@ -375,7 +439,8 @@
     (when-not (enabled? this)
       (throw (ex-info "Email invitations are unavailable because SMTP is not configured"
                       {:invitation-mailer/error :not-configured})))
-    (let [url        (invitation-url this raw-token)
+    (let [smtp-config (in-force this)
+          url        (invitation-url this raw-token)
           message-id (str "<invite-" (:invite/uid invite) "@athens.local>")
           attempts   (atom 0)
           deadline   (+ (System/nanoTime)

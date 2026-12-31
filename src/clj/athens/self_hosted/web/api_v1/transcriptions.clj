@@ -35,10 +35,11 @@
 
 
 (defn- handler
-  [service]
+  [current-service]
   (let [places (ai-job/places 2)]
     (fn [{:keys [params]}]
-      (let [{:keys [tempfile content-type]} (get params "file")
+      (let [service (current-service)
+            {:keys [tempfile content-type]} (get params "file")
             ending (some-> content-type (string/split #";") first string/trim string/lower-case endings)]
         (try
           (cond
@@ -58,8 +59,8 @@
 
 
 (defn routes
-  "`service` is the speech service, or nil when there is none."
-  [service]
+  "`current-service` gives the speech service, or nil when there is none."
+  [current-service]
   ["/transcriptions"
    {:of-account true
     :post {:openapi     {:operationId "transcribe"
@@ -73,4 +74,4 @@
            :description "Athens keeps neither. Answers when all of the recording is done, which can take minutes. Whether there is a speech service is part of the session."
            :middleware  [multipart-params/wrap-multipart-params]
            :responses   (merge {200 {:body v1-schema/transcription}} (v1-schema/problems 404 415 502 503))
-           :handler     (handler service)}}])
+           :handler     (handler current-service)}}])

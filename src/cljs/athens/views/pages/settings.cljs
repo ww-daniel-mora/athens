@@ -2,7 +2,8 @@
   "The page of Settings: which sections it has, and the sections about this device."
   (:require
     ["/components/Graphs/GraphTile" :refer [GraphTile]]
-    ["/components/Icons/Icons" :refer [ActivityIcon BellIcon BellOffIcon BooksIcon DeviceIcon IdCardIcon PaletteIcon PeopleIcon
+    ["/components/Icons/Icons" :refer [ActivityIcon BellIcon BellOffIcon BooksIcon CleanUpIcon DatabaseIcon DeviceIcon IdCardIcon
+                                       KeyIcon PaletteIcon PeopleIcon
                                        PersonIcon RobotIcon TagIcon ToggleIcon]]
     ["/components/SettingsShell/SettingsShell" :refer [SettingsShell]]
     ["/components/ThemePicker/ThemePicker" :refer [ThemePicker]]
@@ -210,15 +211,22 @@
                          :settings ["Graphs on this server" "Owners of graphs"]}
                         {:id :features :title "Features" :icon ToggleIcon :content (:parts cards)
                          :settings ["Experimental features" "Queries" "Reactions" "Notifications" "Properties" "Cover photo" "Comments"]}
+                        {:id :models :title "AI models" :icon CleanUpIcon :content (:models cards)
+                         :settings ["Language model" "Dictation" "Search by meaning" "Ask" "Clean up" "New pages" "Address" "Key"]}
+                        {:id :sign-in :title "Sign-in" :icon KeyIcon :content (:sign-in cards)
+                         :settings ["Single sign-on" "OIDC" "Directory" "LDAP" "SCIM"]}
+                        {:id :storage :title "Storage and email" :icon DatabaseIcon :content (:storage cards)
+                         :settings ["Notes" "Fluree" "Encryption" "Files" "S3" "Largest file" "Email" "SMTP" "Sender" "Athens address"]}
                         {:id :status :title "Status" :icon ActivityIcon :content (:status cards)
-                         :settings ["Version" "Storage of files" "Upload limit" "Health" "Language model" "Dictation" "Search by meaning"]}]}))))
+                         :settings ["Version" "Health" "Metrics"]}]}))))
 
 
 (defn page
   "Draws Settings, a list of sections beside the one that shows. `cards` holds what features
   draw, which the page frame gives: `:profile`, `:tokens`, `:agents`, `:graph`, `:people`,
-  `:members`, `:graphs`, `:parts` and `:status`. The last four are there for an admin only,
-  and `:graph` and `:people` while a graph is open."
+  `:members`, `:graphs`, `:parts`, `:models`, `:sign-in`, `:storage` and `:status`. Those
+  from `:members` on are there for an admin only, and `:graph` and `:people` while a graph
+  is open."
   [_]
   ;; Who is in the graph can have changed since that was asked for.
   (dispatch (graphs/load))

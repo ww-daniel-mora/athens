@@ -47,14 +47,12 @@
 
 
 (defn ai-services-check
-  "Returns a function that asks each AI service of these settings, all at the same time,
-  and gives a map from its key in the settings to what `ai-service/state` says.
+  "Asks each AI service of these settings, all at the same time, and returns a map from its
+  key in the settings to what `ai-service/state` says.
 
   Athens works without them, only with less, so they do not count for /health-check:
   an answer of 503 there takes all of Athens offline."
   [settings]
-  (let [services (mapv (juxt identity #(ai-service/service (get settings %))) ai-services)]
-    (fn []
-      (->> services
-           (mapv (fn [[key service]] [key (future (ai-service/state service))]))
-           (into {} (map (fn [[key state]] [key @state])))))))
+  (->> ai-services
+       (mapv (fn [key] [key (future (ai-service/state (ai-service/service (get settings key))))]))
+       (into {} (map (fn [[key state]] [key @state])))))
