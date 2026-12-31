@@ -20,11 +20,12 @@
 
 
 (defn- steps
-  "Runs each of `fs` once the browser has done what the one before asked for."
+  "Runs each of `fs` once the browser has done what the one before asked for, and the entry
+  of something closed is gone."
   [done [f & fs]]
   (if f
     (do (f)
-        (js/setTimeout #(steps done fs) 200))
+        (js/setTimeout #(steps done fs) 500))
     (do (.pushState js/history nil "" start)
         (done))))
 
@@ -95,6 +96,60 @@
                         (coverPage (fn [] (swap! closed conj :search))))
                      back!
                      #(is (= [[:search] "#here"] [@closed (page)]))])))))
+
+
+(deftest closing-and-opening-a-moment-later
+  (testing "hands the entry over, so that back closes at once what an event opened"
+    (async done
+           (let [closed (atom [])]
+             (steps done
+                    [#(open-page! "#here")
+                     #(let [close! (coverPage (fn []))]
+                        (close!)
+                        (js/setTimeout
+                          (fn []
+                            (coverPage (fn [] (swap! closed conj :help)))
+                            (back!))
+                          100))
+                     #(is (= [[:help] "#here"] [@closed (page)]))])))))
+
+
+(deftest back-right-after-closing
+  (testing "leaves the page, when nothing else is open"
+    (async done
+           (steps done
+                  [#(do (open-page! "#before")
+                        (open-page! "#here")
+                        ((coverPage (fn [])))
+                        (back!))
+                   #(is (= "#before" (page)))]))))
+
+
+(deftest back-right-after-closing-the-upper-one
+  (testing "closes what is under it, and stays on the page"
+    (async done
+           (let [closed (atom [])]
+             (steps done
+                    [#(do (open-page! "#before")
+                          (open-page! "#here")
+                          (coverPage (fn [] (swap! closed conj :drawer)))
+                          ((coverPage (fn [] (swap! closed conj :dialog))))
+                          (back!))
+                     #(is (= [[:drawer] "#here"] [@closed (page)]))])))))
+
+
+(deftest going-to-a-page-right-after-closing
+  (testing "leaves one entry for each page, so that back returns to the one before"
+    (async done
+           (steps done
+                  [#(do (open-page! "#before")
+                        (open-page! "#here")
+                        ((coverPage (fn [])))
+                        (leavePage (fn [on-overlay?]
+                                     (is on-overlay?)
+                                     (.replaceState js/history nil "" (str start "#next"))))
+                        (back!))
+                   #(is (= "#here" (page)))]))))
 
 
 (deftest going-back

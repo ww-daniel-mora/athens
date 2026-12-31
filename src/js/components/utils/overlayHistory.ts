@@ -24,6 +24,15 @@ let stepping = false;
 // Navigations that came while such a step was under way.
 let waiting: Array<(onOverlay: boolean) => void> = [];
 
+// Set while the entry of something that has closed is still there.
+let spareTimer: number | undefined;
+
+/** Says that no entry of something closed is left. */
+const noSpareLeft = () => {
+  window.clearTimeout(spareTimer);
+  spareTimer = undefined;
+};
+
 /** How many marked entries there are up to the current one, with it. */
 const marked = (): number => window.history.state?.[MARK] || 0;
 
@@ -58,6 +67,7 @@ export const leavePage = (go: (onOverlay: boolean) => void) => {
   // Off the list first: their entry goes, and closing must not take one out. `go` can close
   // them too, as leaving Athens does.
   const open = layers.splice(0);
+  noSpareLeft();
   go(marked() > 0);
   open.forEach(layer => layer.close());
 };
@@ -76,7 +86,10 @@ const addEntry = (layer: Layer) => {
   layer.hasEntry = true;
   markedUrl = window.location.href;
   // The entry of something that has just closed can do.
-  if (marked() >= withEntry().length) return;
+  if (marked() >= withEntry().length) {
+    if (marked() === withEntry().length) noSpareLeft();
+    return;
+  }
   // Both entries show the same page, so there is no scrolling to restore between
   // them. Firefox would, and gives a closed drawer's position to the next one.
   window.history.scrollRestoration = "manual";
@@ -87,6 +100,20 @@ const addEntry = (layer: Layer) => {
 const takeOutSpare = () => {
   const spare = marked() - withEntry().length;
   if (!stepping && spare > 0) stepBack(spare);
+};
+
+/**
+ * What closes often opens something else, such as an entry of the menu, and an event draws
+ * that some frames later. So the entry stays for a moment, to be taken over. Taken out and
+ * added again, there would be none in between, and back would not close what just opened.
+ * Back in that moment goes on to what is under the entry, so how long it lasts does not show.
+ */
+const takeOutSpareSoon = () => {
+  noSpareLeft();
+  spareTimer = window.setTimeout(() => {
+    noSpareLeft();
+    takeOutSpare();
+  }, 300);
 };
 
 const onPop = (event: PopStateEvent) => {
@@ -109,6 +136,12 @@ const onPop = (event: PopStateEvent) => {
   }
   const popped = withEntry().slice(marked());
   if (!popped.length) {
+    if (spareTimer !== undefined && marked() === withEntry().length) {
+      // Back, over the entry of something closed: that one was not what back was for.
+      event.stopImmediatePropagation();
+      window.history.back();
+      return;
+    }
     // Forward, to the entry of something closed.
     takeOutSpare();
     return;
@@ -141,7 +174,6 @@ export const coverPage = (close: () => void) => {
     // Already taken off: back closed it.
     if (at < 0) return;
     layers.splice(at, 1);
-    // What opens in the same go can take the entry over.
-    queueMicrotask(takeOutSpare);
+    takeOutSpareSoon();
   };
 };
