@@ -174,6 +174,8 @@
   :justification "Name, color, owners and number of blocks of every graph, for an admin with the session cookie only. Not who else is in it, and nothing of what is in it."}
  {:method :put :path "/api/v1/admin/graphs/:uid/owner"       :auth :dual-auth
   :justification "Names an owner for a graph that has none, for an admin with the session cookie only. Only someone who is in the graph already, so an admin cannot let themselves in."}
+ {:method :get  :path "/api/v1/users/:uid/photos/:photo"     :auth :dual-auth
+  :justification "The small photo of someone in the graph, for everyone in it, as the list of its people. The handler looks up that the person is in this graph each time, so nobody gets the photo of someone who is only in another one."}
  {:method :patch :path "/api/v1/users/:uid"                  :auth :dual-auth
   :justification "The one canonical account-mutation route (docs/adr/0005), replacing the old /users/profile self-service route and /admin/users/:uid/role. update-profile!/update-role! each still call require-admin!/require-active! themselves; the one check that's new here (not inherited from those functions) is in the handler itself: a non-admin naming a :uid other than their own for a display-name change is rejected before any domain call, since PATCH takes an arbitrary target uid where the old self-only POST never did."}
  {:method :delete :path "/api/v1/users/:uid"                 :auth :dual-auth

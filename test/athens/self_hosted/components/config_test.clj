@@ -161,7 +161,7 @@
 (deftest the-ldap-directory
   (let [ldap #(:ldap (started-config %))]
     (testing "is not there by itself, and has settings that fit most directories"
-      (is (= {:url nil :bind-dn nil :password nil :base-dn nil :id-attribute "entryUUID" :minutes 5
+      (is (= {:url nil :bind-dn nil :password nil :base-dn nil :id-attribute "entryUUID" :photo-attribute "jpegPhoto" :minutes 5
               :people-filter "(objectClass=person)"
               :group-filter  "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"}
              (ldap {}) (ldap {:ldap-password ""}))))

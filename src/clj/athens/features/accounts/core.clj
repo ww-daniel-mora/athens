@@ -419,11 +419,12 @@
 
 (defn delete!
   "Takes an account away for good. Another account can have its address and its identity from
-  then on, and gets nothing of this one. It stays in `all`. Needs a transaction. Returns nil.
+  then on, and gets nothing of this one. It stays in `all`, without its photo. Needs a transaction. Returns nil.
   Refuses as `suspend!` does."
   [tx user-uid]
   (suspend! tx user-uid)
   (queries/delete-account-row! tx {:user_uid user-uid :waiting waiting :now (now)})
+  (queries/delete-photo! tx {:user_uid user-uid})
   nil)
 
 
@@ -446,4 +447,27 @@
                                       :email            (some-> email str/trim)
                                       :email_normalized (normalize-email email)
                                       :now              (now)}))
+  nil)
+
+
+(defn photo-ids
+  "Returns the id of the photo of each account that has one, as a map by uid."
+  [store]
+  (into {} (map (juxt :user-uid :photo-id)) (queries/photo-ids (:datasource store) {})))
+
+
+(defn photo
+  "Returns the photo with this id of an account, the bytes of a JPEG. Returns nil when the
+  account does not have it, or not any more."
+  [store user-uid photo-id]
+  (:jpeg (queries/photo (:datasource store) {:user_uid user-uid :photo_id photo-id})))
+
+
+(defn put-photo!
+  "Gives an account this photo in place of the one it has: `:id`, a text that no other picture
+  has, and `:jpeg`, the bytes. With nil, it has none any more. Returns nil."
+  [store user-uid {:keys [id jpeg]}]
+  (if id
+    (queries/put-photo! (:datasource store) {:user_uid user-uid :photo_id id :jpeg jpeg})
+    (queries/delete-photo! (:datasource store) {:user_uid user-uid}))
   nil)
