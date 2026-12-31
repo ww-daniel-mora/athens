@@ -108,8 +108,8 @@ test('An owner changes the name, and an address of no graph says so', async ({ p
     await page.getByLabel('Name', { exact: true }).fill(`${name} notes`);
     // Going elsewhere saves it, and so does closing with the text half done.
     await goToSection(page, 'People');
-    await expect(page.getByRole('dialog', { name: 'Settings' }).getByText(`${name} notes`, { exact: true })).toBeVisible();
     await goToSection(page, 'Name and color');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveValue(`${name} notes`);
     await page.getByLabel('Name', { exact: true }).fill(`${name} and more`);
     await page.keyboard.press('Escape');
     await expect(page.getByRole('dialog')).toHaveCount(0);

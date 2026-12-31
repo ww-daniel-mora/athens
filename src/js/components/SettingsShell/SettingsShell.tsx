@@ -155,8 +155,7 @@ export const SettingsShell = ({ open, groups, section, isListed, outcome, onSect
   const content = React.useRef<HTMLDivElement>(null);
   const showsList = !isNarrow || isListed;
   const showsSection = !isNarrow || !isListed;
-  const group = groups.find(({ sections }) => sections.some(({ id }) => id === section))!;
-  const { title } = group.sections.find(({ id }) => id === section)!;
+  const { title } = groups.flatMap(({ sections }) => sections).find(({ id }) => id === section)!;
 
   // At the same place on the list and on each section.
   const close = (
@@ -246,8 +245,6 @@ export const SettingsShell = ({ open, groups, section, isListed, outcome, onSect
                 paddingInline={{ base: 5, md: 7 }}
                 paddingBottom={10}
               >
-                {/* On a wide screen the list says it. */}
-                {isNarrow && <Text color="foreground.secondary" fontSize="sm">{group.title}</Text>}
                 {children}
               </Box>
             </Flex>
