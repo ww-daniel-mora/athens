@@ -29,7 +29,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `:hover` | Hides the divider under the thread disclosure row | styling only | |
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `revealOnHover` | A thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |
 | `src/cljs/athens/features/pages/impl/graph.cljs` | `onNodeHover` | Highlights the nodes linked to the hovered node | reveals information | tap the node, which highlights them and shows its title; a second tap opens the page |
-| `src/js/components/MainMenu/GraphRow.tsx` | `tooltip` | The name of a person who is in the graph, and of the button that copies its link | reveals information | hold the button |
+| `src/js/components/MainMenu/GraphSwitcher.tsx` | `tooltip` | The name of a person who is in the graph, and of the button that copies its link | reveals information | hold the button |
 | `src/js/components/MainMenu/PeopleOnPage.tsx` | `tooltip` | The name of a person who is on the page | reveals information | hold the button |
 | `src/js/components/AppToolbar/PageTools.tsx` | `_hover` | Makes the Dictate button lighter | styling only | |
 | `src/js/components/AppToolbar/AppToolbar.tsx` | `tooltip` | The name of a toolbar button, with its keys | reveals information | hold the button; the word is beside the icon where the line has room |

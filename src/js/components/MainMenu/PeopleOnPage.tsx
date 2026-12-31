@@ -2,7 +2,7 @@ import * as React from 'react';
 import { HStack, IconButton } from '@chakra-ui/react';
 import { SimpleAvatar } from '@/utils/SimpleAvatar';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
-import type { PersonHere } from './GraphRow';
+import type { PersonHere } from './GraphSwitcher';
 
 /** The others who look at the same page. Pressing one goes to where they are. */
 export const PeopleOnPage = ({ people, onPressPerson }: { people: PersonHere[]; onPressPerson(personId: string): void }) => (

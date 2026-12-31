@@ -5,7 +5,11 @@ import { bootWithFeatures, createPage, exactBlock, saveLastBlock } from './utils
 
 // Where the default theme names the open graph: over the menu, and on a phone on its button.
 const openGraph = (page: Page) => page.locator('[data-testid="graph-row"], .navigation-bar .menu-door').first();
-const tile = (page: Page, name: string | RegExp) => page.locator('.menu-foot').getByRole('button', { name });
+const inSwitcher = (page: Page, name: string | RegExp) => page.getByRole('menu', { name: 'Graphs' }).getByRole('menuitem', { name });
+const openSwitcher = async (page: Page) => {
+    await openMenu(page);
+    await page.getByRole('button', { name: /^Graph: / }).click();
+};
 // Each graph is a load of the whole page, which takes seconds in a build for tests.
 const ready = (page: Page) => expect(page.locator('[data-athens-ready="true"]')).toBeVisible({ timeout: 30_000 });
 
@@ -13,8 +17,8 @@ const ready = (page: Page) => expect(page.locator('[data-athens-ready="true"]'))
 test.describe.configure({ timeout: 120_000 });
 
 const newGraph = async (page: Page, name: string, color: string) => {
-    await openMenu(page);
-    await tile(page, 'New graph').click();
+    await openSwitcher(page);
+    await inSwitcher(page, 'New graph').click();
     const form = page.getByRole('dialog', { name: 'New graph' });
     await form.getByLabel('Name').fill(name);
     // The input itself is hidden in its colored tile.
@@ -28,8 +32,8 @@ const newGraph = async (page: Page, name: string, color: string) => {
 
 const goTo = async (page: Page, name: string) => {
     await ready(page);
-    await openMenu(page);
-    await tile(page, new RegExp(name)).click();
+    await openSwitcher(page);
+    await inSwitcher(page, new RegExp(name)).click();
     await expect(openGraph(page)).toContainText(name, { timeout: 30_000 });
     await ready(page);
 };
@@ -193,9 +197,9 @@ test('An owner invites, adds and removes people, and who is taken out no longer 
     await expect(page).toHaveURL(/localhost:\d+\/(#.*)?$/, { timeout: 30_000 });
     await ready(page);
     await expect(openGraph(page)).toContainText('Athens');
-    await openMenu(page);
-    await expect(tile(page, 'New graph')).toBeVisible();
-    await expect(tile(page, new RegExp(name))).toHaveCount(0);
+    await openSwitcher(page);
+    await expect(inSwitcher(page, 'New graph')).toBeVisible();
+    await expect(inSwitcher(page, new RegExp(name))).toHaveCount(0);
 
     // As an admin, whoever left still sees that the graph is there.
     const all = await (await page.request.get('/api/v1/admin/graphs?limit=1000')).json();
@@ -248,9 +252,9 @@ test('An owner deletes a graph, and it is gone for everyone who has it open', as
     await expect(page).toHaveURL(/localhost:\d+\/(#.*)?$/, { timeout: 30_000 });
     await ready(page);
     await expect(openGraph(page)).toContainText('Athens');
-    await openMenu(page);
-    await expect(tile(page, 'New graph')).toBeVisible();
-    await expect(tile(page, new RegExp(name))).toHaveCount(0);
+    await openSwitcher(page);
+    await expect(inSwitcher(page, 'New graph')).toBeVisible();
+    await expect(inSwitcher(page, new RegExp(name))).toHaveCount(0);
     await expect(bo.getByText('You are not in a graph')).toBeVisible({ timeout: 30_000 });
     expect((await page.request.get(`${address}api/v1/pages`)).status()).toBe(404);
     await bo.context().close();
