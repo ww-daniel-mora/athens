@@ -54,9 +54,9 @@ export const AList = meta.story({
     await opened();
     await userEvent.click(entry(/^Look/));
     await expect(await screen.findByText('What is in look')).toBeVisible();
-    await expect(screen.getByText('This device')).toBeVisible();
     if (isNarrow()) {
       // One or the other, and the focus goes along.
+      await expect(screen.queryByText('This device')).toBeNull();
       await expect(screen.queryByRole('searchbox')).toBeNull();
       const back = entry(/^All settings/);
       await waitFor(() => expect(back).toHaveFocus());
