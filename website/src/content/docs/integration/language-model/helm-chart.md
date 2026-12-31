@@ -1,13 +1,13 @@
 ---
 title: A model in your cluster
-description: Let the Helm chart of Athens run a language model in your own cluster.
+description: Run a language model in your own cluster with the Helm chart of Athens.
 ---
 
-The Helm chart can run a language model beside Athens. Your notes stay in your cluster, and you don't need an account or a key.
+The Helm chart can run a language model alongside Athens. Your notes stay in your cluster, and you don't need an account.
 
 ## Configuration
 
-Turn on the server for the model, then [upgrade the release](/athens/get-started/kubernetes/#change-the-configuration):
+Turn on the model server, and [upgrade the release](/athens/get-started/kubernetes/#change-the-configuration):
 
 ```yaml title="values.yaml"
 languageModel:
@@ -23,13 +23,13 @@ For another model, or for an NVIDIA GPU, see
 
 ## Use it beside other providers
 
-In Athens, this model is **Server default** under **Settings > Server > AI models**. When you
-[add a provider](/athens/integration/language-model/introduction/#add-a-provider), you can go back to this model at any time.
+In Athens, this model is **Server default** under **Settings > Server > AI models**. If you
+[add another provider](/athens/integration/language-model/introduction/#add-a-provider), you can switch back at any time.
 
 ## Limits
 
-- Small models lose details. Check what **Clean up** and **Summarize** write. Undo brings the old text back.
-- After 5 minutes without a request, the model leaves the memory. The next request takes some seconds longer.
+- Small models can lose details in **Clean up** and **Summarize**. Undo brings the old text back.
+- After 5 minutes without a request, the server unloads the model. The next request takes a few seconds longer.
 
 ## See also
 

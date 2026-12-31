@@ -1,19 +1,18 @@
 ---
 title: Encrypt your data
-description: Encrypt what Athens stores, with a key that is kept outside your cluster.
+description: Encrypt what Athens stores, with a key that you keep outside your cluster.
 sidebar:
   label: Encryption
 ---
 
 import { Steps } from '@astrojs/starlight/components'
 
-Athens can encrypt everything that it stores on its volumes: the graph and its history, uploaded files,
-accounts, and the data for search by meaning. You keep the key in a key service outside your cluster.
-Athens and Fluree get the key when they start, and hold it only in memory.
+Athens can encrypt everything on its volumes: the graph and its history, uploaded files, accounts, and the data for
+search by meaning. The key stays in a key service outside your cluster. Athens and Fluree get it when they start, and
+hold it only in memory.
 
 :::caution[Without the key, your notes are lost]
-Nobody can recover encrypted notes without the key. Keep a copy of the key in a safe place that is
-separate from your cluster and from your key service.
+Nobody can recover encrypted notes without the key. Keep a copy of it outside your cluster and your key service.
 :::
 
 ## What encryption protects
@@ -23,13 +22,11 @@ separate from your cluster and from your key service.
 | A volume, a disk, or a backup of one | No |
 | The whole server, turned off | No, if it can't reach your key service |
 | Control of the server while it runs | Yes |
-| An Athens account | Yes, everything that the account can open |
+| An Athens account | Yes, in the graphs of that account |
 
-An administrator of Athens sees the names, owners, and sizes of all graphs, but can open only the graphs that
-they're in. Without encryption, whoever runs the server can still read the notes on its disk.
+Administrators see the names, owners, and sizes of all graphs, but can open only the graphs that they're in.
 
-If a server is stolen, remove its access to the key service. A server that is still running keeps the key
-until it stops.
+If a server is stolen, remove its access to the key service. A running server keeps the key until it stops.
 
 Encryption doesn't cover:
 
@@ -55,7 +52,7 @@ The commands use the release name `athens` and the namespace `athens`.
 
 <Steps>
 
-1. Create a key, and store a copy of it in a safe place:
+1. Create a key, and store a copy of it:
 
    ```sh
    openssl rand -base64 32 > athens-key
@@ -81,7 +78,7 @@ The commands use the release name `athens` and the namespace `athens`.
      policies=athens ttl=5m
    ```
 
-5. Describe where the key is. Replace the address with that of your OpenBao server:
+5. Tell Athens where the key is. Replace the address with that of your OpenBao server:
 
    ```yaml title="athens-key.yaml"
    apiVersion: secrets-store.csi.x-k8s.io/v1
@@ -114,26 +111,26 @@ The commands use the release name `athens` and the namespace `athens`.
      secretProviderClass: athens-key
    ```
 
-   Athens encrypts what is already there before it starts. A large graph takes longer.
+   Athens encrypts existing data before it starts, which can take a while for a large graph.
 
 </Steps>
 
 ## Delete the unencrypted graph
 
-After Athens encrypts an existing graph, the unencrypted one stays on the Fluree volume. Check your notes,
-and then delete it:
+If you encrypted an existing graph, the unencrypted copy is still on the Fluree volume. Check your notes, and then
+delete the copy:
 
 ```sh
 kubectl --namespace athens exec athens-fluree-0 -- rm -r storage-before-encryption
 ```
 
-Older backups and snapshots of your volumes are also unencrypted. Delete those that you don't need.
+Older backups and snapshots of your volumes are also unencrypted.
 
 ## Limits
 
-- You can't turn encryption off, or change the key, after Athens has encrypted its data. You can change
-  the master key of your key service at any time.
-- Athens can't start while your key service is unavailable. If it is already running, it continues.
+- After Athens has encrypted its data, you can't turn encryption off or change the key. You can still change the
+  master key of your key service.
+- Athens can't start while your key service is unavailable. A running Athens isn't affected.
 - All graphs on one Athens server use the same key.
 
 ## If Athens doesn't start

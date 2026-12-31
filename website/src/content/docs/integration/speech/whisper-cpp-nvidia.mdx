@@ -10,17 +10,17 @@ hardware. The Helm chart can run it as a speech server alongside Athens, so that
 the cluster. A GPU makes the largest and most accurate Whisper model practical.
 
 :::note
-Both images have been tested on a GeForce RTX 2060 with the compressed model. The one for driver 535 to
-575 ran with driver 535, and the one for driver 580 or later with driver 620. Follow step 5 to check
-that your GPU is used.
+This guide has been tested on a GeForce RTX 2060 with the compressed model, and with drivers 535 and 620. On other
+hardware, make sure to [check that the GPU is used](#configuration).
 :::
 
 ## Before you begin
 
 The node with the GPU needs:
 
-- version 535 or later of the NVIDIA driver. Run `nvidia-smi` on the node to see the version.
+- version 535 or later of the NVIDIA driver. To see the version, run `nvidia-smi` on the node.
 - the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html).
+- free disk space for the image, about 2 GB, and the model.
 
 The cluster needs:
 
@@ -29,10 +29,7 @@ The cluster needs:
 - the [NVIDIA device plugin](https://github.com/NVIDIA/k8s-device-plugin), which makes the GPU available
   to pods as the resource `nvidia.com/gpu`.
 
-- enough free disk space on the node for the image and the model, which are downloaded to it.
-
-If you have used another speech service before, also set `transcription.url` to `""`. Otherwise, Athens
-keeps sending recordings to that service.
+If you used another speech service before, set `transcription.url` to `""`. Otherwise, Athens keeps using that service.
 
 ## Choose a model
 
@@ -116,8 +113,7 @@ to 3Gi.
    ```
 
 3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
-   The image is a download of about 2 GB. If you run Helm with an option that waits for the pods, raise
-   its `--timeout`.
+   If Helm waits for the pods, raise its `--timeout`, because the image is large.
 
 4. Wait until the speech server is running:
 
@@ -134,15 +130,13 @@ to 3Gi.
    The output contains `using CUDA0 backend`.
 
 6. Reload Athens, select the microphone, and
-   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in
-   a block.
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate).
 
 </Steps>
 
 :::caution
-If the speech server cannot use the GPU, it still starts, but it runs on the CPU and is much slower. Its
-log then does not contain `using CUDA0 backend`. Always check the log after the first start. If it
-contains `failed to initialize CUDA`, see
+If the speech server can't use the GPU, it still starts, but runs much slower on the CPU. Always check the log after the
+first start. If it contains `failed to initialize CUDA`, see
 [Dictation troubleshooting](/athens/reference/dictation-troubleshooting/#failed-to-initialize-cuda).
 :::
 
@@ -157,12 +151,10 @@ The following times are for an 11-second recording on a GeForce RTX 2060 with th
 
 ## After a driver update
 
-The driver belongs to the node, and the speech server must use the driver libraries of the node, not the
-copies in its image. After each driver update:
+After each driver update:
 
 1. Check that your configuration still matches the driver version.
-2. Dictate a sentence. The health check of the speech server and `nvidia-smi` can both succeed when
-   transcription does not work.
+2. Dictate a sentence. Transcription can fail even when `nvidia-smi` and the health check of the speech server succeed.
 
 ## Share the GPU
 
@@ -174,11 +166,11 @@ speech server stays in the status `Pending`. There are two ways to share a GPU w
   documentation.
 - **No GPU limit.** On a cluster with one node, leave out the `nvidia.com/gpu` limit. The images request
   every GPU of the node through the runtime class, so the speech server can still use it. Kubernetes
-  does not count this use.
+  doesn't count this use.
 
 :::danger
-Neither way divides the memory of the GPU. The speech server occupies its GPU memory for as long as it
-runs. When the memory is full, other programs on the same GPU can fail.
+Neither way divides the memory of the GPU. The speech server keeps its GPU memory for as long as it runs. If the memory is
+full, other programs on the same GPU can fail.
 :::
 
 ## See also

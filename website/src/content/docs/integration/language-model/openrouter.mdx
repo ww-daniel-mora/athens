@@ -13,7 +13,7 @@ Athens sends the texts that it works on to OpenRouter, which passes them on to t
 :::
 
 :::note
-This guide follows the documentation of OpenRouter. It has not been tested with an OpenRouter account.
+This guide follows the OpenRouter documentation. It has not been tested with an account.
 :::
 
 ## Before you begin
@@ -26,12 +26,12 @@ You need an OpenRouter account and an [API key](https://openrouter.ai/settings/k
 
 1. Open **Settings > Server > AI models** and select **Add provider** under **Language model**.
 
-2. Choose **Other** and enter the address `https://openrouter.ai/api/v1`. For the model, enter its name from the
-   [list of models](https://openrouter.ai/models), with the provider in front, such as `openai/gpt-5.2`. Choose a model that
-   supports tools, which **Look further** needs.
+2. Choose **Other** and enter the address `https://openrouter.ai/api/v1`. For the model, enter its full name from the
+   [list of models](https://openrouter.ai/models), such as `openai/gpt-5.2`. **Look further** needs a model that supports
+   tools.
 
-3. Enter your key and select **Add**. **Answers** only shows that Athens reaches OpenRouter.
-   Ask a question to make sure that the key is right.
+3. Enter your key and select **Add**. **Answers** only means that Athens reaches OpenRouter. To
+   check the key, ask a question.
 
 </Steps>
 
@@ -39,7 +39,7 @@ You need an OpenRouter account and an [API key](https://openrouter.ai/settings/k
 
 <Steps>
 
-1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY` first:
+1. Store the API key in a secret. Replace `$KEY` with your key:
 
    ```sh
    kubectl --namespace athens create secret generic athens-language-model --from-literal=api-key="$KEY"

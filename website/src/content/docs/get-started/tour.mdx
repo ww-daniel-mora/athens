@@ -1,6 +1,6 @@
 ---
 title: A tour of Athens
-description: See Athens on a computer and on a phone, from the daily notes to boards, comments, and the map.
+description: See Athens in pictures, from daily notes to boards, comments, and the map.
 sidebar:
   label: Tour
 ---
@@ -8,84 +8,83 @@ sidebar:
 import Screens from '../../../components/Screens.astro'
 
 This tour follows Maya and Jonas, who look after a community garden. The people and their notes
-are made up, but the pictures show Athens itself. Select a picture to see it in full size.
+are made up. Select a picture to see it in full size.
 
 ## Start with today
 
-Athens opens with a page for today. Write your notes as a list of blocks. Press <kbd>Tab</kbd> to put a block under
-the one before it. Scroll down to see earlier days.
+Athens opens with a page for today. Each note is a block. Press <kbd>Tab</kbd> to nest a block under the one
+before it. Scroll down for earlier days.
 
 <Screens name="daily-notes" alt="The note of May 14, with a list of short notes and a task" />
 
 ## Give a subject its own page
 
-To link to a page, type `[[` and its name. If the page does not exist, Athens creates it. Every page is an outline, with
-text, tasks, and links to other pages.
+To link to a page, type `[[` and its name. If the page doesn't exist, Athens creates it.
 
 <Screens name="page" alt="The page Spring planting, with an outline, two tasks, and a comment by Jonas" />
 
 ## See what links here
 
 A page lists every block that links to it, under **Linked References**. The page *Compost* has two notes of its own.
-The other blocks are in the daily notes and on other pages. Nobody had to copy them.
+The rest come from the daily notes and other pages.
 
 <Screens name="links" alt="The page Compost, with four linked references below its own notes" />
 
 ## Find anything
 
 Press <kbd>Ctrl</kbd>+<kbd>K</kbd>, or <kbd>⌘</kbd>+<kbd>K</kbd> on a Mac. On a phone, tap **Search**. Athens
-searches the titles and the text of all pages. If nothing fits, create a page with the words you typed.
-<kbd>Shift</kbd>+<kbd>Enter</kbd> keeps a result open beside the page.
+searches the titles and the text of all pages. If nothing fits, you can create a page with the words that you typed.
+<kbd>Shift</kbd>+<kbd>Enter</kbd> opens a result beside the page.
 
-When your Athens has a language model for it, type a question. Shortly after you stop, the answer is above the
-results, with the blocks that it is from. It can be wrong, so check them. For other words, choose **Ask your notes**.
+If **Ask** is turned on for your [language model](/athens/integration/language-model/introduction/), you can also type a
+question. When you stop typing, the answer appears over the results, with the blocks that it's based on. If what you typed doesn't
+look like a question, choose **Ask your notes**.
 
 <Screens name="find" alt="The search for the word green, which finds the page Greenhouse and blocks on other pages" />
 
 ## Collect tasks in a board
 
-To create a task, type `/` in a block and choose **Task**. Give it a person, a due date, and a priority. Tasks can be
-on any page. To see them together, type `/`, choose **Query**, and pick a board, a table, or a list.
+To create a task on any page, type `/` in a block and choose **Task**. You can give it a person, a due date, and a
+priority. To see all tasks together, type `/`, choose **Query**, and pick a board, a table, or a list.
 
 <Screens name="board" alt="A board with all tasks, in columns for To Do and Doing" />
 
 ## Make your own types
 
-A task is one type of block. To make another, open the menu of a page, select **Make this page a type**, and
+A task is one type of block. To make your own, open the menu of a page, select **Make this page a type**, and
 add properties. In the garden, a *Plant* has a bed and a sowing month, and a query shows all plants in a table.
 
 <Screens name="table" alt="A table of plants, with the bed and the sowing month of each" />
 
 ## Work together
 
-Everyone in a graph can write at the same time and see each other's changes at once. To talk about a block
+Everyone in a graph can write at the same time, and sees each other's changes at once. To discuss a block
 without changing it, add a comment. In the picture of [Spring planting](#give-a-subject-its-own-page), Jonas comments
 that the hose is too short.
 
 To let someone in, go to **Settings** > **People** and select **Add a person**. They can read and change
-everything in that graph, and see its history. They don't see your other graphs. Only an owner of a graph can
+everything in that graph and see its history, but they don't see your other graphs. Only an owner of a graph can
 add people to it.
 
-To go to another graph, or to make one, press the name of the graph at the top of the menu.
+To switch graphs or create one, select the name of the graph at the top of the menu.
 
 ## Connect an agent
 
-An AI agent or another program signs in with a token instead of your password. To create one, go to
-**Settings** > **AI agents**. Anyone who has the token can read your graphs, and change them if you allow
-that, so treat it like a password. A token can't change accounts. A token that can only read never writes, whatever
-you allow for a graph.
+AI agents and other programs can work in your graphs. Go to **Settings** > **AI agents** to create a token, and to choose
+what agents may do in each graph. See
+[AI agents](https://github.com/ww-daniel-mora/athens/blob/main/docs/MCP.md).
 
-## Speak instead of type
+## Speak instead of typing
 
-If your installation has a [speech service](/athens/integration/speech/introduction/), select **Dictate** and
-speak. The text goes to the cursor, or into a new block at the end of the page.
+If your installation has a [speech service](/athens/integration/speech/introduction/), select **Dictate**.
+The text goes to the cursor, or into a new block at the end of the page.
 
 <Screens name="dictation" alt="The dictation bar at the bottom of the page South bed, which shows that Athens is listening and for how long" />
 
 ## Look from above
 
-The map shows the pages as dots, with a line for each link. Select a dot to open its page. On a phone, tap it
-twice. The first tap highlights the pages that it is linked with.
+The map shows the pages as dots, with a line for each link. Select a dot to open its page. On a phone,
+the first tap highlights the linked pages, and the second opens the page.
 
 <Screens name="map" alt="The map, with the pages of the garden as dots and lines between them" />
 
@@ -96,10 +95,10 @@ Athens comes with six themes. Each has a light and a dark mode. See them all in
 
 <Screens name="theme-pebble" alt="The page Spring planting in the theme Pebble, with round shapes and a bar at the bottom" />
 
-## Switch on what you need
+## Turn on what you need
 
-Queries, comments, and notifications are off in a new installation. An administrator can switch them on
-under **Features** in the settings.
+Queries, comments, and notifications are off in a new installation. An administrator can turn them on in
+**Settings** > **Server** > **Features**.
 
 ## Next steps
 

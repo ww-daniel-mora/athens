@@ -3,37 +3,34 @@ title: Dictation troubleshooting
 description: Causes and solutions of common problems with dictation in Athens.
 ---
 
-Headings in quotation marks are messages that Athens shows. The *speech server* is whisper.cpp, which
-the Helm chart runs when `transcription.server.enabled` is `true`.
+The *speech server* is whisper.cpp, which the Helm chart runs when `transcription.server.enabled` is `true`.
 
 ## Check the connection
 
-The **Instance** card in **Settings** shows an administrator whether each service answers Athens:
+Under **Settings > Server > AI models**, administrators see the state of **Dictation**:
 
-- **Dictation answers:** Athens reaches the speech service. The check sends no recording, so the service
-  can still fail to transcribe one.
-- **Dictation does not answer:** see
+- **Answers:** Athens reaches the speech service. The check sends no recording, so transcribing can still fail.
+- **Does not answer:** see
   ["The speech service did not answer"](#the-speech-service-did-not-answer).
-- **Dictation refuses the key:** the API key is wrong or missing.
-- **Dictation off:** no speech service is configured.
+- **Refuses the key:** the API key is wrong or missing.
+- **Off:** no speech service is configured.
 
-The card shows the same for the language model and the search by meaning. None of them affects
-`/health-check`, because the rest of Athens works without them.
+A speech service that fails doesn't affect `/health-check`.
 
 ## The microphone button is missing
 
 Check the following, in this order:
 
-1. The address of the page starts with `https://`, or its host is `localhost`. Browsers do not allow
-   other pages to use the microphone.
-2. A speech service is configured: `transcription.url` or `transcription.server.enabled` is set.
-3. You have reloaded the page since the configuration changed.
+1. The address of the page starts with `https://`, or its host is `localhost`. Browsers don't let
+   other pages use the microphone.
+2. A speech service is configured, in **Settings > Server > AI models** or in the Helm chart.
+3. You reloaded the page after the configuration changed.
 
 ## "The speech service did not answer"
 
-Athens cannot reach the speech service, or the service is overloaded, has an error, or takes longer than
-[`timeoutMs`](/athens/configuration/dictation/#timeoutms). An external service also causes this message
-when you exceed its rate limit.
+Athens can't reach the speech service, or the service is overloaded, has an error, or takes longer than
+[`timeoutMs`](/athens/configuration/dictation/#timeoutms). An external service can also have a rate limit that you
+exceeded.
 
 - If you use the speech server, check that its pod is running:
 
@@ -41,7 +38,7 @@ when you exceed its rate limit.
   kubectl --namespace athens get pods --selector app.kubernetes.io/name=athens-transcription
   ```
 
-  If it is not, see [The speech server does not start](#the-speech-server-does-not-start).
+  If it isn't, see [The speech server does not start](#the-speech-server-does-not-start).
 
 - If your cluster blocks traffic by default, check the
   [network policies](/athens/configuration/dictation/#network-policies).
@@ -53,8 +50,8 @@ when you exceed its rate limit.
 
 ## "The speech service refused"
 
-The service rejected the request. The usual causes are a wrong API key, model name, or address. The log of Athens contains the HTTP status that the
-service returned:
+The API key, the model name, or the address is probably wrong. The log of Athens contains the HTTP status that the service
+returned:
 
 ```sh
 kubectl --namespace athens logs deploy/athens
@@ -62,27 +59,25 @@ kubectl --namespace athens logs deploy/athens
 
 ## "The speech service is busy"
 
-Athens sends at most two recordings to the service at the same time. Wait a moment, then try again.
+Athens sends at most two recordings to the service at the same time. Try again in a moment.
 
 ## "No sound yet"
 
-Athens is recording, but the microphone gives no sound. Check that the microphone is not muted, and that
-the browser uses the right one.
+Athens is recording, but hears nothing. Check that the microphone isn't muted, and that the browser uses the right one.
 
 ## "Athens may not use the microphone"
 
-The browser blocks the microphone for this site. Allow it in the browser's settings for the site, then
+The browser blocks the microphone for this site. Allow it in the site settings of the browser, and
 start again.
 
 ## "No microphone"
 
-The browser found no microphone that it can use. Connect one, and check that the operating system lets
-the browser use it.
+The browser found no microphone. Connect one, and check that the operating system lets the browser use it.
 
 ## "Nothing was heard"
 
 The service found no speech in the recording. Check that the browser uses the right microphone and that
-it is on, then start again.
+it's on, and start again.
 
 ## The speech server does not start
 
@@ -150,21 +145,21 @@ kubectl --namespace athens describe pods --selector app.kubernetes.io/name=athen
 ```
 
 This happens when the image for driver 535 to 575 runs with driver 580. The image contains older driver
-libraries, which do not work with the new driver. Use the
+libraries, which don't work with the new driver. Use the
 [configuration for driver 580 or later](/athens/integration/speech/whisper-cpp-nvidia/#configuration), and
 remove `LD_PRELOAD`.
 
 ## Couldn't look for new pages
 
-After a dictation, Athens asks the language model which names could become new pages. This message appears
-when the language model does not answer. The dictated text is still in its block.
+The language model didn't answer when Athens asked it for [new pages](/athens/integration/speech/introduction/#suggest-new-pages).
+The dictated text is still in its block.
 
-Check that its pod runs, and that the pod of Athens can reach it:
+If the Helm chart runs the model, check that its pod is running, and that Athens can reach it:
 
 ```sh
 kubectl --namespace athens get pods --selector app.kubernetes.io/name=athens-language-model
 kubectl --namespace athens exec deploy/athens -- curl --silent http://athens-language-model:8080/health
 ```
 
-If only the second command fails, look for a network policy that limits the pod of Athens. It has to allow
-port 8080 of the pod `athens-language-model`.
+If only the second command fails, check that no network policy blocks Athens from port 8080 of the pod
+`athens-language-model`.

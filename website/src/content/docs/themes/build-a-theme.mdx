@@ -1,65 +1,60 @@
 ---
 title: Build a theme
-description: Make a theme for Athens in one CSS file, and add it in the settings.
+description: Choose a theme for Athens, or build your own in one CSS file.
 sidebar:
   label: Build a theme
 ---
 
 import Screens from '../../../components/Screens.astro'
 
-A theme changes how Athens looks: its colors, typefaces, sizes, shapes, and textures, and where the parts of the menus
-are. A theme is one CSS file. It needs no build step and no access to the server.
-
-A theme sets properties that Athens knows, and nothing else. It can move a button, but cannot take one away.
+A theme is one CSS file that changes the colors, typefaces, sizes, shapes, and textures of Athens, and the layout of its
+menus. It needs no build step and no access to the server.
 
 ## Choose a theme
 
-Athens comes with six themes. The pictures show the light or the dark mode, whichever this website uses.
-
-To choose one, open the menu, select **Settings**, and go to **Look**.
-The choice holds for this browser only. Each theme has a light and a dark mode, which you switch
-with **Dark mode**.
+Athens comes with six themes. To choose one, go to **Settings** > **Look**. The choice applies to
+this browser only. Every theme has a light and a dark mode. The pictures follow the mode of this website.
 
 ### Nameplate
 
-The menus take the color of the graph, and the open row leads into the page. This is the default.
+The default. The menus take the color of the graph, and the open row leads into the page.
 
 <Screens name="theme-nameplate" alt="The page Spring planting in the theme Nameplate" />
 
 ### Folio
 
-An open book of warm paper: the page at the left, and what links to it at the right.
+An open book of warm paper, with the page on the left and its references on the right.
 
 <Screens name="theme-folio" alt="The page Spring planting in the theme Folio" />
 
 ### Pebble
 
-Soft and round. The page floats on a pale sky, over a round bar with the menus.
+Soft and round. The page floats on a pale sky, and the menus are in a round bar below it.
 
 <Screens name="theme-pebble" alt="The page Spring planting in the theme Pebble" />
 
 ### Hi-Fi
 
-A metal case with screws, and the page is its display. The buttons are in a bar at the bottom.
+A metal case with screws, with the page as its display. The buttons are in a bar at the bottom.
 
 <Screens name="theme-hi-fi" alt="The page Spring planting in the theme Hi-Fi" />
 
 ### Console
 
-One size of one typeface, and the title is a bar. The menus are at the top, with your shortcuts as tabs. The dark
-mode is amber on black.
+A terminal, with one typeface in one size. The menus are at the top, with your shortcuts as tabs. The dark mode is
+amber on black.
 
 <Screens name="theme-console" alt="The page Spring planting in the theme Console" />
 
 ### Index
 
-Black on white. Lines divide the page, and the title is heavy. The menus are at the top, with your shortcuts as tabs.
+Black on white. Thin lines divide the page, and titles are heavy. The menus are at the top, with your shortcuts as tabs.
 
 <Screens name="theme-index" alt="The page Spring planting in the theme Index" />
 
 ## Make your first theme
 
-1. Create a file with the name `sea.css`:
+1. Create a file named `sea.css`:
 
    ```css title="sea.css"
    :root {
@@ -77,39 +72,37 @@ Black on white. Lines divide the page, and the title is heavy. The menus are at 
    ```
 
 2. In Athens, go to **Settings** > **Look** and select **Add a theme…**.
-3. Select the file. Athens shows the theme immediately.
-4. Change the file, and add it again. A theme that you add under the same name replaces the one
-   before it.
+3. Select the file. Athens switches to the theme.
+4. To change the theme, edit the file and add it again. It replaces the theme with the same name.
 
-`:root` holds the properties of both modes. `.dark` holds what is different in the dark mode. What you
-leave out comes from Nameplate, so a theme can be as small as one property.
+Set the properties of both modes in `:root`, and the differences for the dark mode in `.dark`. Everything else comes from
+Nameplate, so a theme can be as small as one property.
 
-For the list of properties, see [Theme properties](/athens/themes/properties/).
+For all properties, see [Theme properties](/athens/themes/properties/).
 
 ## Start from another theme
 
-The themes of Athens are files like yours. To start from one:
+To start from one of the themes in Athens:
 
 1. Choose the theme in **Settings** > **Look**.
 2. Select **Download** and its name.
 3. Change `--athens-name` in the file, and then the other properties.
 
-Nameplate sets every property, so a copy of it shows you all that you can change. You can also read
-the files
+Nameplate sets every property, so its file shows everything that you can change. The files are also
 [on GitHub](https://github.com/ww-daniel-mora/athens/tree/main/src/cljs/athens/features/themes/impl).
 
 ## Try values in the browser
 
-You can see a change before you put it in the file:
+To try a change before you put it in the file:
 
 1. Open the developer tools of your browser, and select the `<html>` element.
 2. In the list of styles, find the rule `:root` with the `--athens` properties.
-3. Change a value. Athens follows as you type.
-4. Copy the values that you like to your file. The browser forgets them when you reload the page.
+3. Change a value. Athens updates as you type.
+4. Copy the values that you like to your file before you reload the page.
 
 ## Use the color of the graph
 
-`--graph-color` is the color of the graph that is open. Your theme can use it, but cannot set it:
+`--graph-color` is the color of the open graph. A theme can use it, but can't set it:
 
 ```css
 :root {
@@ -122,17 +115,15 @@ A property can also use another one, such as `var(--athens-page)`.
 
 ## Add a typeface
 
-A theme can name any typeface that is installed on the device. These come with Athens:
+A theme can use any typeface that is installed on the device. These come with Athens:
 
 | Kind | Typefaces |
 |---|---|
-| Without serifs | `"Commissioner"`, `"Archivo"`, `"Nunito"`, `"Chakra Petch"` |
-| With serifs | `"Newsreader"`, `"EB Garamond"` |
-| All letters of one width | `"JetBrains Mono"`, `"Doto"` |
+| Sans serif | `"Commissioner"`, `"Archivo"`, `"Nunito"`, `"Chakra Petch"` |
+| Serif | `"Newsreader"`, `"EB Garamond"` |
+| Monospace | `"JetBrains Mono"`, `"Doto"` |
 
-A browser gets a typeface only when a theme uses it.
-
-To bring your own, put it in the file as a data URL:
+To use another one, put it in the file as a data URL:
 
 ```css
 @font-face {
@@ -145,7 +136,7 @@ To bring your own, put it in the file as a data URL:
 }
 ```
 
-To make the text of a data URL from a file, run this command:
+To encode a file for the data URL, run this command:
 
 ```shell
 base64 -w 0 my-typeface.woff2
@@ -169,14 +160,15 @@ On a computer, the menu and the page can be panels with space around them:
 }
 ```
 
-For the lengths of the text, use `rem`. Then the text follows the size that people set in their browser.
+For text sizes, use `rem`, so that the text follows the size that people set in their browser.
 
 ## Move the menus
 
-The menus are made of parts, such as **Daily Notes**, your shortcuts, and **Dictate**. A theme says where each part is:
-at the left, in one of two lines at the top, in a bar at the bottom, or in the menu behind the name of the graph.
+The menus are made of parts, such as **Daily Notes**, your shortcuts, and **Dictate**. A theme can put each part on the
+left, in one of two lines at the top, in a bar at the bottom, or in the menu behind the name of the graph.
 
-This theme has no menu at the left. The shortcuts are tabs at the top, and a round bar at the bottom has the rest:
+This theme has no menu on the left. The shortcuts are tabs at the top, and most other parts are in a round bar at the
+bottom:
 
 ```css title="tabs-and-bar.css"
 :root {
@@ -201,7 +193,7 @@ This theme has no menu at the left. The shortcuts are tabs at the top, and a rou
 }
 ```
 
-You can also move one part only. With this line, the default menus stay, and **Dictate** gets a bar at the bottom:
+You can also move a single part. This theme keeps the default menus, and puts **Dictate** in a bar at the bottom:
 
 ```css
 :root {
@@ -209,13 +201,12 @@ You can also move one part only. With this line, the default menus stay, and **D
 }
 ```
 
-Athens sets the order of the parts in a place, and shows icons where words have no room. A phone keeps its own
-menus. For all parts and places, see
+You can't change the order of the parts within a place. Phones keep their own menus. For all parts and places, see
 [Where the parts of the menus are](/athens/themes/properties/#where-the-parts-of-the-menus-are).
 
 ### Put the references beside the page
 
-With this line, a wide screen shows a page and what links to it next to each other:
+On a wide screen, this line puts the references next to the page:
 
 ```css
 :root {
@@ -223,11 +214,11 @@ With this line, a wide screen shows a page and what links to it next to each oth
 }
 ```
 
-`--athens-page-fold` draws the fold between the two.
+To draw a fold between the two, set `--athens-page-fold`.
 
 ## Add a texture
 
-The properties with a name that ends in `-image` take a gradient or a picture. A gradient is small and stays sharp:
+Properties that end in `-image` take a gradient or a picture. A gradient is small and stays sharp:
 
 ```css
 :root {
@@ -236,12 +227,12 @@ The properties with a name that ends in `-image` take a gradient or a picture. A
 }
 ```
 
-Like a typeface, a picture goes in the file as a data URL.
+Put pictures in the file as data URLs.
 
 ## Draw your own bullets and frames
 
-A bullet is the shape of a picture, filled with `--athens-bullet-color`. After the picture, say where it is and how
-large. `--athens-bullet-closed` is for a block with hidden blocks inside:
+`--athens-bullet` takes a picture with its position and size. Athens uses its shape, and fills it with
+`--athens-bullet-color`. For blocks with hidden blocks inside, set `--athens-bullet-closed`:
 
 ```css
 :root {
@@ -252,8 +243,8 @@ large. `--athens-bullet-closed` is for a block with hidden blocks inside:
 
 In an SVG picture, write `%3C` for `<`, `%3E` for `>`, and `%23` for `#`.
 
-A frame is a picture that the browser cuts in nine parts, so that the corners keep their shape. `16` is where it cuts,
-and `16px` is how wide the frame is. `--athens-panel-edge` makes room for it:
+A frame is a picture that the browser cuts into nine parts, so that the corners keep their shape. In this example, `16`
+is where it cuts, and `16px` is the width of the frame. `--athens-panel-edge` makes room for it:
 
 ```css
 :root {
@@ -262,7 +253,7 @@ and `16px` is how wide the frame is. `--athens-panel-edge` makes room for it:
 }
 ```
 
-[Hi-Fi](https://github.com/ww-daniel-mora/athens/blob/main/src/cljs/athens/features/themes/impl/hi_fi.css) has both.
+[Hi-Fi](https://github.com/ww-daniel-mora/athens/blob/main/src/cljs/athens/features/themes/impl/hi_fi.css) uses both.
 
 ## Change links and tags
 
@@ -281,37 +272,33 @@ and `16px` is how wide the frame is. `--athens-panel-edge` makes room for it:
 
 ## Keep it easy to read
 
-Athens does not check the colors of your theme. Look at these points yourself:
+Athens doesn't check the colors of your theme. Check these yourself:
 
-- Text needs a contrast of at least 4.5 to 1 with what is behind it. The color picker in the
-  developer tools of Chrome and Firefox shows this number.
-- Check `--athens-text` and `--athens-text-quiet` on the page, on cards, and in popups. Check
-  `--athens-menu-text` on the menu, and `--athens-accent-text` on the accent.
-- Keep `--athens-focus` easy to see on every surface. It shows people who use a keyboard where they
-  are.
-- Look at both modes, and at a phone.
+- Text has a contrast of at least 4.5 to 1 with its background. The color picker in the developer tools of Chrome and
+  Firefox shows the contrast.
+- `--athens-text` and `--athens-text-quiet` are readable on the page, on cards, and in popups, `--athens-menu-text` on the
+  menu, and `--athens-accent-text` on the accent.
+- `--athens-focus` is easy to see everywhere. People who use a keyboard need it.
+- Both modes work, also on a phone.
 
-## What a theme cannot do
+## Rules for a theme
 
-Athens reads the file before it shows it, and refuses a file that has something else in it. The message says what to
-change. These are the rules:
+Athens refuses a file that breaks one of these rules, and says what to change:
 
-- A theme sets the [known properties](/athens/themes/properties/), in `:root` and `.dark`. It has no other selectors.
-- A theme can have `@font-face` rules. It has no other rules that start with `@`.
-- Typefaces and pictures are in the file. A theme loads nothing from other sites, so nobody
-  sees who uses it.
-- A theme does not use `!important` or a backslash.
-- The file has at most 1 MB.
+- It sets only the [known properties](/athens/themes/properties/), in `:root` and `.dark`.
+- `@font-face` is the only rule that starts with `@`.
+- Typefaces and pictures are in the file. A theme can't load anything from other sites.
+- It doesn't use `!important` or a backslash.
+- The file is at most 1 MB.
 
-These rules make a theme from someone else safe to add. They also keep your theme working when
-Athens changes.
+The rules make it safe to add a theme from someone else, and keep your theme working when Athens changes.
 
 ## Share a theme
 
-Send the file to someone, and they add it in the same way. Your browser keeps the themes that you add. They
-do not go to the server, so you add them in each browser that you use.
+Send someone the file, and they can add it in their settings. Your browser stores the themes that you add, so add them
+in each browser that you use.
 
-## Leave a theme that you cannot read
+## Leave a theme that you can't read
 
 Add `?theme=default` to the address of Athens, before any `#`:
 
@@ -319,4 +306,4 @@ Add `?theme=default` to the address of Athens, before any `#`:
 https://athens.example.com/?theme=default
 ```
 
-Athens goes back to Nameplate. Your themes are still in the settings, where you can remove them.
+Athens goes back to Nameplate. You can then remove the theme in the settings.

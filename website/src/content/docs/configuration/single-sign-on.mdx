@@ -1,6 +1,6 @@
 ---
 title: Set up single sign-on
-description: Let people sign in to Athens with your OpenID Connect provider, and decide who gets an account.
+description: Let people sign in with your OpenID Connect provider, and choose who gets an account.
 sidebar:
   label: Single sign-on
 ---
@@ -9,7 +9,7 @@ import { Steps } from '@astrojs/starlight/components'
 import Setting from '../../../components/Setting.astro'
 
 People can sign in to Athens with an OpenID Connect provider, such as Authelia, Authentik, or Keycloak.
-Athens works with any provider that supports the authorization code flow and OpenID Connect Discovery.
+The provider must support the authorization code flow and OpenID Connect Discovery.
 
 ## Before you begin
 
@@ -17,7 +17,7 @@ You need:
 
 - An address for Athens that starts with `https://`. If a proxy handles HTTPS, it must pass on the
   `Host` header and set `X-Forwarded-Proto: https`.
-- The administrator account of Athens. Its password is how you sign in until you connect it.
+- The administrator account of Athens.
 
 ## Connect Athens to your provider
 
@@ -60,8 +60,8 @@ The commands use the release name `athens` and the namespace `athens`.
 
    The login page now shows **Continue with OIDC**.
 
-5. To use single sign-on for your own account, sign in with your password and connect the account in
-   **Settings**. Its password then stops working, and you can't undo this.
+5. To use single sign-on for your own account, sign in with your password, go to **Settings** > **Profile**, and
+   select **Connect single sign-on**. The password then stops working for good.
 
 </Steps>
 
@@ -69,55 +69,48 @@ Without the Helm chart, set the environment variable `OIDC` to the content of th
 
 ## Choose who gets an account
 
-By default, a new person needs an invitation from Athens, even if your provider lets them in. The
-invitation also adds them to a graph.
-
-If you already manage people at your provider, you can let everyone there in. Add
-[:allow-sign-up?](#allow-sign-up) to the settings:
+By default, new people need an invitation, which also adds them to a graph. To let in everyone from your provider
+instead, add [:allow-sign-up?](#allow-sign-up) to the settings:
 
 ```clojure title="oidc.edn"
 {:issuer "https://auth.example.com" :client-id "athens" :client-secret "your-secret" :allow-sign-up? true}
 ```
 
-Update the secret, and restart Athens. Each person then gets an account when they first sign in, and joins the
-first graph as a member. The first graph is the one that Athens created when you installed it.
+Update the secret, and restart Athens. People then get an account when they first sign in, and join the first graph as a
+member. The first graph is the one that Athens created when you installed it.
 
-Your other graphs stay closed to them. After someone has signed in once, an owner can add them to those by
-email address, under **Settings** > **People**. Athens offers no invitation there, because
-people get their account at your provider.
+Other graphs stay closed to them. After someone has signed in once, an owner can add them by email address under
+**Settings** > **People**. Athens doesn't offer invitations there when anyone from your
+provider can sign up.
 
 :::caution[Everyone can read and write in the first graph]
-Everyone whom your provider lets in can read and change everything in the first graph, including what is
-already there. Don't turn this on if that graph contains private notes, or if anyone can register at your
-provider. To keep new people out of it, set [:join-first-graph?](#join-first-graph) to `false`.
+Don't turn this on if anyone can register at your provider. If the first graph contains private notes, set
+[:join-first-graph?](#join-first-graph) to `false`.
 :::
 
-At each sign-in, Athens takes over the name and the verified email address that your provider has for the
-person. The address stays as it was if another account already uses it. Nobody can change the name of an
-account with single sign-on in Athens.
+At each sign-in, Athens copies the name and the verified email address from your provider. It keeps the old address if
+another account already uses the new one. With single sign-on, nobody can change their name in Athens.
 
-A person's page, such as `@Ada`, is renamed with them in each of their graphs, so their mentions and
-notifications stay. If there is a page with the new name already, the two pages become one. The page keeps
-its name if someone else in the graph has the old or the new name.
+When a name changes, Athens also renames the person's page, such as `@Ada`, and keeps their mentions and notifications.
+If a page with the new name exists, Athens merges the two. If someone else in the graph has the old or the new name, the
+page keeps its name.
 
 To remove someone, revoke their account in Athens too. If you remove them only at the provider, they stay
-signed in to Athens for up to 30 days, or for up to 7 days if you use [groups](#open-graphs-to-groups). If your
-provider supports SCIM, it can remove people from Athens at once. See
-[Connect a directory](/athens/configuration/directory/).
+signed in to Athens for up to 30 days, or for up to 7 days if you use [groups](#open-graphs-to-groups). To
+remove people from Athens automatically, [connect a directory](/athens/configuration/directory/).
 
 ## Open graphs to groups
 
-If your provider keeps people in groups, the owner of a graph can open it to a whole group. Everyone in the
-group can then read and write in that graph. When someone joins or leaves the group at your provider, their
-access to the graph follows.
+The owner of a graph can open it to a group from your provider. Everyone in the group can then read and write in that
+graph, until they leave the group.
 
 <Steps>
 
-1. At your provider, allow the client of Athens to ask for the scope `groups`. Some providers use another
+1. At your provider, allow the client of Athens to request the scope `groups`. Some providers use another
    name for it, or send the groups without a scope.
 
    :::caution[Do this first]
-   If Athens asks for a scope that the provider doesn't allow, nobody can sign in with the provider.
+   If Athens requests a scope that the provider doesn't allow, nobody can sign in through the provider.
    :::
 
 2. Add the scope and [:groups-claim](#groups-claim) to the settings:
@@ -128,31 +121,29 @@ access to the graph follows.
 
 3. Update the secret, and restart Athens.
 
-4. Sign out of Athens and sign in again. Athens learns the groups of a person when they sign in.
+4. Sign out of Athens and sign in again, so that Athens learns your groups.
 
 5. Open the graph, go to **Settings** > **People**, and select **Add a group**. You can add the groups that
-   you're in. An administrator who owns the graph can add any group by its name. With a
-   directory over [SCIM](/athens/configuration/directory/) or [LDAP](/athens/configuration/ldap/), they
-   pick it from a list.
+   you're in. An administrator who owns the graph can add any group by name, or from a list if Athens uses
+   [SCIM](/athens/configuration/directory/) or [LDAP](/athens/configuration/ldap/).
 
 </Steps>
 
 People in the group need an account in Athens first. See [Choose who gets an account](#choose-who-gets-an-account).
-To let people in for the graphs of their groups only, turn on [:allow-sign-up?](#allow-sign-up) and set
+To give people only the graphs of their groups, turn on [:allow-sign-up?](#allow-sign-up) and set
 [:join-first-graph?](#join-first-graph) to `false`.
 
-Someone from a group is a member of the graph. To make them an owner, use the menu next to their name. An
-owner stays in the graph, whatever groups they're in.
+People from a group are members of the graph. To make someone an owner, use the menu next to their name. An owner stays in
+the graph even after they leave the group.
 
-Athens checks the groups when someone signs in, and at least every 7 days. When 7 days are over, Athens sends
-the person to your provider. If they're still signed in there, they come back without entering anything. So
-someone who leaves a group can keep its graphs for up to 7 days. To close a graph to someone sooner, remove
-the group from the graph, or revoke their account.
+Athens checks the groups at each sign-in, and sends people back to your provider every 7 days to check again. Someone who
+leaves a group can keep its graphs until then. To close a graph to them sooner, remove the group from the graph, or revoke
+their account.
 
 ### Make a group administrators
 
-To make everyone in one group an administrator of Athens, add [:admin-group](#admin-group). You can't change
-their role in Athens, because the group decides it.
+To make everyone in a group an administrator, set [:admin-group](#admin-group). You then can't change their role in
+Athens.
 
 Keep at least one administrator who has the role in Athens itself. Athens doesn't let you remove the last one.
 
@@ -162,8 +153,8 @@ Keep at least one administrator who has the role in Athens itself. Athens doesn'
 
 <Setting type="string" required="yes" />
 
-The address of the provider, exactly as the provider names itself, and without a slash at the end. Athens
-finds everything else at `/.well-known/openid-configuration` under this address.
+The address of the provider, exactly as it appears in its `/.well-known/openid-configuration`, and without a slash at the
+end.
 
 ### :client-id
 
@@ -175,59 +166,59 @@ The ID of the client that you registered for Athens.
 
 <Setting type="string" required="yes" />
 
-The secret of that client, in plain text.
+The secret of that client, not a hash of it.
 
 ### :scopes
 
 <Setting type="list" default='["openid" "email" "profile"]' />
 
-What Athens asks the provider for. Athens needs the email address, and whether it is verified. To use
-groups, add the scope for them.
+The scopes that Athens requests. They must include the email address and whether it's verified. To use groups, add their
+scope.
 
 ### :allow-sign-up?
 
 <Setting type="boolean" default="false" />
 
-Creates an account for everyone who signs in at the provider, without an invitation, and lets them read
-and write in the first graph. Any value other than `true` leaves it off.
+Creates an account for everyone who signs in through the provider, without an invitation. They join the first graph unless
+[:join-first-graph?](#join-first-graph) is `false`. Any value other than `true` leaves this off.
 
 ### :join-first-graph?
 
 <Setting type="boolean" default="true" />
 
-Whether people who get an account through [:allow-sign-up?](#allow-sign-up) join the first graph. Set it to
-`false` if the first graph is private. New people then see only the graphs that an owner opens to them or to
-one of their [groups](#open-graphs-to-groups). It doesn't change who is in the first graph already.
+Whether people who get an account without an invitation join the first graph. With `false`, they see only the graphs that
+an owner opens to them or to one of their [groups](#open-graphs-to-groups). People who are already in the first graph stay
+in it.
 
 ### :groups-claim
 
 <Setting type="string" />
 
-The name under which the provider lists the groups of a person, usually `groups`. Without it, Athens doesn't
-use groups. If you remove it later, everyone loses what a group gave them when Athens restarts.
+The claim that lists the groups of a person, usually `groups`. Without it, Athens doesn't use groups from the provider. If
+you remove it later, everyone loses the access that a group gave them when Athens restarts.
 
 ### :admin-group
 
 <Setting type="string" />
 
-The name of the group whose members are administrators of Athens. It needs
-[:groups-claim](#groups-claim), or a directory that Athens knows by [SCIM](/athens/configuration/directory/)
+The group whose members are administrators of Athens. This requires
+[:groups-claim](#groups-claim), or a directory over [SCIM](/athens/configuration/directory/)
 or [LDAP](/athens/configuration/ldap/).
 
 ### :resource
 
 <Setting type="string" />
 
-The address that programs use to access Athens with a token from the provider. See
+The address of the MCP server, for agents that sign in through the provider. See
 [AI agents](https://github.com/ww-daniel-mora/athens/blob/main/docs/MCP.md).
 
 ## If signing in fails
 
 | Message | What to do |
 |---|---|
-| No account here uses that sign-in | The person needs an invitation, or [:allow-sign-up?](#allow-sign-up) is off. |
+| No account here uses that sign-in | Invite the person, or turn on [:allow-sign-up?](#allow-sign-up). |
 | The single sign-on service has not confirmed your email address | The provider must return `email_verified` as `true`. |
 | An account here already has your email address | Sign in with the password of that account, and connect it in **Settings**. If the account was revoked, the person can't sign up again. |
 | This Athens has no admin yet | Create the first account with the setup token. |
-| You can only add a group that you are in yourself | Sign out and in again, so that Athens learns your groups. If the group is still missing, check the scope and [:groups-claim](#groups-claim). |
-| The single sign-on service does not answer | Check `:issuer`, and that Athens can reach it. The log of Athens says more. |
+| You can only add a group that you are in yourself | Sign out and sign in again. If the group is still missing, check the scope and [:groups-claim](#groups-claim). |
+| The single sign-on service does not answer | Check `:issuer`, and that Athens can reach it. See the log of Athens for details. |

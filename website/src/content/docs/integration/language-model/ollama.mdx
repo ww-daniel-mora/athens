@@ -5,10 +5,10 @@ description: Use a model on your own computer with Ollama as the language model 
 
 import { Steps } from '@astrojs/starlight/components'
 
-[Ollama](https://ollama.com) runs a model on your own computer. Your notes stay there, and there is no price per request.
+[Ollama](https://ollama.com) runs a model on your own computer. Your notes stay there, and requests are free.
 
 :::note
-This guide follows the Ollama documentation. It has not been tested with Ollama.
+This guide follows the Ollama documentation. It has not been tested.
 :::
 
 ## Before you begin
@@ -19,13 +19,13 @@ This guide follows the Ollama documentation. It has not been tested with Ollama.
 
 <Steps>
 
-1. Let other computers connect. Ollama only listens on its own computer until you set `OLLAMA_HOST` to `0.0.0.0:11434`.
-   The [Ollama FAQ](https://docs.ollama.com/faq) shows where to set it on each system.
+1. To let Athens connect from another computer, set `OLLAMA_HOST` to `0.0.0.0:11434`. The
+   [Ollama FAQ](https://docs.ollama.com/faq) shows where to set it on each system.
 
-   Ollama doesn't ask for a key. Only open the port to a network that you trust.
+   Ollama doesn't ask for a key, so open the port only to a network that you trust.
 
-2. Give the model more room. By default, Ollama reads 4,096 tokens, which is too little for **Ask**. Set
-   `OLLAMA_CONTEXT_LENGTH` to `16384` in the same place, and restart Ollama. A model needs more memory for this.
+2. In the same place, set `OLLAMA_CONTEXT_LENGTH` to `16384`, and restart Ollama. The default of 4,096 tokens is too
+   small for **Ask**. The larger context needs more memory.
 
 3. Download a model that supports tools:
 
@@ -58,10 +58,10 @@ languageModel:
 
 ## Limits
 
-- Small models lose details. Check what **Clean up** and **Summarize** write. Undo brings the old text back.
-- Ollama can't make a model use a tool, so **Look further** can end without a search.
-- Ollama takes a model out of memory when nobody uses it. The next answer then takes longer. If Athens gives up too early,
-  raise `languageModel.timeoutMs`.
+- Small models can lose details in **Clean up** and **Summarize**. Undo brings the old text back.
+- Ollama can't force a model to use a tool, so **Look further** can end without a search.
+- Ollama unloads a model that nobody uses, and the next answer takes longer. If Athens gives up too early, raise
+  `languageModel.timeoutMs`.
 
 ## See also
 

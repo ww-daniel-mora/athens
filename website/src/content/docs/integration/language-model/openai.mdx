@@ -13,7 +13,7 @@ Athens sends the texts that it works on to OpenAI. See
 :::
 
 :::note
-This guide follows the documentation of OpenAI. It has not been tested with an OpenAI account.
+This guide follows the OpenAI documentation. It has not been tested with an account.
 :::
 
 ## Before you begin
@@ -37,7 +37,7 @@ You need an OpenAI account and an [API key](https://platform.openai.com/api-keys
 
 <Steps>
 
-1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY` first:
+1. Store the API key in a secret. Replace `$KEY` with your key:
 
    ```sh
    kubectl --namespace athens create secret generic athens-language-model --from-literal=api-key="$KEY"
@@ -58,9 +58,8 @@ You need an OpenAI account and an [API key](https://platform.openai.com/api-keys
 
 ## Limits
 
-When you select **Look further** under an answer, the model uses tools to search your notes. On the API that Athens uses, newer
-OpenAI models only use tools when they don't reason first, so Athens turns the reasoning off for that. `gpt-6.1-sol` can't
-turn it off, so **Look further** doesn't work with it.
+**Look further** doesn't work with `gpt-6.1-sol`. It needs a model that can use tools without reasoning first, and
+`gpt-6.1-sol` always reasons.
 
 ## See also
 

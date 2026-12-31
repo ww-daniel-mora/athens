@@ -1,20 +1,19 @@
 ---
 title: Set up dictation
-description: What dictation in Athens requires, and how to choose a speech service for it.
+description: Choose a speech service for dictation in Athens, and dictate your first note.
 sidebar:
   label: Introduction
 ---
 
 import Screens from '../../../../components/Screens.astro'
 
-With dictation, people speak and Athens writes the text into a block. Athens sends each recording to a
-speech service, which turns it into text. You choose the service, and dictation is off until you
-configure one. Athens does not store recordings.
+With dictation, you speak and Athens writes the text into a block. Athens sends each recording to a speech
+service that you choose. Dictation is off until you configure one. Athens doesn't store recordings.
 
 ## Requirements
 
 - **HTTPS.** Browsers allow a page to use the microphone only over HTTPS or on `localhost`. On any
-  other address, Athens does not offer dictation.
+  other address, Athens doesn't offer dictation.
 - **A speech service.** You can run one in your cluster or use an external one.
 - **Network access.** If your cluster blocks traffic by default, allow the connections in
   [Network policies](/athens/configuration/dictation/#network-policies).
@@ -29,20 +28,18 @@ configure one. Athens does not store recordings.
 | [OpenAI](/athens/integration/speech/openai/) | OpenAI | An account and an API key |
 | [Another speech service](/athens/integration/speech/other/) | The operator of the service | A service that is compatible with OpenAI's API |
 
-An administrator can add a service without the Helm chart: under **Settings > Server > AI models**, select
-**Add provider** below **Dictation**. Groq and OpenAI are in the list. For another service, choose **Other**.
-
 To try dictation, start with whisper.cpp on a CPU. It takes one setting and no account. For the most
-accurate results in your own cluster, use a GPU, which makes the largest Whisper model practical.
+accurate results in your own cluster, use a GPU.
+
+Administrators can add an external service without the Helm chart: under **Settings > Server > AI models**, select
+**Add provider** below **Dictation**. For a service that isn't in the list, choose **Other**.
 
 ## Dictate
 
-Once a service is configured, dictate as follows:
-
 1. Select the microphone at the top right, or press <kbd>Alt</kbd>+<kbd>M</kbd>. On a phone, tap
    the microphone at the bottom of the screen, or the one in the bar over the keyboard.
-2. Allow the browser to use the microphone.
-3. Speak for up to 5 minutes. The bars in the dictation bar move when Athens hears you.
+2. If the browser asks, allow it to use the microphone.
+3. Speak for up to 5 minutes. The bars move when Athens hears you.
 4. Select **Done**, or use the button or keys from step 1 again.
 
 <Screens name="dictation" alt="The dictation bar at the bottom of a page, which shows that Athens is listening, for how long, and where the text goes" />
@@ -51,36 +48,33 @@ The dictation bar shows where the text goes:
 
 - If you are editing a block, the text goes to the cursor.
 - Otherwise, the text goes into a new block at the end of the open page.
-- If no page is open, such as in the map, the text goes into a new block in today's note.
+- If no page is open, the text goes into a new block in today's note.
 
 If the service fails, the browser keeps the recording, and you can select **Try again**.
 
 ## Link to your pages
 
-When a dictated text mentions pages that you already have, Athens marks the words and lists the pages
-below the text:
+When you mention pages that you already have, Athens marks the words and lists the pages below the text:
 
-1. Select the pages that are right. Those that you said by name are already selected.
+1. Select the pages that are right. The ones that you mentioned by name are already selected.
 2. Select **Link**.
 
-The words stay as you said them. If you said "the box in the basement" and chose the page *Home server*,
-the text still reads "the box in the basement" and leads to *Home server*. From then on, Athens knows
-that name for the page. To take the links back, select **Undo** in the message that appears.
+Your words stay as they are. If you said "the box in the basement" and chose the page *Home server*,
+the text still reads "the box in the basement" and links to *Home server*. From then on, Athens recognizes
+that name for the page. To remove the links, select **Undo** in the message that appears.
 
-Without search by meaning, Athens finds only the pages that you said by name. To find pages that you
-described in other words, configure the `embeddings` section of the Helm chart. Athens then sends the
-titles of your pages and each dictated text to that service.
+To also find pages that you described in other words, configure search by meaning in the `embeddings` section of the Helm
+chart. Athens then sends the titles of your pages and each dictated text to that service.
 
 ## Suggest new pages
 
 Athens can also suggest pages that you don't have yet, for example for a person, a book, or a project
-that you mentioned. They appear in the same list, marked **new page**, a few seconds later than the
-others. Select the ones that you want. When you select **Link**, Athens creates those pages and links
-to them.
+that you mentioned. They appear in the same list a few seconds later, marked **new page**. **Link** creates the pages
+that you selected and links to them.
 
-This requires a [language model](/athens/integration/language-model/introduction/). An administrator turns the suggestions on
-under **Settings > Server > AI models > New pages**, or with `languageModel.pageSuggestions` in the Helm chart. Athens then sends
-every dictated text to the model.
+This requires a [language model](/athens/integration/language-model/introduction/). To turn it on,
+use **New pages** under **Settings > Server > AI models**, or `languageModel.pageSuggestions` in the Helm chart. Athens then
+sends every dictated text to the model.
 
 ## See also
 

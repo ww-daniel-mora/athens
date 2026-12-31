@@ -1,6 +1,6 @@
 ---
 title: Read an LDAP directory
-description: Manage people and groups in LLDAP, OpenLDAP or another LDAP directory, and let Athens follow it.
+description: Let Athens read its people and groups from LLDAP, OpenLDAP, or another LDAP directory.
 sidebar:
   label: Directory (LDAP)
 ---
@@ -8,9 +8,9 @@ sidebar:
 import { Steps } from '@astrojs/starlight/components'
 import Setting from '../../../components/Setting.astro'
 
-If you keep your people and groups in an LDAP directory, such as LLDAP or OpenLDAP, Athens can read them
-there. Everyone in the directory gets an account, and you can open a graph to any group. Athens reads
-the directory every five minutes and never changes it.
+Athens can read people and groups from an LDAP directory, such as LLDAP or OpenLDAP. Everyone in the directory
+gets an account, and you can open a graph to any group. Athens reads the directory every five minutes and never
+changes it.
 
 If your directory is Okta or Microsoft Entra ID, use [SCIM](/athens/configuration/directory/) instead.
 Athens can't use both. It doesn't support Active Directory.
@@ -20,10 +20,10 @@ Athens can't use both. It doesn't support Active Directory.
 You need:
 
 - [Single sign-on](/athens/configuration/single-sign-on/) through a provider that uses the same directory,
-  such as Authelia. Athens reads accounts from LDAP, but people sign in to them with single sign-on. The
-  provider must return `email_verified` as `true`.
-- An account in the directory that can read people and groups, and nothing else.
-- The administrator account of Athens. Athens reads nothing before it exists.
+  such as Authelia. Athens only reads the accounts from LDAP, and people sign in through the provider. It must
+  return `email_verified` as `true`.
+- An account in the directory that can only read people and groups.
+- The administrator account of Athens. Athens doesn't read the directory until this account exists.
 
 ## Connect the directory
 
@@ -39,7 +39,7 @@ The commands use the release name `athens` and the namespace `athens`.
 
 2. Add the directory to your values, and
    [upgrade the release](/athens/get-started/kubernetes/#change-the-configuration). This example is
-   for LLDAP, and leaves out its own accounts and groups:
+   for LLDAP, and its filters skip LLDAP's built-in groups and their members:
 
    ```yaml title="values.yaml"
    extraEnv:
@@ -57,10 +57,10 @@ The commands use the release name `athens` and the namespace `athens`.
            key: password
    ```
 
-   In LLDAP, put the account that reads into the group `lldap_strict_readonly`.
+   In LLDAP, add the account that Athens reads with to the group `lldap_strict_readonly`.
 
-3. Check the log of Athens. It says `Athens has everyone and every group of the LDAP directory`, or what
-   is wrong.
+3. Check the log of Athens. It says `Athens has everyone and every group of the LDAP directory`, or names the
+   problem.
 
 4. Open a graph to a group, as described in
    [Open graphs to groups](/athens/configuration/single-sign-on/#open-graphs-to-groups).
@@ -71,26 +71,22 @@ Without the Helm chart, set the environment variables `LDAP` and `LDAP_PASSWORD`
 
 ## What the directory decides
 
-- **Accounts.** Everyone whom [:people-filter](#people-filter) finds gets an account as a member, and joins
+- **Accounts.** Everyone who matches [:people-filter](#people-filter) gets an account as a member, and joins
   the first graph unless [:join-first-graph?](/athens/configuration/single-sign-on/#join-first-graph) is
   `false`.
 - **Names and email addresses.** Athens uses those of the directory. Everyone needs an email address.
 - **Groups.** The groups of the directory replace those of single sign-on. An administrator who owns a
-  graph picks the group from a list of all groups that Athens read. Anyone else picks from the groups
-  they're in. If you rename a group, it keeps its graphs. Athens doesn't look into groups that are
-  members of other groups.
-
-- **Photos.** Someone with a photo in the directory has it in Athens in place of their initials. Only
-  people who share a graph with them see it. Athens makes its own small copy of the photo, without the
-  data that a camera adds, such as the place. When you change or remove the photo in the directory,
-  Athens follows.
+  graph can open it to any group in the directory. Other owners can choose from the groups that they're in. A
+  group keeps its graphs when you rename it. Athens ignores groups inside other groups.
+- **Photos.** Athens shows the photo from the directory in place of initials, to people who share a graph with
+  the person. It keeps a small copy without camera data, such as the location.
 
 Athens reads nothing else about people, and never their passwords.
 
 ### People who already have an account
 
-Athens finds people by their email address. Someone with that address keeps their account, with
-everything in it. An account whose address isn't in the directory stays as it is.
+Accounts are matched by email address, and people keep the account that they have. An account whose address isn't in
+the directory stays as it is.
 
 ### Remove someone
 
@@ -98,14 +94,12 @@ When you remove a person from the directory, Athens ends their sessions, revokes
 their open pages the next time it reads the directory. What they wrote stays. If you add them again with
 the same email address, they get the same account back, without the old API tokens.
 
-If you can't wait five minutes, also remove them in Athens under **Settings**. They stay out for as long as the
-directory has them. To let them in again, remove them from the directory, wait until Athens has read it, and add them
-again.
+If you can't wait five minutes, also revoke their account under **Settings > Server > Accounts**. To let them in again
+later, remove them from the directory, wait until Athens has read it, and add them back.
 
-Athens refuses to remove its last administrator. Only someone who has the role in Athens itself counts, and
-not someone who has it through a group.
+Athens refuses to remove its last administrator. Someone who has the role only through a group doesn't count.
 
-While Athens can't read the directory, or finds nobody in it, everyone keeps what they have.
+While Athens can't read the directory, or finds nobody in it, everyone keeps their access.
 
 ## Settings
 
@@ -115,26 +109,25 @@ The environment variable `LDAP` holds these settings.
 
 <Setting type="string" required="yes" />
 
-The address of the directory, such as `ldaps://ldap.example.com`. The port is 389 for `ldap://` and 636
-for `ldaps://`, unless the address has one.
+The address of the directory, such as `ldaps://ldap.example.com`. The default port is 389 for `ldap://` and 636
+for `ldaps://`.
 
 :::caution[Encrypt the connection]
-With `ldap://`, the password and everything that Athens reads travel unencrypted. Use it only inside a
-network that you trust, such as one cluster. With `ldaps://`, Java has to trust the certificate.
+With `ldap://`, the password and the data travel unencrypted. Use it only inside a network that you trust, such
+as one cluster. With `ldaps://`, Java has to trust the certificate.
 :::
 
 ### :bind-dn
 
 <Setting type="string" />
 
-The account that reads the directory. Without it, Athens reads as a guest.
+The account that reads the directory. Without it, Athens connects anonymously.
 
 ### :password
 
 <Setting type="string" />
 
-The password of that account. Set it with the environment variable `LDAP_PASSWORD`, so that it can stay in a
-secret.
+The password of that account. To keep it in a secret, set it with the environment variable `LDAP_PASSWORD`.
 
 ### :base-dn
 
@@ -159,31 +152,31 @@ An LDAP filter for the groups.
 
 <Setting type="string" default='"entryUUID"' />
 
-The attribute with an ID that stays the same when a person or group gets another name.
+The attribute with an ID that never changes, even when a person or group is renamed.
 
 ### :photo-attribute
 
 <Setting type="string" default='"jpegPhoto"' />
 
-The attribute with the photo of a person, which has to be a JPEG. With `nil`, Athens reads no photos.
+The attribute with the photo of a person, as a JPEG. With `nil`, Athens reads no photos.
 
 ### :minutes
 
 <Setting type="number" default="5" />
 
-How many minutes pass until Athens reads the directory again.
+How often Athens reads the directory, in minutes.
 
 ## If something fails
 
-Athens writes each problem to its log once. It keeps working, and tries again the next time.
+Athens writes each problem to its log once, keeps working, and tries again at the next read.
 
 | Problem | What to do |
 |---|---|
 | Athens doesn't start | The log names the setting that is wrong. |
 | The directory could not be read: `connect error` | Check [:url](#url), and that Athens can reach the directory. With `ldaps://`, check that Java trusts the certificate. |
 | The directory could not be read: `invalid credentials` | Check [:bind-dn](#bind-dn) and the password. |
-| Something in the directory has no `entryUUID` | Choose another [:id-attribute](#id-attribute), or allow the account to read it. |
+| Something in the directory has no `entryUUID` | Choose another [:id-attribute](#id-attribute), or let the account read it. |
 | Athens needs the email address of this person | Add one in the directory, or leave the account out with [:people-filter](#people-filter). |
 | Athens cannot read the photo of this person | Replace it with a JPEG of at most 50 million pixels. Until then, Athens shows their initials. |
-| Another person has this email address | Two people in the directory have the same address, or someone else in Athens had it before. |
+| Another person has this email address | Give one of them another address. The other person can be in the directory or only in Athens. |
 | A person can't sign in | Check that the provider returns their address from the directory, and `email_verified` as `true`. |
