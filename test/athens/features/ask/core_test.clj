@@ -32,7 +32,7 @@
       "find"            (cond
                           like (when close (if (seq close) (lines close) "No block fits."))
                           text (lines (keep (fn [[uid [_ string]]] (when (string/includes? string text) uid)) graph)))
-      "pages"           "- April 04, 2026 (1 on it, 0 link to it)\n- Greenhouse (1 on it, 1 link to it)\n- Plan (b) (0 on it, 0 link to it)\n- Tomas Reyes (2 on it, 1 link to it)"
+      "pages"           "- Greenhouse (1 on it, 1 link to it)\n- Tomas Reyes (2 on it, 1 link to it)\n- Welcome (40 on it, 1 link to it)\n- Plan (b) (0 on it, 0 link to it)"
       "read"            (when-let [uids (seq (on-page page))] (lines uids))
       "what_links_here" (lines (keep (fn [[uid [_ string]]] (when (string/includes? string (str "[[" page "]]")) uid)) graph)))))
 
@@ -97,9 +97,9 @@
 
 
 (deftest the-graph
-  (testing "has its name and its pages, the most linked first, before the notes"
+  (testing "has its name and its main pages, without those of Athens, before the notes"
     (is (string/starts-with? (:notes (ask "Tomas." "Who fixed the gate?"))
-                             "<notes>\nThe graph is called \"Allotment\". Its pages with the most links: \"Tomas Reyes\", \"Greenhouse\", \"April 04, 2026\", \"Plan (b)\".")))
+                             "<notes>\nThe graph is called \"Allotment\". Its pages with the most links: \"Greenhouse\", \"Tomas Reyes\", \"Plan (b)\".")))
   (testing "is what a question about it gets, with its main pages, also when no block fits"
     (doseq [question ["Tell me about the graph" "What are my notes about?" "What is allotment?"]
             :let     [{:keys [notes]} (ask "A garden." question :close [])]]

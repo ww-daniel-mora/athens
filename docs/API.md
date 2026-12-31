@@ -88,7 +88,8 @@ Several pages come in the order in which you name them. When one of them is not 
 answer is a problem with the status 404 that names it. A page without blocks has nothing in
 the list: `GET /pages` with the same `near` and `distance=0` has its `childCount`.
 
-`GET /pages` and `GET /links` take `near` and `distance` as well.
+`GET /pages` and `GET /links` take `near` and `distance` as well. `GET /pages?order=links` has the
+pages with the most links to them first, which are the main pages of a graph.
 
 ## Find blocks by what they mean
 

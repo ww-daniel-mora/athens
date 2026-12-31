@@ -665,7 +665,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every page, those with a text in the title, or those around one, by title */
+        /** Every page, those with a text in the title, or those around one */
         get: operations["listPages"];
         put?: never;
         post?: never;
@@ -970,6 +970,8 @@ export interface components {
         Answer: {
             /** @description The blocks that the numbers are for, in their order from 1. */
             blocks: components["schemas"]["Block"][];
+            /** @description The name of the language model that answered. */
+            model: string;
             /** @description A few sentences. A number in square brackets, like `[1]`, says from which of the `blocks` a statement is. Null when nothing in the graph fits the question. */
             text: string | null;
         };
@@ -4335,6 +4337,8 @@ export interface operations {
                 near?: string | string[];
                 /** @description With `near`: how many links away from the nearest of these pages, in any direction. 1 when you leave it out. */
                 distance?: number;
+                /** @description `title` is what you get when you leave it out. `links` has the pages with the most links to them first, so the main ones. */
+                order?: "title" | "links";
             };
             header?: never;
             path?: never;

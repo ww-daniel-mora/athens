@@ -41,9 +41,10 @@
 
 
 (defn on-connected
-  "The events for a new connection."
+  "The events for a new connection. The server may have started again with other settings."
   [_]
-  [notifications/notify-remembered
+  [(login/refresh)
+   notifications/notify-remembered
    [::load-types]])
 
 

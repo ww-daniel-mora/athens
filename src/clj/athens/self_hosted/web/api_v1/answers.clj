@@ -70,7 +70,8 @@
         (some-> (if before
                   (ask/look-further! sources question before today)
                   (ask/answer! sources question today))
-                (update :blocks (partial mapv #(graph-api/read-block api %))))))))
+                (update :blocks (partial mapv #(graph-api/read-block api %)))
+                (assoc :model (:model language-model)))))))
 
 
 (def ^:private replaced (problem/problem 409 :conflict "You asked something else after this."))

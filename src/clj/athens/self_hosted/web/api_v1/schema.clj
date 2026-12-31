@@ -455,7 +455,8 @@
          [:map
           [:text {:description "A few sentences. A number in square brackets, like `[1]`, says from which of the `blocks` a statement is. Null when nothing in the graph fits the question."}
            [:maybe :string]]
-          [:blocks {:description "The blocks that the numbers are for, in their order from 1."} [:sequential block]]]))
+          [:blocks {:description "The blocks that the numbers are for, in their order from 1."} [:sequential block]]
+          [:model {:description "The name of the language model that answered."} :string]]))
 
 
 ;; Signing in
