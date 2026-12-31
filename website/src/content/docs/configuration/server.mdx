@@ -1,0 +1,69 @@
+---
+title: See and change how your server is set up
+description: Where Athens shows the setup of the server, what you can change there, and where to change the rest.
+sidebar:
+  label: Server settings
+---
+
+An administrator sees the setup of the server under **Settings > Server**: which AI models Athens uses, how
+people sign in, and where Athens stores notes and files.
+
+Athens never shows a password or a key. It only shows whether there is one.
+
+## Change a setting in Athens
+
+You can change the language model, dictation, and email in Athens. A change counts at once, for everyone,
+and you don't have to restart the server.
+
+- **Address:** Where the API of the service starts, for example `http://llama:8080/v1`. It has to speak OpenAI's API.
+- **Model:** The name that the service has for the model. A service is off until it has an address and a model.
+- **Key:** For a service that needs one.
+- **Ask**, **Clean up**, and **New pages**: What the language model may do. The model gets the texts for it. **Ask**
+  is only there when Athens runs its MCP server.
+- **Athens address:** What the links in emails start with. Email is off until it has a server, a sender, and this address.
+
+What you change in Athens wins over the Helm chart and the environment of the container. An arrow beside a setting shows
+that you changed it. Select the arrow to go back to the configured value.
+
+A key or a password belongs to one address. When you change the address, Athens forgets the key, so that it never reaches
+another server. Enter the key for the new address.
+
+Athens stores your changes, with keys and passwords, in the same file as the accounts. To protect the file, turn on
+[encryption](/athens/configuration/encryption/).
+
+:::note
+If a firewall or a Kubernetes network policy limits where Athens can connect, allow the new address there too.
+:::
+
+## Where to change the rest
+
+You change everything else where you installed Athens: in the values of the Helm chart, or in `CONFIG_EDN` and the
+environment variables of the container. Athens reads it when it starts.
+
+| In Settings | Helm chart | Container |
+|---|---|---|
+| **AI models > Language model** | `languageModel` | `:language-model` |
+| **AI models > Dictation** | [`transcription`](/athens/configuration/dictation/) | `:transcription` |
+| **AI models > Search by meaning** | `embeddings` | `:embeddings` |
+| **Sign-in > Single sign-on** | [`OIDC` in `extraEnv`](/athens/configuration/single-sign-on/) | `OIDC` |
+| **Sign-in > Directory** | [`SCIM_TOKEN`](/athens/configuration/directory/) or [`LDAP`](/athens/configuration/ldap/) in `extraEnv` | `SCIM_TOKEN` or `LDAP` |
+| **Storage and email > Notes** | `fluree`, and [`encryption`](/athens/configuration/encryption/) | `:fluree` |
+| **Storage and email > Files** | `assets` | `:assets` |
+| **Storage and email > Email** | `smtp` | `ATHENS_SMTP_ADDRESS` and the other `ATHENS_SMTP` variables |
+
+The [list of values](https://github.com/ww-daniel-mora/athens/blob/main/helm/athens/README.md#values)
+describes each value of the chart.
+
+A model that runs on your own server, such as one that the chart starts, loads its file when it starts. Entering another
+name in **Model** doesn't load another file. Change the file in the chart, or enter the address of another service.
+
+## If a model doesn't answer
+
+**AI models** shows whether each service answers a small request from Athens:
+
+- **Answers:** The service is running. Athens doesn't test whether the model itself works.
+- **Refuses the key:** The service is running, but doesn't accept the key, or needs one.
+- **Does not answer:** Athens can't reach the service. Check its address, and whether the network lets Athens
+  connect to it.
+
+Athens works without these services. Only the features that need them are missing.

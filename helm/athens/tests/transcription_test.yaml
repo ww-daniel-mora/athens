@@ -12,7 +12,7 @@ tests:
     asserts:
       - equal:
           path: 'spec.template.spec.containers[0].env[0].value'
-          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"} :transcription {:url "http://RELEASE-NAME-athens-transcription:8080/v1" :model "whisper" :timeout-ms 300000}}'
+          value: '{:http {:port 3010} :fluree {:url "http://fluree:8090" :ledger "athens"} :transcription {:url "http://RELEASE-NAME-athens-transcription:8080/v1" :model "small-q8_0" :timeout-ms 300000}}'
       - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: TRANSCRIPTION_API_KEY}, any: true}
   - it: sends recordings to another service, with its key from a secret
     template: templates/deployment.yaml

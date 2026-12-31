@@ -23,7 +23,7 @@
     :config     (cfg/new-config)
     :metrics    (metrics/new-metrics)
     :invitation-mailer (component/using (invitation-mailer/new-invitation-mailer)
-                                        [:metrics])
+                                        [:metrics :secure-store])
     :oidc       (component/using (oidc/new-oidc)
                                  [:config])
     :secure-store (component/using (secure-store/new-secure-store)

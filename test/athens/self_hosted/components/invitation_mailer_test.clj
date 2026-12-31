@@ -41,6 +41,38 @@
       (is (= 4 (:max-attempts config))))))
 
 
+(def ^:private configured
+  (mailer/config-from-env {"ATHENS_PUBLIC_URL"    "https://athens.example.com"
+                           "ATHENS_SMTP_ADDRESS"  "smtp://mail.example.com:587"
+                           "ATHENS_SMTP_SENDER"   "athens@example.com"
+                           "ATHENS_SMTP_USERNAME" "athens"
+                           "ATHENS_SMTP_PASSWORD" "configured"
+                           "ATHENS_SMTP_STARTTLS" "true"}))
+
+
+(deftest what-an-admin-changed
+  (let [with-changes #(#'mailer/with-changes %1 {:email %2})]
+    (testing "wins over the environment"
+      (is (= (assoc configured :sender "other@example.com") (with-changes configured {:sender "other@example.com"}))))
+    (testing "changes nothing when there is nothing"
+      (is (= configured (with-changes configured {}))))
+    (testing "sends no password of the environment to another server"
+      (is (= [nil nil {:scheme "smtps" :host "other" :port 465 :implicit-tls? true}]
+             ((juxt :username :password :endpoint) (with-changes configured {:address "smtps://other"})))))
+    (testing "turns email on once there is a server, a sender and the address of Athens"
+      (let [off (mailer/config-from-env {})
+            all {:address "smtp://mail:587" :sender "a@example.com" :public-url "https://a.example.com"}]
+        (doseq [missing (keys all)]
+          (is (false? (:enabled? (with-changes off (dissoc all missing)))) missing))
+        (is (= {:enabled? true :public-url "https://a.example.com" :sender "a@example.com" :username nil :password nil
+                :require-tls? true :starttls? true :timeout-ms 5000 :max-attempts 3 :retry-initial-ms 250
+                :endpoint {:scheme "smtp" :host "mail" :port 587 :implicit-tls? false}}
+               (with-changes off all)))
+        (testing "and logs in only with both a username and a password"
+          (is (= [nil nil] ((juxt :username :password) (with-changes off (assoc all :username "a")))))
+          (is (= ["a" "b"] ((juxt :username :password) (with-changes off (assoc all :username "a" :password "b"))))))))))
+
+
 (deftest retry-classification-distinguishes-transient-from-permanent-failures
   (let [address   (InternetAddress. "invitee@example.com")
         transient (SMTPAddressFailedException. address "RCPT TO" 450 "try later")

@@ -1,5 +1,5 @@
 (ns athens.features.server-settings.view-test
-  "What the cards of the parts and of the status draw and send."
+  "What the sections of the server in Settings draw and send."
   (:require
     [athens.card-stage                    :as stage]
     [athens.features.server-settings.view :as view]
@@ -59,9 +59,61 @@
                                (is (not (re-find #"No such part" (stage/text el)))))))))))))
 
 
-(defn- pills
+(defn- cards
+  "Each card, as its title and what its lines say."
   [el]
-  (mapv stage/text (stage/all el ":scope > div > div:nth-child(2) > div")))
+  (mapv (fn [card]
+          [(some-> (.querySelector card "h4") stage/text)
+           (mapv (fn [dt] [(stage/text dt) (stage/text (.-nextElementSibling dt))]) (stage/all card "dt"))])
+        (stage/all el ":scope > div")))
+
+
+(defn- fields
+  "Each field, as its name, what is in it, and what it says when it is empty."
+  [el]
+  (mapv (fn [field] [(stage/text (.-previousElementSibling (.-parentElement field))) (.-value field) (.-placeholder field)])
+        (stage/all el "input:not([type=checkbox])")))
+
+
+(defn- ways-back
+  [el]
+  (mapv #(.getAttribute % "aria-label") (stage/all el "button")))
+
+
+(def ^:private set-up
+  {:version "9.8.7" :assets-backend "s3" :upload-limit-bytes (* 7 1024 1024) :metrics-enabled true
+   :health {:datascript true :secure-store true}
+   :ai-services {:language-model "noAnswer" :transcription "answers" :embeddings "refusesKey"}
+   :setup {:language-model {:model "big" :address "http://llama:8080/v1" :has-key true :text-cleanup true :page-suggestions false :ask true
+                            :changed ["textCleanup" "address"]}
+           :transcription  {:model "ears" :address "http://speech:8080/v1" :has-key false :changed []}
+           :embeddings     {:model "near" :address "http://vectors:8080/v1"}
+           :single-sign-on {:address "https://idp.example.com" :sign-up true}
+           :directory      {:kind "ldap" :address "ldap://people:3890"}
+           :email          {:address "smtp://mail:587" :sender "athens@example.com" :public-url "https://athens.example.com" :username "a"
+                            :has-password true :changed ["password"]}
+           :files          {:address "http://garage:3900" :bucket "assets"}
+           :notes          {:address "http://fluree:8090" :ledger "first"}
+           :encrypted      true}})
+
+
+(def ^:private all-off
+  {:assets-backend "disk" :upload-limit-bytes (* 25 1024 1024)
+   :ai-services {:language-model "off" :transcription "off" :embeddings "off"}
+   :setup {:language-model {:changed []} :transcription {:changed []} :email {:changed []}
+           :files {:address nil :bucket nil} :encrypted false}})
+
+
+(defn- drawn-with
+  "Draws `view`, answers it with each of `statuses`, and calls the check beside it."
+  [view & statuses-and-checks]
+  (stage/drawn
+    [view]
+    (fn [el]
+      (reduce (fn [p [status check]]
+                (.then p #(.then (stage/answer! "/admin/instance" status) (fn [] (check el)))))
+              (js/Promise.resolve)
+              (partition 2 statuses-and-checks)))))
 
 
 (deftest the-status-card
@@ -79,35 +131,174 @@
                                    (is (stage/own? "Not for you." "server-settings"))
                                    (is (re-find #"Not for you\." (stage/text el))))))))
                  (.then (fn []
-                          (stage/drawn
-                            [view/status-card]
+                          (drawn-with
+                            view/status-card
+                            set-up
                             (fn [el]
                               (testing "takes the message away when it asks again"
                                 (is (not (re-find #"Not for you" (stage/text el)))))
-                              (-> (stage/answer! "/admin/instance"
-                                                 {:version "9.8.7" :assets-backend "s3" :upload-limit-bytes (* 7 1024 1024)
-                                                  :oidc-enabled true :metrics-enabled true :health {:datascript true :secure-store true}
-                                                  :ai-services {:language-model "noAnswer" :transcription "answers" :embeddings "refusesKey"}})
-                                  (.then (fn []
-                                           (testing "shows the version and the storage"
-                                             (is (re-find #"9\.8\.7" (stage/text el)))
-                                             (is (re-find #"s3 · 7 MB limit" (stage/text el))))
-                                           (testing "shows what is set up and working"
-                                             (is (= ["OIDC on" "SMTP not configured" "Metrics on" "DataScript" "Change log" "SecureStore"]
-                                                    (pills el)))
-                                             (let [colors (mapv #(.-color (js/getComputedStyle (first (stage/named el "div" %)))) (pills el))]
-                                               (is (= (colors 0) (colors 2) (colors 3) (colors 5)))
-                                               (is (= (colors 1) (colors 4)))
-                                               (is (not= (colors 0) (colors 1)))))
-                                           (testing "says of each service that runs a model whether it answers"
-                                             (let [services (stage/all el ":scope > div > div:nth-child(3) > div")
-                                                   color    #(.-color (js/getComputedStyle %))
-                                                   colors   (mapv color services)
-                                                   off      (color (second (stage/all el ":scope > div > div:nth-child(2) > div")))]
-                                               (is (= ["Language model does not answer" "Dictation answers" "Search by meaning refuses the key"]
-                                                      (mapv stage/text services)))
-                                               (is (= (colors 0) (colors 2)))
-                                               (is (distinct? off (colors 0) (colors 1)) "one that fails does not look like one that is off")))
-                                           (stage/answer! "/admin/instance" {:ai-services {:language-model "off" :transcription "off" :embeddings "off"}})))
-                                  (.then #(testing "says which of them are off"
-                                            (is (re-find #"Language model off.*Dictation off.*Search by meaning off" (stage/text el)))))))))))))))
+                              (testing "shows the version"
+                                (is (= [[nil [["Version" "9.8.7"]]]] (cards el))))
+                              (let [parts    (stage/all el ":scope > div > div:nth-child(2) > div")
+                                    services (stage/all el ":scope > div > div:nth-child(3) > div")
+                                    color    #(.-color (js/getComputedStyle %))]
+                                (testing "shows which parts work"
+                                  (is (= ["DataScript" "Change log" "SecureStore" "Metrics on"] (mapv stage/text parts)))
+                                  (is (= (color (parts 0)) (color (parts 2)) (color (parts 3))))
+                                  (is (not= (color (parts 0)) (color (parts 1)))))
+                                (testing "says of each service that runs a model whether it answers"
+                                  (is (= ["Language model does not answer" "Dictation answers" "Search by meaning refuses the key"]
+                                         (mapv stage/text services)))
+                                  (is (= (color (services 0)) (color (services 2))))
+                                  (is (distinct? (color (parts 1)) (color (services 0)) (color (services 1)))
+                                      "one that fails does not look like one that is off"))))
+                            all-off
+                            (fn [el]
+                              (testing "says which of them are off"
+                                (is (re-find #"Language model off.*Dictation off.*Search by meaning off" (stage/text el)))))))))))))
+
+
+(deftest the-sections-of-the-setup
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (-> (drawn-with
+                   view/models
+                   set-up
+                   (fn [el]
+                     (testing "say of each model which it is, where, and what it does"
+                       (is (= [["Address" "http://llama:8080/v1" ""] ["Model" "big" ""] ["Key" "" "Set"]
+                               ["Address" "http://speech:8080/v1" ""] ["Model" "ears" ""] ["Key" "" "None"]]
+                              (fields el)))
+                       (is (= [["Ask" true] ["Clean up" true] ["New pages" false]]
+                              (filterv (comp some? second) (map (fn [[label on?]] [label on?])
+                                                                (for [input (stage/all el "input[type=checkbox]")]
+                                                                  [(stage/text (.closest input "label")) (.-checked input)])))))
+                       (is (= [["Language model" []]
+                               ["Dictation" []]
+                               ["Search by meaning" [["Model" "near"] ["Address" "http://vectors:8080/v1"]]]
+                               [nil []]]
+                              (cards el))))
+                     (testing "offer a way back for what was changed here, and for nothing else"
+                       (is (= ["Address: use the configured value" "Clean up: use the configured value"] (ways-back el))))
+                     (testing "say whether it answers"
+                       (is (re-find #"Does not answer.*Dictation.*Answers.*Refuses the key" (stage/text el))))
+                     (testing "lead to how to change it"
+                       (is (= ["How to change these"] (mapv stage/text (stage/all el "a"))))))
+                   all-off
+                   (fn [el]
+                     (testing "say that a model is off, and no more"
+                       (is (= [["Language model" []] ["Dictation" []] ["Search by meaning" []] [nil []]] (cards el)))
+                       (is (= 3 (count (re-seq #"Off" (stage/text el))))))
+                     (testing "have no Ask where it cannot work"
+                       (is (= ["Clean up" "New pages"] (mapv stage/text (stage/all el "label:has(input)")))))))
+                 (.then #(drawn-with
+                           view/sign-in
+                           set-up
+                           (fn [el]
+                             (testing "say how people get in"
+                               (is (= [["Single sign-on" [["Provider" "https://idp.example.com"] ["New people" "Get an account"]]]
+                                       ["Directory" [["Kind" "LDAP"] ["Address" "ldap://people:3890"]]]
+                                       [nil []]]
+                                      (cards el)))))
+                           (assoc-in set-up [:setup :single-sign-on :sign-up] false)
+                           (fn [el]
+                             (testing "say when single sign-on is not enough to get an account"
+                               (is (= ["New people" "Need an invite"] (get-in (cards el) [0 1 1])))))
+                           all-off
+                           (fn [el]
+                             (is (= [["Single sign-on" []] ["Directory" []] [nil []]] (cards el)))
+                             (is (= 2 (count (re-seq #"Off" (stage/text el))))))))
+                 (.then #(drawn-with
+                           view/storage
+                           set-up
+                           (fn [el]
+                             (testing "say where notes and files are, and where mail goes out"
+                               (is (= [["Notes" [["Fluree" "http://fluree:8090"] ["Ledger" "first"] ["Encrypted" "Yes"]]]
+                                       ["Files" [["Kept in" "S3"] ["Address" "http://garage:3900"] ["Bucket" "assets"] ["Largest file" "7 MB"]]]
+                                       ["Email" []]
+                                       [nil []]]
+                                      (cards el)))
+                               (is (= [["Server" "smtp://mail:587" ""] ["Sender" "athens@example.com" ""] ["Username" "a" ""] ["Password" "" "Set"]
+                                       ["Athens address" "https://athens.example.com" ""]]
+                                      (fields el)))
+                               (is (= ["Password: use the configured value"] (ways-back el)))))
+                           all-off
+                           (fn [el]
+                             (testing "leave out what there is not"
+                               (is (= [["Notes" [["Fluree" "In memory only"] ["Encrypted" "No"]]]
+                                       ["Files" [["Kept in" "The server's disk"] ["Largest file" "25 MB"]]]
+                                       ["Email" []]
+                                       [nil []]]
+                                      (cards el)))
+                               (is (= 1 (count (re-seq #"Off" (stage/text el))))))))))))))
+
+
+(defn- type!
+  "Types into field `n` and presses Enter."
+  [el n text]
+  (let [field (nth (stage/all el "input:not([type=checkbox])") n)]
+    (-> (stage/set!* field text)
+        (.then #(do (.dispatchEvent field (js/KeyboardEvent. "keydown" #js {:key "Enter" :bubbles true}))
+                    (stage/tick))))))
+
+
+(defn- changed-to
+  "What the last change of the setup asked for."
+  []
+  (last (keep (fn [[method path body]] (when (= [:patch "/admin/instance/setup"] [method path]) body)) (stage/request))))
+
+
+(deftest changing-the-setup
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (-> (stage/drawn
+                   [view/models]
+                   (fn [el]
+                     (-> (stage/answer! "/admin/instance" set-up)
+                         (.then #(reduce (fn [p [n text body]]
+                                           (.then p (fn []
+                                                      (.then (type! el n text)
+                                                             (fn []
+                                                               (testing "sends each field by itself, under its service"
+                                                                 (is (= body (changed-to)))))))))
+                                         (js/Promise.resolve)
+                                         [[0 "http://new/v1" {:language-model {:address "http://new/v1"}}]
+                                          [1 "small" {:language-model {:model "small"}}]
+                                          [2 "hunter2" {:language-model {:key "hunter2"}}]
+                                          [3 "http://other/v1" {:transcription {:address "http://other/v1"}}]
+                                          [4 "nose" {:transcription {:model "nose"}}]
+                                          [5 "hunter3" {:transcription {:key "hunter3"}}]]))
+                         (.then #(flip! el 0))
+                         (.then #(is (= {:language-model {:ask false}} (changed-to))))
+                         (.then #(some-> (first (stage/all el "button")) .click))
+                         (.then stage/tick)
+                         (.then #(testing "goes back to the configuration with nil"
+                                   (is (= {:language-model {:address nil}} (changed-to)))))
+                         (.then #(stage/refuse! "/admin/instance/setup" "No such address."))
+                         (.then #(testing "says why the server refused, once"
+                                   (is (stage/own? {:service :language-model :detail "No such address."} "server-settings"))
+                                   (is (= ["No such address."] (mapv stage/text (stage/all el "[role=alert]"))))))
+                         (.then #(flip! el 1))
+                         (.then #(is (= [] (stage/all el "[role=alert]"))))
+                         (.then #(stage/answer! "/admin/instance/setup"
+                                                (assoc-in (:setup set-up) [:language-model :text-cleanup] false)))
+                         (.then #(testing "shows what the server answers, and asks what answers and what there is now"
+                                   (is (false? (.-checked (nth (stage/all el "input[type=checkbox]") 1))))
+                                   (is (= [[:get "/admin/instance" nil] [:get "/auth/session" nil]] (take-last 2 (stage/request))))))
+                         (.then #(stage/answer! "/auth/session" {:user stage/ada :transcription-enabled true}))
+                         (.then #(testing "so that this browser offers what there is"
+                                   (is (session/can? @rf-db/app-db :dictation)))))))
+                 (.then #(stage/drawn
+                           [view/storage]
+                           (fn [el]
+                             (-> (stage/answer! "/admin/instance" all-off)
+                                 (.then (fn [] (type! el 1 "a@example.com")))
+                                 (.then (fn [] (is (= {:email {:sender "a@example.com"}} (changed-to)))))
+                                 (.then (fn [] (type! el 0 "smtp://mail:587")))
+                                 (.then (fn []
+                                          (testing "sends no address of Athens that is not https"
+                                            (is (= {:email {:address "smtp://mail:587"}} (changed-to)))))))))))))))

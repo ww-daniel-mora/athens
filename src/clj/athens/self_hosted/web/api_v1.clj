@@ -8,12 +8,12 @@
   does for all of the server."
   (:require
     [athens.common.utils :as utils]
-    [athens.lib.ai-service.core             :as ai-service]
     [athens.lib.links.core :as links]
     [athens.lib.mcp-client.core             :as mcp-client]
     [athens.lib.problem.core                :as problem]
     [athens.self-hosted.graph-api           :as graph-api]
     [athens.self-hosted.near                :as near]
+    [athens.self-hosted.setup               :as setup]
     [athens.self-hosted.tracing             :as tracing]
     [athens.self-hosted.web.api-v1.actor    :as actor]
     [athens.self-hosted.web.api-v1.admin    :as v1-admin]
@@ -308,8 +308,7 @@
   [datascript op-log config asset-store secure-store invitation-mailer {:keys [read-access-token meaning blocks-of erase-deleted! rename!]}]
   (let [graph (:graph (:connection op-log))
         api (graph-api/new-graph-api datascript op-log asset-store meaning)
-        {:keys [text-cleanup? page-suggestions? ask? mcp-url] :as settings} (-> config :config :language-model)
-        language-model (ai-service/service settings)]
+        service (setup/current-services (:config config) secure-store)]
     (ring/router
       [;; Without an account: how to use the API is no secret.
        ["/api/v1"
@@ -461,10 +460,10 @@
                           (or (-> config :config :assets :max-upload-bytes)
                               web.assets/default-max-upload-bytes))
         (v1-mentions/routes api)
-        (v1-suggested-pages/routes api (when page-suggestions? language-model))
-        (v1-rewrites/routes (when text-cleanup? language-model))
-        (v1-answers/routes api secure-store graph (when ask? language-model) (mcp-client/server mcp-url))
-        (v1-transcriptions/routes (ai-service/service (-> config :config :transcription)))]])))
+        (v1-suggested-pages/routes api #(service :language-model :page-suggestions?))
+        (v1-rewrites/routes #(service :language-model :text-cleanup?))
+        (v1-answers/routes api secure-store graph #(service :language-model :ask?) (mcp-client/server (-> config :config :language-model :mcp-url)))
+        (v1-transcriptions/routes #(service :transcription))]])))
 
 
 (defn of-account?

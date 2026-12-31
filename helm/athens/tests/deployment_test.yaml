@@ -35,6 +35,11 @@ tests:
     set: {assets.backend: s3}
     asserts:
       - failedTemplate: {errorMessage: assets.s3.existingSecret is required when assets.backend is s3}
+  - it: knows its own address without a mail server, for one that an admin sets up later
+    set: {smtp.publicUrl: 'https://a'}
+    asserts:
+      - contains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_PUBLIC_URL, value: 'https://a'}}
+      - notContains: {path: 'spec.template.spec.containers[0].env', content: {name: ATHENS_SMTP_ADDRESS}, any: true}
   - it: mounts the mail password as a file
     set: {smtp.enabled: true, smtp.publicUrl: 'https://a', smtp.address: 'smtp://b', smtp.sender: c, smtp.username: d, smtp.existingSecret: mail}
     asserts:

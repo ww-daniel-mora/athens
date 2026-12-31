@@ -480,6 +480,9 @@
           "oidcEnabled" : {
             "type" : "boolean"
           },
+          "setup" : {
+            "$ref" : "#/components/schemas/Setup"
+          },
           "smtpEnabled" : {
             "type" : "boolean"
           },
@@ -490,7 +493,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "version", "oidcEnabled", "smtpEnabled", "assetsBackend", "uploadLimitBytes", "metricsEnabled", "health", "aiServices" ],
+        "required" : [ "version", "oidcEnabled", "smtpEnabled", "assetsBackend", "uploadLimitBytes", "metricsEnabled", "health", "aiServices", "setup" ],
         "type" : "object"
       },
       "Invite" : {
@@ -1389,6 +1392,259 @@
         "required" : [ "user", "instanceFeatures", "oidcEnabled", "groupsEnabled", "directoryEnabled", "signUpEnabled", "smtpEnabled", "transcriptionEnabled", "searchByMeaningEnabled", "textCleanupEnabled", "pageSuggestionsEnabled", "ask" ],
         "type" : "object"
       },
+      "Setup" : {
+        "description" : "The configuration of the server, with what an admin changed. Null for what is off or not set. Never holds a password, a key or a token.",
+        "properties" : {
+          "directory" : {
+            "description" : "What says who has an account and what groups there are.",
+            "oneOf" : [ {
+              "properties" : {
+                "address" : {
+                  "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                  "oneOf" : [ {
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "kind" : {
+                  "enum" : [ "scim", "ldap" ],
+                  "type" : "string"
+                }
+              },
+              "required" : [ "kind", "address" ],
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "email" : {
+            "description" : "For invites. It is off until it has an address, a sender and a public address.",
+            "properties" : {
+              "address" : {
+                "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "changed" : {
+                "description" : "What an admin changed here. The rest is as the configuration of the server says.",
+                "items" : {
+                  "enum" : [ "address", "sender", "publicUrl", "username", "password" ],
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
+              "hasPassword" : {
+                "type" : "boolean"
+              },
+              "publicUrl" : {
+                "description" : "Where people reach Athens. A link in an email starts with it.",
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "sender" : {
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "username" : {
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "address", "sender", "publicUrl", "username", "hasPassword", "changed" ],
+            "type" : "object"
+          },
+          "embeddings" : {
+            "description" : "For the search by meaning.",
+            "oneOf" : [ {
+              "properties" : {
+                "address" : {
+                  "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                  "oneOf" : [ {
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "model" : {
+                  "type" : "string"
+                }
+              },
+              "required" : [ "model", "address" ],
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "encrypted" : {
+            "description" : "Whether Athens encrypts what it keeps on its disk.",
+            "type" : "boolean"
+          },
+          "files" : {
+            "description" : "Where they are, when they are in S3.",
+            "properties" : {
+              "address" : {
+                "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "bucket" : {
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "address", "bucket" ],
+            "type" : "object"
+          },
+          "languageModel" : {
+            "properties" : {
+              "address" : {
+                "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "ask" : {
+                "description" : "Whether it answers questions. Null without Athens' own MCP server, which it needs for that.",
+                "oneOf" : [ {
+                  "type" : "boolean"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "changed" : {
+                "description" : "What an admin changed here. The rest is as the configuration of the server says.",
+                "items" : {
+                  "enum" : [ "address", "model", "key", "textCleanup", "pageSuggestions", "ask" ],
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
+              "hasKey" : {
+                "description" : "Whether Athens sends it a key.",
+                "type" : "boolean"
+              },
+              "model" : {
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "pageSuggestions" : {
+                "description" : "Whether it suggests new pages after a dictation.",
+                "type" : "boolean"
+              },
+              "textCleanup" : {
+                "description" : "Whether it cleans up and summarizes texts.",
+                "type" : "boolean"
+              }
+            },
+            "required" : [ "model", "address", "hasKey", "textCleanup", "pageSuggestions", "ask", "changed" ],
+            "type" : "object"
+          },
+          "notes" : {
+            "description" : "The Fluree server with the graphs. Null when they are only in memory.",
+            "oneOf" : [ {
+              "properties" : {
+                "address" : {
+                  "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                  "oneOf" : [ {
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "ledger" : {
+                  "description" : "That of the first graph.",
+                  "type" : "string"
+                }
+              },
+              "required" : [ "address", "ledger" ],
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "singleSignOn" : {
+            "oneOf" : [ {
+              "properties" : {
+                "address" : {
+                  "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                  "oneOf" : [ {
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
+                "signUp" : {
+                  "description" : "Whether everyone whom it lets in gets an account.",
+                  "type" : "boolean"
+                }
+              },
+              "required" : [ "address", "signUp" ],
+              "type" : "object"
+            }, {
+              "type" : "null"
+            } ]
+          },
+          "transcription" : {
+            "properties" : {
+              "address" : {
+                "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "changed" : {
+                "description" : "What an admin changed here. The rest is as the configuration of the server says.",
+                "items" : {
+                  "enum" : [ "address", "model", "key" ],
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
+              "hasKey" : {
+                "description" : "Whether Athens sends it a key.",
+                "type" : "boolean"
+              },
+              "model" : {
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "model", "address", "hasKey", "changed" ],
+            "type" : "object"
+          }
+        },
+        "required" : [ "languageModel", "transcription", "embeddings", "singleSignOn", "directory", "email", "files", "notes", "encrypted" ],
+        "type" : "object"
+      },
       "SuggestedPages" : {
         "properties" : {
           "pages" : {
@@ -2096,6 +2352,231 @@
           "session" : [ ]
         } ],
         "summary" : "How this Athens is set up, and whether it works. For an admin",
+        "tags" : [ "Server" ]
+      }
+    },
+    "/api/v1/admin/instance/setup" : {
+      "patch" : {
+        "description" : "Counts at once, and wins over the configuration of the server. Null takes a change back. What you leave out stays as it is, but a key, a user name and a password go when the address changes, as they are for one address.",
+        "operationId" : "changeSetup",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "email" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "address" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "password" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "publicUrl" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "sender" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "username" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "languageModel" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "address" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "ask" : {
+                        "oneOf" : [ {
+                          "type" : "boolean"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "key" : {
+                        "description" : "For a service that asks for one.",
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "model" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "pageSuggestions" : {
+                        "oneOf" : [ {
+                          "type" : "boolean"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "textCleanup" : {
+                        "oneOf" : [ {
+                          "type" : "boolean"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "type" : "object"
+                  },
+                  "transcription" : {
+                    "additionalProperties" : false,
+                    "properties" : {
+                      "address" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "key" : {
+                        "description" : "For a service that asks for one.",
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "model" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      }
+                    },
+                    "type" : "object"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Setup"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Change how this Athens is set up. For an admin",
         "tags" : [ "Server" ]
       }
     },

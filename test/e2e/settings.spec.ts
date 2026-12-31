@@ -1,7 +1,7 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, isNarrow } from './utils';
-import { chooseInAccountMenu, openSettings } from './state-utils';
+import { chooseInAccountMenu, goToSection, openSettings } from './state-utils';
 
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 const section = (page: Page, name: string) => settings(page).getByRole('region', { name });
@@ -67,4 +67,46 @@ test('what your agents may do is saved at once, and says so', async ({ page }) =
     await page.unroute('**/api/v1/graphs/*/agents');
     await access.selectOption('Read and write');
     await expect(saved).toBeVisible();
+});
+
+test('an admin sees how the server is set up', async ({ page }) => {
+    await bootWithFeatures(page);
+    await chooseInAccountMenu(page, /^Settings/);
+    const search = settings(page).getByRole('searchbox', { name: 'Search settings' });
+    await search.fill('language model');
+    await settings(page).getByRole('navigation').getByRole('button', { name: /^AI models/ }).click();
+    await expect(section(page, 'AI models').getByRole('heading', { name: 'Language model' })).toBeVisible();
+    await expect(section(page, 'AI models').getByText('Off', { exact: true })).toHaveCount(3);
+    if (isNarrow(page)) {
+        await settings(page).getByRole('button', { name: 'All settings' }).click();
+    }
+    await search.fill('');
+    await goToSection(page, 'Storage and email');
+    await expect(section(page, 'Storage and email').getByText('25 MB')).toBeVisible();
+});
+
+test('an admin changes how the server is set up, and goes back', async ({ page }) => {
+    await bootWithFeatures(page);
+    await openSettings(page, 'Storage and email');
+    const email = section(page, 'Storage and email');
+    const sender = email.getByLabel('Sender', { exact: true });
+    const wayBack = email.getByRole('button', { name: 'Sender: use the configured value' });
+    await expect(sender).toHaveValue('');
+
+    await sender.fill('nobody');
+    await sender.press('Enter');
+    await expect(email.getByRole('alert')).toHaveText('The sender has to be an email address.');
+    await expect(settings(page).getByText('Not saved', { exact: true })).toBeVisible();
+
+    await sender.fill('athens@example.com');
+    await sender.press('Enter');
+    await expect(wayBack).toBeVisible();
+    await expect(settings(page).getByText('Saved', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await openSettings(page, 'Storage and email');
+    await expect(sender).toHaveValue('athens@example.com');
+    await wayBack.click();
+    await expect(wayBack).toHaveCount(0);
+    await expect(sender).toHaveValue('');
 });
