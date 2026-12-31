@@ -5,7 +5,7 @@ import {
     saveLastBlockAndEnter, indentLastBlock, waitForRemoteIdle, deleteCurrentPage, searchRow,
 } from './utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from './types-utils';
-import { chooseInAccountMenu, chooseOption, leftDrawer, openLeftSidebar, openSettings, sidewaysScrollers, visit, visitPage, waitForStableLayout } from './state-utils';
+import { chooseInMenu, chooseOption, menuPanel, openMenu, openSettings, sidewaysScrollers, visit, visitPage, waitForStableLayout } from './state-utils';
 
 // On every route and state below, on a touch screen:
 //   scroll    nothing scrolls sideways that is not meant to
@@ -267,7 +267,7 @@ const states: State[] = [
         name: 'settings',
         open: async page => {
             await visit(page, '/pages');
-            await chooseInAccountMenu(page, /^Settings/);
+            await chooseInMenu(page, 'Settings');
             const dialog = page.getByRole('dialog', { name: 'Settings' });
             await expect(dialog.getByRole('searchbox')).toBeVisible();
             return [dialog];
@@ -282,23 +282,20 @@ const states: State[] = [
         },
     })),
     {
-        name: 'left drawer open',
+        name: 'menu open',
         open: async page => {
             await visitPage(page, NESTED_PAGE);
-            await openLeftSidebar(page);
-            await expect(searchRow(page)).toBeVisible();
+            await openMenu(page);
             await expect(page.locator('.pinned-query').first()).toBeVisible();
-            return [leftDrawer(page)];
+            return [menuPanel(page)];
         },
     },
     {
-        name: 'right drawer open',
+        name: 'kept page open',
         open: async page => {
             await visitPage(page, NESTED_PAGE);
-            // Opening a page in the sidebar also opens the drawer, and gives
-            // it content.
             await page.getByRole('button', { name: 'Page menu' }).first().click();
-            await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+            await page.getByRole('menuitem', { name: 'Keep open' }).click();
             const drawer = page.locator('#right-sidebar');
             await expect(drawer.getByText('grandchild block').first()).toBeVisible();
             return [drawer];
@@ -306,7 +303,7 @@ const states: State[] = [
         // The open sidebar is saved on the user's page.
         close: async page => {
             const drawer = page.locator('#right-sidebar');
-            await drawer.getByRole('button', { name: 'Remove from sidebar' }).click();
+            await drawer.getByRole('button', { name: 'Remove', exact: true }).click();
             await expect(drawer.getByText('grandchild block')).toHaveCount(0);
             await waitForRemoteIdle(page);
         },
@@ -315,7 +312,6 @@ const states: State[] = [
         name: 'search open',
         open: async page => {
             await visitPage(page, NESTED_PAGE);
-            await openLeftSidebar(page);
             await searchRow(page).click();
             await page.locator(athenaInputFieldLocator).fill('mobile-invariants');
             const dialog = page.getByRole('dialog', { name: 'Find or create a page' });
@@ -328,7 +324,7 @@ const states: State[] = [
         open: async page => {
             await visitPage(page, NESTED_PAGE);
             await page.getByRole('button', { name: /^Notifications/ }).click();
-            // Full screen below md, a popover from there up.
+            // A sheet below md, a popover from there up.
             const dialog = page.getByRole('dialog').filter({ hasText: 'Notifications' });
             await expect(dialog).toBeVisible();
             return [dialog];
@@ -338,7 +334,7 @@ const states: State[] = [
         name: 'help open',
         open: async page => {
             await visitPage(page, NESTED_PAGE);
-            await chooseInAccountMenu(page, /^Help/);
+            await chooseInMenu(page, 'Help');
             const dialog = page.getByRole('dialog').filter({ hasText: 'Help' });
             await expect(dialog).toBeVisible();
             return [dialog];

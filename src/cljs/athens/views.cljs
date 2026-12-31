@@ -33,6 +33,7 @@
     [athens.views.app-toolbar           :as app-toolbar]
     [athens.views.athena                :refer [athena-component]]
     [athens.views.left-sidebar.core     :as left-sidebar]
+    [athens.views.main-menu             :as main-menu]
     [athens.views.menu-parts            :as menu-parts]
     [athens.views.pages.settings        :as settings]
     [re-frame.core                      :as rf]))
@@ -42,14 +43,13 @@
 
 (def ^:private handed-parts
   "The parts of the menus that are views of features, for `menu-parts`."
-  {:graph         (fn [_shape] [graphs.view/switcher {:on-settings #(rf/dispatch [:settings/open :people])}])
-   :notifications (fn [shape] [notifications.view/button (if (= :row shape) :menu shape)])})
+  {:notifications (fn [shape] [notifications.view/button (if (= :row shape) :menu shape)])})
 
 
 (defn- accounts
   []
   [members.view/card {:graph     (graphs/here)
-                      :on-invite #(rf/dispatch [:settings/open :people])}])
+                      :on-invite #(rf/dispatch [:settings/show-section :people])}])
 
 
 (defn main
@@ -71,32 +71,14 @@
           [ToastContainer]
           [:> ContextMenuProvider
            [:> LayoutProvider {:rightSidebarWidth (right-sidebar/width)
-                               ;; A stable string identity for the current
-                               ;; route - closes the mobile drawer on
-                               ;; navigation (see useLayoutState.tsx), the
-                               ;; same standard nav-drawer UX every mobile
-                               ;; app uses. Without this, opening the
-                               ;; drawer to search-and-create a page (the
-                               ;; search box lives inside it) left it open
-                               ;; as a persistent overlay afterward -
-                               ;; confirmed live, this is what
-                               ;; playwright.mobile.config.ts's own pilot
-                               ;; run was actually hitting, not a fresh bug.
-                               ;; :path, not (str @current-route)/(pr-str
-                               ;; @current-route) - confirmed live that
-                               ;; plain `str` on a reitit.core.Match record
-                               ;; calls the default Object.toString, not
-                               ;; CLJS's pr-str print protocol, producing
-                               ;; the literal "[object Object]" for every
-                               ;; route - a dependency that never actually
-                               ;; changes never re-fires the close effect.
-                               ;; :path is already the real, distinct URL
-                               ;; path string this route resolves to.
+                               ;; What covers the page closes when this
+                               ;; changes. `str` of the route itself is
+                               ;; "[object Object]" for every route.
                                :currentRouteKey (:path @current-route)
-                               ;; Below md the sidebar is a drawer, and the layout
-                               ;; opens it when this turns true or an item is
-                               ;; added: whoever opens one need not know the width
-                               ;; of the screen.
+                               ;; Below md it is a card, and the layout shows it
+                               ;; when this turns true or an item is added:
+                               ;; whoever opens one need not know the width of the
+                               ;; screen.
                                :isRightSidebarPersistedOpen (right-sidebar/open?)
                                :rightSidebarItemCount (right-sidebar/saved-count)
                                :hasLeftMenu (boolean (some #(= :left (val %)) (themes/layout)))
@@ -168,8 +150,12 @@
                           [pages/view])
                         [comments.view/rail]]
                        [right-sidebar.view/right-sidebar pages/panel]]]
-                     [notifications.view/panel]
-                     [bottom-bar.view/bottom-bar (when (menu-parts/bar?) #(menu-parts/bar-parts handed-parts))]
+                     [bottom-bar.view/bottom-bar
+                      {:parts (when (menu-parts/bar?) #(menu-parts/bar-parts handed-parts))
+                       :graph main-menu/here
+                       ;; The bar has the rest.
+                       :menu  (fn [] [menu-parts/menu #{:map :pages :shortcuts :tasks} false])
+                       :notifications (fn [] [notifications.view/panel])}]
                      [dictation.view/bar]
                      [link-offers.view/card]
                      (when @settings-open?

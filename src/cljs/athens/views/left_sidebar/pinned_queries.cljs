@@ -1,7 +1,8 @@
 (ns athens.views.left-sidebar.pinned-queries
-  "Pinned queries (ADR-0008): every query pinned to the sidebar gets a section
-  here with its rows, a count and an empty state."
+  "Pinned queries (ADR-0008): every query pinned to the menu gets a section
+  here with its rows and a count."
   (:require
+    ["/components/MainMenu/MenuList" :refer [MenuList]]
     ["/components/Widget/Widget" :refer [Widget WidgetBody WidgetHeader WidgetTitle WidgetToggle]]
     ["@chakra-ui/react"          :refer [HStack Link Text VStack]]
     [athens.features.graph.core  :as graph]
@@ -12,7 +13,8 @@
     [athens.views.left-sidebar.subs :as left-sidebar-subs]
     [athens.views.loading        :as loading]
     [clojure.string              :as str]
-    [re-frame.core               :as rf]))
+    [re-frame.core               :as rf]
+    [reagent.core                :as r]))
 
 
 (def ^:private max-rows 20)
@@ -80,3 +82,31 @@
          (for [uid pinned]
            ^{:key uid}
            [pinned-query-section uid]))])))
+
+
+;; So that they leave room for what is under them.
+(def ^:private most-at-first 3)
+
+
+(defn- section-in-menu
+  [query-uid]
+  (r/with-let [unfolded? (r/atom false)]
+              (let [{:keys [rows on-its-way]} (queries/results query-uid)]
+                [:> MenuList {:className  "pinned-query"
+                              :title      (section-title query-uid (:block/string (graph/block query-uid)))
+                              :count      (when-not on-its-way (count rows))
+                              :isLonger   (< most-at-first (count rows))
+                              :isUnfolded @unfolded?
+                              :onToggle   #(swap! unfolded? not)}
+                 [:> VStack {:align "stretch" :gap 0 :px 2}
+                  (for [row (take (if @unfolded? max-rows most-at-first) rows)]
+                    ^{:key (get row ":block/uid")}
+                    [result-row row])]])))
+
+
+(defn in-menu
+  "The pinned queries in the menu: the first rows of each, and more once it is unfolded."
+  []
+  [:div {:style {:minWidth 0}}
+   (for [uid (queries/pinned)]
+     ^{:key uid} [section-in-menu uid])])

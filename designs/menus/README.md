@@ -6,6 +6,8 @@ Direction 1, "Nameplate", is chosen, as the default of several themes. The menus
 
 Built differently: "Edit appearance" is gone, because it only opened Settings. The line under the name also says when the connection is lost.
 
+Since [ADR 34](../../docs/adr/0034-one-door-to-everything-that-is-not-writing.md), the menu at your name, the menu of the graph and the bar with its "…" are one menu behind the name of the graph. `one-door-phone.png` and `one-door-computer.png` are the drawings of it.
+
 Drawings, not built, not tested with anyone. Pictures: `three-directions.png`, then `recommended-computer.png`, `recommended-computer-2.png`, `recommended-phone.png`, `where-things-go.png`.
 
 ## A. Why it feels like two apps

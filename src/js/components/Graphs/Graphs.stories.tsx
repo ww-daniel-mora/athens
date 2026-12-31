@@ -8,10 +8,9 @@ import { GraphForm } from './GraphForm';
 import { GraphGroups } from './GraphGroups';
 import { GraphLook } from './GraphLook';
 import { GraphInvite, GraphPeople, GraphPerson } from './GraphPeople';
-import { Graph, GraphSwitcher } from './GraphSwitcher';
 import { GraphColor, GraphTile } from './GraphTile';
 
-const meta = preview.meta({ component: GraphSwitcher });
+const meta = preview.meta({ component: GraphForm });
 
 const COLORS: GraphColor[] = ['blue', 'purple', 'green', 'red', 'teal', 'brown'];
 const GRAPHS: Graph[] = [
@@ -20,37 +19,11 @@ const GRAPHS: Graph[] = [
   { uid: 'c', name: 'The very long name of a graph about gardens and houses', color: 'green', people: 'You and Ann', address: '/g/c/', 'here?': false },
 ];
 
-const onLook = fn();
-const onOpen = fn();
-const onNew = fn();
-const onSettings = fn();
-const onCopyLink = fn();
 const onMake = fn();
 const onClose = fn();
 
 export const Tiles = meta.story({
   render: () => <Flex gap={2}>{COLORS.map(color => <GraphTile key={color} name={color} color={color} />)}</Flex>,
-});
-
-export const Switcher = meta.story({
-  render: () => <GraphSwitcher graphs={GRAPHS} onLook={onLook} onOpen={onOpen} onNew={onNew} onCopyLink={onCopyLink} onSettings={onSettings} />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /^Graph: ?Athens/ }));
-    const rows = await screen.findAllByRole('menuitem');
-    await expect(rows).toHaveLength(6);
-    await expect(onLook).toHaveBeenCalled();
-    await expect(rows[0]).toHaveAttribute('aria-current', 'true');
-    await userEvent.click(screen.getByRole('menuitem', { name: /Diary/ }));
-    await expect(onOpen).toHaveBeenCalledWith('/g/b/');
-  },
-});
-
-export const SwitcherOpen = meta.story({
-  render: () => <GraphSwitcher graphs={GRAPHS} onLook={onLook} onOpen={onOpen} onNew={onNew} onCopyLink={onCopyLink} onSettings={onSettings} />,
-  play: async ({ canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole('button', { name: /^Graph: ?Athens/ }));
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Settings of Athens' })).toBeVisible());
-  },
 });
 
 export const NewGraph = meta.story({

@@ -109,10 +109,13 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 |---|---|---|
 | Editing bar: outdent, indent, undo, redo, `[[`, `/`, hide keyboard | coarse pointer, while a block is edited | an on-screen keyboard has no Tab, Ctrl or Escape |
 | Microphone in the editing bar, when the server has a speech service | coarse pointer, while a block is edited | the toolbar has none below `md`, and is out of reach |
-| Navigation bar: Today, Search, Dictate (when the server has a speech service), Notifications, Menu. Icons only; a button at its end or a swipe up shows their words, which a new device has from the start | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
-| Back closes what covers the page | below `md`, while a drawer, dialog or sheet is open | back is how a phone closes things |
+| Navigation bar: Today, Search, Dictate (when the server has a speech service), Notifications, and the button of the menu with the name of the graph. Icons only; their words show while a sheet is open and while one is held | below `md`, except while a block is edited with a coarse pointer | the top of a phone is out of a thumb's reach |
+| Back closes what covers the page | below `md`, while a dialog, a sheet or the card of the pages kept open is open | back is how a phone closes things |
 | A page opens to be read; a tap edits it | coarse pointer | a script cannot open the keyboard, and an open keyboard hides half the page |
-| Search, help, settings, notifications and the right sidebar fill the screen | below `md` | there is no room beside them |
+| Search, help and settings fill the screen | below `md` | there is no room beside them |
+| The menu and the notifications are a sheet on the navigation bar, which stays in use | below `md` | it opens where the finger is, and closes there |
+| The pages kept open are a card over the upper half of the page | below `md` | the page under it stays in use, also for writing |
+| A line at the top names the graph and the page once the title is scrolled away | below `md` | the title keeps the whole width, and the menu of the page stays in reach |
 | The graph's controls are below the graph | below `md` | on top they would cover much of it |
 | A swipe on a board comes to rest on a column | below `md` | one column fills the screen |
 | A query sentence has one field per line, and a property's name a line of its own | below `md` | side by side they do not fit |
@@ -128,7 +131,7 @@ Rule 2 asks for a reason for each control or behaviour that only a phone has.
 These hold on a desktop as well:
 
 - The list of all pages leaves out its date columns when the table is narrower
-  than 52rem, as in a window of 1024px with the left sidebar open. The page
+  than 52rem, as in a window of 1024px with the left menu open. The page
   titles would have no room beside them.
 - A query block's menu has "Delete query" when no blocks are under it.
 - The toolbar lets clicks through to the page wherever the page shows through it.

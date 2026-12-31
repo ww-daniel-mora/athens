@@ -1,5 +1,5 @@
 import { expect, Locator, Page } from '@playwright/test';
-import { isNarrow, leaveEditor, menuButtonLocator, waitForRemoteIdle, searchRow } from './utils';
+import { isNarrow, leaveEditor, menuButtonLocator, waitForRemoteIdle } from './utils';
 
 // Helpers for reaching a UI state, shared by mobile-invariants.spec.ts and
 // test/visual/surfaces.spec.ts.
@@ -33,38 +33,29 @@ export const visitPage = async (page: Page, title: string) => {
     await expect(page.locator('h1.page-title .block').first()).toHaveText(title);
 };
 
-// Below md the left sidebar is a drawer that starts closed; from md up it is
-// docked and may already be open, where the menu button would close it.
-export const openLeftSidebar = async (page: Page) => {
-    const search = searchRow(page);
+// What every menu has at its foot, wherever it opens.
+const foot = (page: Page) => page.locator('.menu-foot');
+
+/** Opens the menu: from its button, or at the left where a theme has it standing there. */
+export const openMenu = async (page: Page) => {
     await waitForStableLayout(page);
-    if (!await search.isVisible()) {
+    if (!await foot(page).isVisible()) {
         await leaveEditor(page);
         await page.locator(menuButtonLocator).first().click();
     }
-    await expect(search).toBeVisible();
+    await expect(foot(page)).toBeVisible();
+    await waitForStableLayout(page);
 };
 
-// Opens the menu at the person's name, at the foot of the left sidebar.
-export const openAccountMenu = async (page: Page) => {
-    await openLeftSidebar(page);
-    const account = page.getByTestId('account-menu');
-    // A theme can have it behind a button of its own.
-    const menu = page.locator('.parts-bar, .toolbar').getByRole('button', { name: 'Menu', exact: true });
-    await expect(account.or(menu).first()).toBeVisible();
-    if (!await account.isVisible()) await menu.click();
-    await account.click();
-    await expect(page.getByRole('menuitem', { name: 'Help' })).toBeVisible();
-};
-
-export const chooseInAccountMenu = async (page: Page, name: RegExp) => {
-    await openAccountMenu(page);
-    await page.getByRole('menuitem', { name }).or(page.getByRole('menuitemcheckbox', { name })).click();
+/** Presses a button at the foot of the menu, such as Settings. */
+export const chooseInMenu = async (page: Page, name: string) => {
+    await openMenu(page);
+    await foot(page).getByRole('button', { name, exact: true }).click();
 };
 
 /** Opens the settings, at the section with this title. */
 export const openSettings = async (page: Page, section: string) => {
-    await chooseInAccountMenu(page, /^Settings/);
+    await chooseInMenu(page, 'Settings');
     await goToSection(page, section);
 };
 
@@ -78,20 +69,16 @@ export const goToSection = async (page: Page, section: string) => {
     await expect(settings.getByRole('heading', { name: section, exact: true })).toBeVisible();
 };
 
-// Closes the left drawer by tapping the dimmed page beside it, so the page
-// behind can be used again. From md up the sidebar is docked: nothing to do.
-export const closeLeftDrawer = async (page: Page) => {
+// Closes the menu by tapping the page over it. From md up the menu of the default
+// theme stands beside the page: nothing to do.
+export const closeMenu = async (page: Page) => {
     if (!isNarrow(page)) return;
-    const { width, height } = page.viewportSize()!;
-    await page.touchscreen.tap(width - 10, height / 2);
-    await expect(searchRow(page)).toBeHidden();
+    await page.touchscreen.tap(page.viewportSize()!.width / 2, 10);
+    await expect(foot(page)).toBeHidden();
 };
 
-// The narrowest element that holds both ends of the left drawer.
-export const leftDrawer = (page: Page) => page.locator('div')
-    .filter({ has: searchRow(page) })
-    .filter({ has: page.getByTestId('account-menu') })
-    .last();
+/** The menu while it is open. */
+export const menuPanel = (page: Page) => page.locator(isNarrow(page) ? '.bar-sheet' : 'div:has(> footer .menu-foot)').last();
 
 // Opening a combobox does not always register on the first try (see
 // queries.spec.ts's selectComboboxOption), so retry the whole open-and-pick.

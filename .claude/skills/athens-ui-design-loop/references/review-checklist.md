@@ -6,7 +6,7 @@
 - Creation and editing
 - Saved/read-only state
 - Block reference and zoomed view
-- Left and right sidebars
+- The menu, standing open and behind its button, and what is kept open
 - Query table, board, or other aggregate view
 - Empty, loading, error, and permission states
 

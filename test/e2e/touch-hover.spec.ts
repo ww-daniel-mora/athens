@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, openCurrentPageInSidebar, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, openCurrentPageInSidebar, pin, saveLastBlockAndEnter, waitForRemoteIdle } from './utils';
 import { stamp } from './types-utils';
 import { visitPage, waitForStableLayout } from './state-utils';
 
@@ -32,16 +32,22 @@ const freshPage = async (page: Page, name: string, features: Record<string, bool
 };
 
 test('holding a toolbar button names it, and does not press it', async ({ page }) => {
-    await freshPage(page, 'hold toolbar');
-    const sidebar = page.locator('.toolbar').getByRole('button', { name: 'Show right sidebar' });
-    await hold(sidebar, tooltip(page, 'Show right sidebar'));
-    await expect(tooltip(page, 'Show right sidebar')).toBeVisible();
-    await expect(page.locator('#right-sidebar')).toHaveCount(0);
+    const title = await freshPage(page, 'hold toolbar');
+    await openCurrentPageInSidebar(page, title);
+    const sidebar = page.locator('#right-sidebar');
+    await pin(page).tap();
+    await expect(sidebar).toHaveCount(0);
+    await hold(pin(page), tooltip(page, /^Kept open, /));
+    await expect(tooltip(page, /^Kept open, /)).toBeVisible();
+    await expect(sidebar).toHaveCount(0);
     // The next touch puts the name away, and a tap still presses.
     await page.locator('h1.page-title').tap({ position: { x: 1, y: 1 } });
-    await expect(tooltip(page, 'Show right sidebar')).toBeHidden();
-    await sidebar.tap();
-    await expect(page.locator('#right-sidebar')).toBeVisible();
+    await expect(tooltip(page, /^Kept open, /)).toBeHidden();
+    await pin(page).tap();
+    await expect(sidebar).toBeVisible();
+    await sidebar.getByRole('button', { name: 'Remove', exact: true }).tap();
+    await expect(sidebar).toHaveCount(0);
+    await waitForRemoteIdle(page);
 });
 
 test('a right sidebar item\'s buttons say what they do', async ({ page }) => {
@@ -51,11 +57,11 @@ test('a right sidebar item\'s buttons say what they do', async ({ page }) => {
     const item = sidebar.locator('.sidebar-item-header').filter({ hasText: title });
     await expect(item).toBeVisible();
     await waitForStableLayout(page);
-    for (const name of ['Open in main view', 'Remove from sidebar']) {
+    for (const name of ['Open in main view', 'Remove']) {
         await hold(item.getByRole('button', { name }), tooltip(page, name));
         await expect(item).toBeVisible();
     }
-    await item.getByRole('button', { name: 'Remove from sidebar' }).tap();
+    await item.getByRole('button', { name: 'Remove', exact: true }).tap();
     await expect(item).toHaveCount(0);
     await waitForRemoteIdle(page);
 });
@@ -112,10 +118,13 @@ test.describe('with a mouse', () => {
     test.use({ hasTouch: false });
 
     test('hovering still names a toolbar button', async ({ page }) => {
-        await freshPage(page, 'hover toolbar');
-        await page.locator('.toolbar').getByRole('button', { name: 'Show right sidebar' }).hover();
-        await expect(tooltip(page, 'Show right sidebar')).toBeVisible();
+        const title = await freshPage(page, 'hover toolbar');
+        await openCurrentPageInSidebar(page, title);
+        await pin(page).hover();
+        await expect(tooltip(page, /^Kept open, /)).toBeVisible();
         await page.mouse.move(0, 300);
-        await expect(tooltip(page, 'Show right sidebar')).toBeHidden();
+        await expect(tooltip(page, /^Kept open, /)).toBeHidden();
+        await page.locator('#right-sidebar').getByRole('button', { name: 'Remove', exact: true }).click();
+        await waitForRemoteIdle(page);
     });
 });

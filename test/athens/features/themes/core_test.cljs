@@ -118,7 +118,7 @@
 
 (def ^:private side-menu
   {:graph :left :find :left :days :left :pages :left :map :left :notifications :left
-   :shortcuts :left :tasks :left :account :left :tools :top :dictate :top :references :below})
+   :shortcuts :left :tasks :left :tools :top :dictate :top :references :below})
 
 
 (deftest where-the-parts-are
@@ -136,13 +136,15 @@
   (testing "has no left menu for the graph alone"
     (themes/choose! "index")
     (is (= {:graph :top :find :top :days :top :pages :top :map :top :notifications :top
-            :shortcuts :second :tasks :second :account :top :tools :top :dictate :top :references :below}
+            :shortcuts :second :tasks :second :tools :top :dictate :top :references :below}
            (themes/layout)))
-    (let [away (for [part ["find" "days" "pages" "map" "notifications" "shortcuts" "tasks" "account"]]
+    (let [away (for [part ["find" "days" "pages" "map" "notifications" "shortcuts" "tasks"]]
                  (str "--athens-place-" part ": menu;"))]
       (is (nil? (themes/add! (apply named "Mine" away) "mine.css")))
-      (is (= {:graph :top :find :menu :days :menu :pages :menu :map :menu :notifications :menu
-              :shortcuts :menu :tasks :menu :account :menu :tools :top :dictate :top :references :below}
+      (is (= {:graph :top :find :menu :days :menu :pages :menu :map :menu
+              ;; What is new keeps a button of its own.
+              :notifications :top
+              :shortcuts :menu :tasks :menu :tools :top :dictate :top :references :below}
              (themes/layout)))))
 
   (testing "is refused when a place does not exist, when it would hide the microphone, and in the dark mode only"

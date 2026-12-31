@@ -7,13 +7,11 @@ import { Flex, ButtonGroup, Button, Text, IconButton, Box, Collapsible, VStack, 
 import { useBackCloses } from '../hooks/useBackCloses';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
 
-/** Right Sidebar */
-
-
+/** The pages and blocks that are kept open beside the page. */
 interface RightSidebarProps extends BoxProps {
   isOpen: boolean;
   onResize: (size: number) => void;
-  /** Closes the docked sidebar. */
+  /** Closes the docked panel. */
   onClose: () => void;
   rightSidebarWidth: number;
 }
@@ -25,20 +23,18 @@ export const RightSidebar = (props: RightSidebarProps) => {
     isResizingLayout,
     unsavedRightSidebarWidth,
     isNarrowViewport,
-    mobileRightDrawerOpen,
-    setMobileRightDrawerOpen
+    isKeptOpen,
+    setKeptOpen
   } = React.useContext(LayoutContext);
 
-  // Same split as MainSidebar.tsx: the ephemeral mobile drawer state on a
-  // narrow viewport, the persisted cross-device preference otherwise - see
-  // doc/adr/0028-mobile-responsive-web.md.
-  const isOpen = isNarrowViewport ? mobileRightDrawerOpen : isPersistedOpen;
-  useBackCloses(mobileRightDrawerOpen, () => setMobileRightDrawerOpen(false));
+  // On a narrow screen it is a card that hangs from the line at the top, and the page under
+  // it stays in use, also for writing. Only the panel of a wide screen keeps whether it is open.
+  const isOpen = isNarrowViewport ? isKeptOpen : isPersistedOpen;
+  useBackCloses(isKeptOpen, () => setKeptOpen(false));
 
-  // The saved width is a share of a desktop window. On a phone that is too
-  // narrow to read, so the drawer covers the page.
+  // The saved width is a share of a desktop window.
   const width = isNarrowViewport
-    ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right))"
+    ? "calc(100vw - var(--safe-area-inset-left) - var(--safe-area-inset-right) - 1rem)"
     : unsavedRightSidebarWidth + "vw";
 
   // `transition` stays inside `animate`. As a prop of the Box below, Chakra would
@@ -61,39 +57,38 @@ export const RightSidebar = (props: RightSidebarProps) => {
           <Box
           as={motion.div}
           {...layoutAnimation}
-          zIndex={isNarrowViewport ? 2 : 1}
+          zIndex={1}
           className="chakra-theme menu-letters menu-surface"
           transitionProperty="background"
           transitionTimingFunction="ease-in-out"
           transitionDuration="fast"
           border="var(--panel-edge) solid var(--athens-panel-edge-color)"
           borderImage="var(--menu-frame)"
-          borderRadius="var(--panel-corner)"
-          // The phone drawer covers the navigation bar.
-          height={isNarrowViewport ? "var(--screen-height)" : "var(--panel-height)"}
+          borderRadius={isNarrowViewport ? "0 0 var(--athens-corner-large) var(--athens-corner-large)" : "var(--panel-corner)"}
+          // The card leaves half of what the keyboard leaves to the page.
+          height={isNarrowViewport ? `calc((var(--app-height) - ${toolbarHeight} - var(--safe-area-inset-top)) / 2)` : "var(--panel-height)"}
           position="fixed"
+          overflow={isNarrowViewport ? "hidden" : undefined}
           id="right-sidebar"
           role="complementary"
-          aria-label="Right sidebar"
-          top="var(--panel-gap)"
-          bottom="var(--panel-gap)"
+          aria-label="Kept open"
+          top={isNarrowViewport ? `calc(${toolbarHeight} + var(--safe-area-inset-top))` : "var(--panel-gap)"}
+          bottom={isNarrowViewport ? "auto" : "var(--panel-gap)"}
           left="auto"
           // Stands clear of a cutout on the right, where MainContent's reserved
           // space ends too, keeping its width. A shadow paints the strip left.
-          right="calc(var(--safe-area-inset-right) + var(--panel-gap))"
-          // Full screen has no edge to draw.
-          boxShadow={[
-            !isNarrowViewport && "inset 1px 0 var(--athens-divider)",
-            "var(--safe-area-inset-right) 0 0 var(--athens-menu)",
-            "var(--panel-shadow)",
-          ].filter(Boolean).join(", ")}
+          right={`calc(var(--safe-area-inset-right) + ${isNarrowViewport ? "0.5rem" : "var(--panel-gap)"})`}
+          boxShadow={isNarrowViewport
+            ? "var(--athens-popup-shadow)"
+            : "inset 1px 0 var(--athens-divider), var(--safe-area-inset-right) 0 0 var(--athens-menu), var(--panel-shadow)"}
         >
-          {/* The drawer's width is not the saved one, so there is nothing to resize. */}
+          {/* The width of the card is not the saved one, so there is nothing to resize. */}
           {!isNarrowViewport && <RightSidebarResizeControl
             onResizeSidebar={onResize}
           />}
           <Flex direction="column" width={width} height="100%">
-            <Flex
+            {/* The pin over the card closes it. */}
+            {!isNarrowViewport && <Flex
               as="header"
               alignItems="center"
               justifyContent="flex-end"
@@ -103,13 +98,13 @@ export const RightSidebar = (props: RightSidebarProps) => {
               px={3}
             >
               <IconButton
-                aria-label="Close right sidebar"
+                aria-label="Close kept pages"
                 variant="ghost"
                 colorPalette="subtle"
                 size="sm"
-                onClick={isNarrowViewport ? () => setMobileRightDrawerOpen(false) : onClose}
+                onClick={onClose}
               ><XmarkIcon /></IconButton>
-            </Flex>
+            </Flex>}
             <Box
               className="right-sidebar-content"
               flex="1 1 0%"
@@ -117,7 +112,8 @@ export const RightSidebar = (props: RightSidebarProps) => {
               overflowX="hidden"
               overflowY="auto"
               position="relative"
-              pb="calc(2.5rem + var(--safe-area-inset-bottom))"
+              pt={isNarrowViewport ? 2 : 0}
+              pb={isNarrowViewport ? 4 : "calc(2.5rem + var(--safe-area-inset-bottom))"}
             >
               {children}
             </Box>
@@ -216,10 +212,10 @@ export const SidebarItem = ({ title, type, isOpen, onToggle, onRemove, onNavigat
               aria-label="Open in main view"
             ><ArrowLeftOnBoxIcon /></IconButton>
           </SimpleTooltip>
-          <SimpleTooltip label="Remove from sidebar">
+          <SimpleTooltip label="Remove">
             <IconButton
               onClick={onRemove}
-              aria-label="Remove from sidebar"
+              aria-label="Remove"
             ><XmarkIcon /></IconButton>
           </SimpleTooltip>
         </ButtonGroup>

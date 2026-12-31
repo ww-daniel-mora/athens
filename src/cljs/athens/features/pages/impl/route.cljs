@@ -14,7 +14,7 @@
   []
   (let [title (rf/subscribe [:current-route/page-title])]
     (if (graph/page-uid @title)
-      [node-page/page @title {:pt "1.75rem"}]
+      [node-page/page @title {:pt {:base 0 :md "1.75rem"}}]
       [:> PageNotFound {:title         @title
                         :onCreate      #(rf/dispatch [:page/new {:title     @title
                                                                  :block-uid (common.utils/gen-block-uid)}])
@@ -27,7 +27,7 @@
   (let [uid (rf/subscribe [:current-route/uid])
         {:keys [node/title block/string]} (graph/heading @uid)]
     (cond
-      title [node-page/page title {:pt "1.75rem"}]
+      title [node-page/page title {:pt {:base 0 :md "1.75rem"}}]
       string [block-page/page @uid]
       (graph/loading? :heading @uid) [loading/lines :heading @uid]
       :else [:> PageNotFound {:onSeeAllPages #(router/navigate :pages)}])))

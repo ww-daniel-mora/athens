@@ -16,6 +16,7 @@
     [athens.features.themes.core :as themes]
     [athens.lib.saving.core :as saving]
     [athens.lib.settings-card.core :as settings-card]
+    [athens.self-hosted.presence.views :as presence]
     [athens.subs]
     [re-frame.core :as rf :refer [subscribe dispatch reg-event-fx]]
     [reagent.core :as r]))
@@ -61,15 +62,16 @@
   (fn [db _]
     (-> (saving/forget db)
         (update :settings/open? not)
-        (assoc :settings/listed? true))))
+        ;; Always from the same place: the list, on a wide screen beside its first section.
+        (assoc :settings/listed? true)
+        (dissoc :settings/section))))
 
 
-;; Opens Settings at this section, or goes to it.
+;; Goes to this section of Settings. The one way in is `:settings/toggle-open`.
 (rf/reg-event-db
-  :settings/open
+  :settings/show-section
   (fn [db [_ section]]
     (assoc (saving/forget db)
-           :settings/open? true
            :settings/section section
            :settings/listed? false)))
 
@@ -173,14 +175,14 @@
 
 (defn- groups
   "The groups with their sections. `:content` of a section is a component, or a list of
-  them. `:settings` are the names that the search looks through."
+  them. `:note` stands at the end of its row. `:settings` are the names that the search looks through."
   [cards]
   (let [graph      (graphs/here)
         install?   (install/offered?)
         labels     (fn [k] (map :label (k (notifications/preferences))))]
     (cond->
       [{:id "you" :title "You"
-        :sections [{:id :profile :title "Profile" :icon PersonIcon :content (:profile cards)
+        :sections [{:id :profile :title "Profile" :icon PersonIcon :note (presence/my-name) :content (:profile cards)
                     :settings ["Your name" "Your color" "Email" "Role" "Single sign-on" "Log out"]}
                    {:id :agents :title "AI agents" :icon RobotIcon :content [(:agents cards) (:tokens cards)]
                     :settings ["What your agents may do" "Tokens" "API access"]}]}
@@ -197,7 +199,7 @@
       (conj {:id "graph" :title (:name graph) :graph graph
              :sections [{:id :graph :title "Name and color" :icon TagIcon :content (:graph cards)
                          :settings ["Name of the graph" "Color of the graph" "Delete this graph"]}
-                        {:id :people :title "People" :icon PeopleIcon :content (:people cards)
+                        {:id :people :title "People" :icon PeopleIcon :note (str (count (:everyone graph))) :content (:people cards)
                          :settings ["Add a person" "Owners" "Invite someone" "Leave this graph"]}]})
 
       (session/admin?)
@@ -217,25 +219,28 @@
   draw, which the page frame gives: `:profile`, `:tokens`, `:agents`, `:graph`, `:people`,
   `:members`, `:graphs`, `:parts` and `:status`. The last four are there for an admin only,
   and `:graph` and `:people` while a graph is open."
-  [cards]
-  (let [groups  (groups cards)
-        all     (mapcat :sections groups)
-        ;; The section that showed last can be gone, such as after leaving the graph.
-        shown   (or (some #(when (= @(subscribe [::section]) (:id %)) %) all) (first all))
-        content (:content shown)]
-    [:> SettingsShell
-     {:open      (boolean @(subscribe [:settings/open?]))
-      :groups    (clj->js (for [{:keys [graph] :as group} groups]
-                            (-> (select-keys group [:id :title :affects])
-                                (assoc :mark     (when graph
-                                                   (r/as-element [:> GraphTile {:name (:name graph) :color (name (:color graph)) :size 20}]))
-                                       :sections (map #(dissoc % :content) (:sections group))))))
-      :section   (name (:id shown))
-      :outcome   (some-> (saving/outcome) name)
-      :isListed  (boolean @(subscribe [::listed?]))
-      :onSection #(dispatch [:settings/open (keyword %)])
-      :onList    #(dispatch [::show-list])
-      :onClose   #(dispatch [:settings/toggle-open])}
-     (if (vector? content)
-       (into [:<>] (map vector) content)
-       [content])]))
+  [_]
+  ;; Who is in the graph can have changed since that was asked for.
+  (dispatch (graphs/load))
+  (fn [cards]
+    (let [groups  (groups cards)
+          all     (mapcat :sections groups)
+          ;; The section that showed last can be gone, such as after leaving the graph.
+          shown   (or (some #(when (= @(subscribe [::section]) (:id %)) %) all) (first all))
+          content (:content shown)]
+      [:> SettingsShell
+       {:open      (boolean @(subscribe [:settings/open?]))
+        :groups    (clj->js (for [{:keys [graph] :as group} groups]
+                              (-> (select-keys group [:id :title :affects])
+                                  (assoc :mark     (when graph
+                                                     (r/as-element [:> GraphTile {:name (:name graph) :color (name (:color graph)) :size 20}]))
+                                         :sections (map #(dissoc % :content) (:sections group))))))
+        :section   (name (:id shown))
+        :outcome   (some-> (saving/outcome) name)
+        :isListed  (boolean @(subscribe [::listed?]))
+        :onSection #(dispatch [:settings/show-section (keyword %)])
+        :onList    #(dispatch [::show-list])
+        :onClose   #(dispatch [:settings/toggle-open])}
+       (if (vector? content)
+         (into [:<>] (map vector) content)
+         [content])])))

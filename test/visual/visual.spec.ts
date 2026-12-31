@@ -24,7 +24,7 @@ import { waitForStableLayout } from '../e2e/state-utils';
 // and review the resulting diffs like any other code change before committing.
 
 // Hides what is random or decided by the release: presence colours and the
-// version number in the account menu.
+// version number in the help.
 const stylePath = path.join(__dirname, 'surfaces.css');
 
 // Only Date is frozen; timers still run.
@@ -33,8 +33,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const toggleTheme = async (page: Page) => {
-  await page.getByTestId('account-menu').click();
-  await page.getByRole('menuitemcheckbox', { name: /^Dark mode/ }).click();
+  await page.locator('.menu-foot').getByRole('button', { name: 'Dark mode' }).click();
   await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
 };
 
@@ -53,7 +52,7 @@ const openWelcomePage = async (page: Page) => {
 test.describe('Graph', () => {
   test('control panel renders within viewport, correctly sized icons (light)', async ({ page }) => {
     await waitForBoot(page);
-    await page.getByRole('button', { name: 'Map', exact: true }).click();
+    await page.getByRole('button', { name: 'Graph view', exact: true }).click();
     await page.waitForFunction(() => window.location.hash === '#/graph');
     const panel = page.getByTestId('graph-controls');
     await panel.getByText('Nodes', { exact: true }).click();

@@ -93,7 +93,7 @@
   --athens-page-margin: auto;
 
   /* No menu at the side: a bar at the bottom, with the rest behind its Menu button. */
-  --athens-place-graph: top;
+  --athens-place-graph: bottom;
   --athens-place-find: bottom;
   --athens-place-days: bottom;
   --athens-place-pages: menu;
@@ -101,7 +101,6 @@
   --athens-place-notifications: bottom;
   --athens-place-shortcuts: menu;
   --athens-place-tasks: menu;
-  --athens-place-account: menu;
   --athens-place-tools: top;
   --athens-place-dictate: bottom;
   --athens-bar-width: auto;

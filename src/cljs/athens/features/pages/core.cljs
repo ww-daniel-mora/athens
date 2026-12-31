@@ -17,6 +17,7 @@
     it calls `:gave-up` instead."
   (:require
     [athens.common.utils                    :as common.utils]
+    [athens.features.graph.core             :as graph]
     [athens.features.pages.impl.all-pages   :as all-pages]
     [athens.features.pages.impl.block-page  :as block-page]
     [athens.features.pages.impl.daily-notes :as daily-notes]
@@ -55,9 +56,28 @@
 
 
 (defn page-menu
-  "Draws the button that opens the menu of the page `title`, as beside its title."
-  [title]
-  [page-menu/menu title false])
+  "Draws the button that opens the menu of the page `title`, as beside its title.
+  `openable?` adds an entry that opens the page on its own."
+  [title openable?]
+  [page-menu/menu title openable?])
+
+
+(defn day-at-top
+  "Returns the title of the day of the daily notes that is at the top edge of the screen, or
+  nil while its title is in sight, and on every other page. A view that calls this updates
+  when the answer changes."
+  []
+  (some-> (daily-notes/day-at-top) graph/heading :node/title))
+
+
+(defn scroll-to-title!
+  "Scrolls to the title of the page, and in the daily notes to that of the day at the top edge."
+  []
+  (if-some [day (daily-notes/day-at-top)]
+    (daily-notes/scroll-to-day! day)
+    ;; On a narrow screen the layout around the page scrolls.
+    (doseq [scroller (array-seq (.querySelectorAll js/document "#main-layout, .main-content"))]
+      (.scrollTo scroller 0 0))))
 
 
 (defn create!

@@ -117,7 +117,7 @@
        [:> MenuItem {:value   (if pinned? "unpin-query" "pin-query")
                      :onClick #(handlers/set-pinned! uid (not pinned?))}
         [:> (if pinned? BookmarkFillIcon BookmarkIcon)]
-        (if pinned? "Unpin from sidebar" "Pin to sidebar")]
+        (if pinned? "Unpin from menu" "Pin to menu")]
        ;; A query block has no text to empty with Backspace on a touch screen,
        ;; so the menu is its way out while nothing is under it.
        (when (editor/can-delete? uid)

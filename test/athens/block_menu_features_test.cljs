@@ -68,16 +68,16 @@
                                   :block/key {:db/id -2 :node/title "Writer" :block/uid "key000002"}}])
            (-> (js/Promise.resolve nil)
                (then "a plain block" "plain0001" []
-                     ["Open block" "Open in right sidebar" "Copy block ref" "Copy unformatted text"
+                     ["Open block" "Keep open" "Copy block ref" "Copy unformatted text"
                       "Clean up" "Summarize" "Add comment"])
                (then "a query, which has no text to rewrite" "ask000001" []
-                     ["Open block" "Open in right sidebar" "Pin to sidebar" "Delete query"
+                     ["Open block" "Keep open" "Pin to menu" "Delete query"
                       "Copy block ref" "Copy unformatted text" "Add comment"])
                (then "a block with a property that a type can be made from" "book00001" []
-                     ["Open block" "Open in right sidebar" "Make a type from these properties"
+                     ["Open block" "Keep open" "Make a type from these properties"
                       "Copy block ref" "Copy unformatted text" "Clean up" "Summarize" "Add comment"])
                (then "several selected blocks" "plain0001" ["plain0001" "book00001"]
-                     ["Open in right sidebar" "Copy selected block refs" "Copy unformatted text" "Add comment"])
+                     ["Keep open" "Copy selected block refs" "Copy unformatted text" "Add comment"])
                (.catch #(is (nil? %) (.-stack %)))
                (.finally (fn []
                            (graph/pause!)

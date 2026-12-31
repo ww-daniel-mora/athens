@@ -15,8 +15,8 @@
 (def ^:private listed
   "Each shortcut as `[id name keys group]`, in order."
   [[:search "Toggle Search" "mod+k" "App"]
-   [:left-sidebar "Toggle Left Sidebar" "mod+\\" "App"]
-   [:right-sidebar "Toggle Right Sidebar" "mod+shift+\\" "App"]
+   [:left-sidebar "Toggle Menu" "mod+\\" "App"]
+   [:right-sidebar "Toggle Kept Pages" "mod+shift+\\" "App"]
    [:text-bigger "Increase Text Size" "mod+plus" "App"]
    [:text-smaller "Decrease Text Size" "mod+minus" "App"]
    [:text-reset "Reset Text Size" "mod+0" "App"]
@@ -48,9 +48,9 @@
    [:italic "Italics" "mod+i" "Formatting"]
    [:strikethrough "Strikethrough" "mod+y" "Formatting"]
    [:highlight "Highlight" "mod+h" "Formatting"]
-   [:open-in-sidebar "Open Node in Sidebar" "shift+click" "Map"]
-   [:move-node "Move Node" "click+drag" "Map"]
-   [:zoom-graph "Zoom in/out" "scroll up/down" "Map"]
+   [:open-in-sidebar "Keep Node Open" "shift+click" "Graph View"]
+   [:move-node "Move Node" "click+drag" "Graph View"]
+   [:zoom-graph "Zoom in/out" "scroll up/down" "Graph View"]
    [:underline "Underline" "mod+u" nil]
    [:back "Back" "alt+left" nil]
    [:forward "Forward" "alt+right" nil]

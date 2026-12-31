@@ -57,21 +57,13 @@ export const useLayoutState = (props) => {
   // On a wide screen the theme can have a second line under the toolbar.
   const pageLineHeight = hasSecondLine && !isNarrowViewport ? "5.5rem" : toolbarHeight;
 
-  // Deliberately NOT persisted, unlike :left-sidebar/open and
-  // the right sidebar's open state (real graph properties on the user's own page,
-  // shared across every device that user logs into - see
-  // athens.views.left_sidebar.subs and athens.features.right-sidebar.core). A docked panel's
-  // open/closed state is a durable cross-device preference; a mobile
-  // drawer's is a transient per-load session detail. Reinterpreting the
-  // same persisted boolean for both would mean opening the drawer on a
-  // phone silently closes the sidebar on desktop next login - keeping them
-  // as genuinely separate state is what avoids that, not a workaround for
-  // it. Always starts closed: a first mobile page load should show
-  // content, not an immediately-open overlay covering it.
-  const [mobileLeftDrawerOpen, setMobileLeftDrawerOpen] = React.useState(false);
-  const [mobileRightDrawerOpen, setMobileRightDrawerOpen] = React.useState(false);
+  // On a narrow screen the menu and the pages kept open cover the page. Whether they do is
+  // not saved, unlike for the docked panels of a wide screen, which are the same on every
+  // device of a person.
+  const [isMenuOpen, setMenuOpen] = React.useState(false);
+  const [isKeptOpen, setKeptOpen] = React.useState(false);
 
-  // The drawers close when the route changes. Going to a page from the app has
+  // They close when the route changes. Going to a page from the app has
   // closed them by then (utils/overlayHistory.ts); this is for an address typed in
   // the browser. The first route is no change.
   const isFirstRouteRender = React.useRef(true);
@@ -80,18 +72,16 @@ export const useLayoutState = (props) => {
       isFirstRouteRender.current = false;
       return;
     }
-    setMobileLeftDrawerOpen(false);
-    setMobileRightDrawerOpen(false);
+    setMenuOpen(false);
+    setKeptOpen(false);
   }, [currentRouteKey]);
 
   // What opens an item in the right sidebar only sets saved graph properties. So
   // something being opened while the graph is on screen - the sidebar switched on,
-  // or one more item in it - opens the drawer.
+  // or one more item in it - shows it.
   //
   // What the graph already held when it loaded is not "something being
-  // opened": the drawer starts closed (see above). One-directional on
-  // purpose - closing the drawer (backdrop tap) must not write back to the
-  // persisted property.
+  // opened". Closing it here does not change what is saved.
   const sidebarSeen = React.useRef<{ isOpen: boolean, itemCount: number } | null>(null);
   React.useEffect(() => {
     if (isGraphLoading) {
@@ -102,8 +92,10 @@ export const useLayoutState = (props) => {
     const now = { isOpen: !!isRightSidebarPersistedOpen, itemCount: rightSidebarItemCount };
     sidebarSeen.current = now;
     if (before && isNarrowViewport && now.isOpen && (!before.isOpen || now.itemCount > before.itemCount)) {
-      setMobileRightDrawerOpen(true);
+      setKeptOpen(true);
     }
+    // Nothing is left to show, and the button that closes it is gone.
+    if (!now.itemCount) setKeptOpen(false);
   }, [isGraphLoading, isNarrowViewport, isRightSidebarPersistedOpen, rightSidebarItemCount]);
 
   return {
@@ -117,15 +109,16 @@ export const useLayoutState = (props) => {
     setIsScrolledPastTitle,
     toolbarHeight,
     pageLineHeight,
-    hasLeftMenu: hasLeftMenu || isNarrowViewport,
+    hasLeftMenu: hasLeftMenu && !isNarrowViewport,
+    keptCount: rightSidebarItemCount,
     currentRouteKey,
     mainContentRef,
     toolbarRef,
     isNarrowViewport,
-    mobileLeftDrawerOpen,
-    setMobileLeftDrawerOpen,
-    mobileRightDrawerOpen,
-    setMobileRightDrawerOpen,
+    isMenuOpen,
+    setMenuOpen,
+    isKeptOpen,
+    setKeptOpen,
   };
 };
 

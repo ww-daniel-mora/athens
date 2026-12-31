@@ -1,16 +1,14 @@
 import * as React from 'react';
-import { Flex } from '@chakra-ui/react';
+import { Box, Flex } from '@chakra-ui/react';
 
 export interface PartsBarProps {
-  /** At the left end of a bar as wide as the screen. */
-  start?: React.ReactNode;
-  /** At its right end. */
+  /** At the right end of a bar as wide as the screen. */
   end?: React.ReactNode;
   children: React.ReactNode;
 }
 
 /** The bar that a theme can put at the bottom of a wide screen, with parts of the menus. */
-export const PartsBar = ({ start, end, children }: PartsBarProps) => (
+export const PartsBar = ({ end, children }: PartsBarProps) => (
   <Flex
     // The theme makes room for it, and what floats finds it, by these.
     className="bottom-bar parts-bar chakra-theme menu-letters menu-surface"
@@ -32,8 +30,9 @@ export const PartsBar = ({ start, end, children }: PartsBarProps) => (
     boxShadow="var(--athens-panel-shadow), inset 0 1px var(--athens-divider)"
     userSelect="none"
   >
-    <Flex flex="1 0 0" justifyContent="flex-start" gap={2} css={{ '&:empty': { display: 'none' } }}>{start}</Flex>
+    {/* Keeps the parts in the middle. */}
+    {end && <Box flex="1 0 0" />}
     {children}
-    <Flex flex="1 0 0" justifyContent="flex-end" gap={2} css={{ '&:empty': { display: 'none' } }}>{end}</Flex>
+    {end && <Flex flex="1 0 0" justifyContent="flex-end" gap={2}>{end}</Flex>}
   </Flex>
 );

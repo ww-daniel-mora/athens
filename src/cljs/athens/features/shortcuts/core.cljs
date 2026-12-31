@@ -30,8 +30,8 @@
   []
   (let [navigate (if (util/is-mac?) "mod" "alt")]
     [{:id :search, :name "Toggle Search", :keys "mod+k", :group "App"}
-     {:id :left-sidebar, :name "Toggle Left Sidebar", :keys "mod+\\", :group "App"}
-     {:id :right-sidebar, :name "Toggle Right Sidebar", :keys "mod+shift+\\", :group "App"}
+     {:id :left-sidebar, :name "Toggle Menu", :keys "mod+\\", :group "App"}
+     {:id :right-sidebar, :name "Toggle Kept Pages", :keys "mod+shift+\\", :group "App"}
      {:id :text-bigger, :name "Increase Text Size", :keys "mod+plus", :group "App"}
      {:id :text-smaller, :name "Decrease Text Size", :keys "mod+minus", :group "App"}
      {:id :text-reset, :name "Reset Text Size", :keys "mod+0", :group "App"}
@@ -64,9 +64,9 @@
      {:id :italic, :name "Italics", :keys "mod+i", :group "Formatting"}
      {:id :strikethrough, :name "Strikethrough", :keys "mod+y", :group "Formatting"}
      {:id :highlight, :name "Highlight", :keys "mod+h", :group "Formatting"}
-     {:id :open-in-sidebar, :name "Open Node in Sidebar", :keys "shift+click", :group "Map"}
-     {:id :move-node, :name "Move Node", :keys "click+drag", :group "Map"}
-     {:id :zoom-graph, :name "Zoom in/out", :keys "scroll up/down", :group "Map"}
+     {:id :open-in-sidebar, :name "Keep Node Open", :keys "shift+click", :group "Graph View"}
+     {:id :move-node, :name "Move Node", :keys "click+drag", :group "Graph View"}
+     {:id :zoom-graph, :name "Zoom in/out", :keys "scroll up/down", :group "Graph View"}
      {:id :underline, :name "Underline", :keys "mod+u"}
      {:id :back, :name "Back", :keys (str navigate "+left")}
      {:id :forward, :name "Forward", :keys (str navigate "+right")}

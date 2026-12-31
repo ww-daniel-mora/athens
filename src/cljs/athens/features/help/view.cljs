@@ -1,9 +1,10 @@
 (ns ^:no-doc athens.features.help.view
   "The help on screen. Only the page frame uses this."
   (:require
+    ["/components/Icons/Icons" :refer [ChatBubbleIcon TimeNowIcon]]
     ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/utils/fullScreenDialog" :refer [fullScreenBelowMd]]
-    ["@chakra-ui/react" :refer [Text Heading Box CloseButton Dialog]]
+    ["@chakra-ui/react" :refer [Box Button CloseButton Dialog Flex Heading Text]]
     [athens.features.dictation.core :as dictation]
     [athens.features.help.core :as help]
     [athens.features.shortcuts.core :as shortcuts]
@@ -12,6 +13,24 @@
     [athens.util :as util]
     [clojure.string :as str]
     [reagent.core :as r]))
+
+
+(def ^:private problem-url "https://github.com/ww-daniel-mora/athens/issues/new/choose")
+(def ^:private changes-url "https://github.com/ww-daniel-mora/athens/blob/main/CHANGELOG.md")
+
+
+(defn- elsewhere
+  "What is about Athens and not in the app."
+  []
+  [:> Flex {:gap 2 :wrap "wrap" :px 6 :pt 2}
+   [:> Button {:asChild true :variant "outline" :size "sm"}
+    [:a {:href problem-url :target "_blank" :rel "noreferrer"}
+     [:> ChatBubbleIcon] "Report a problem"]]
+   [:> Button {:asChild true :variant "outline" :size "sm"}
+    [:a {:href changes-url :target "_blank" :rel "noreferrer"}
+     [:> TimeNowIcon] "What is new"
+     (when-let [version (util/athens-version)]
+       [:> Text {:as "span" :className "athens-version" :color "foreground.secondary" :fontWeight "normal"} version])]]])
 
 
 ;; Helpers to create the help content
@@ -303,10 +322,12 @@
                                       :my {:mdDown 0 :md "4rem"}
                                       ;; Its positioner scrolls.
                                       :maxHeight "none"})
-        [:> (.-Header Dialog) "Help"
+        [:> (.-Header Dialog)
+         [:> (.-Title Dialog) "Help"]
          [:> (.-CloseTrigger Dialog) {:asChild true}
           [:> CloseButton]]]
         [:> (.-Body Dialog) {:flexDirection "column"}
+         [elsewhere]
          (doall
            (for [section (content)]
              ^{:key section}

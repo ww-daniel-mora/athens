@@ -1,16 +1,17 @@
 import { expect, Locator, Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { test } from './web-test';
-import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, isNarrow, pageTitleLocator, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle, searchRow } from './utils';
-import { openLeftSidebar, visitPage, waitForStableLayout } from './state-utils';
+import { athenaInputFieldLocator, bootWithFeatures, createPage, exactBlock, isNarrow, pageTitleLocator, pin, saveLastBlock, saveLastBlockAndEnter, todaysDate, waitForBoot, waitForRemoteIdle } from './utils';
+import { openMenu, touchSwipe, visitPage, waitForStableLayout } from './state-utils';
 
 const nav = (page: Page) => page.locator('.navigation-bar');
 const item = (page: Page, name: RegExp) => nav(page).getByRole('button', { name });
 const editingBar = (page: Page) => page.locator('.editing-bar');
 const title = (page: Page) => page.locator(pageTitleLocator).first();
-const drawerRow = (page: Page) => searchRow(page);
+const door = (page: Page) => nav(page).locator('.menu-door');
+const menu = (page: Page) => page.getByRole('dialog', { name: 'Menu' });
 const search = (page: Page) => page.getByRole('dialog', { name: 'Find or create a page' });
-const notifications = (page: Page) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Notifications' }) });
+const notifications = (page: Page) => page.getByRole('dialog', { name: 'Notifications' });
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 
 const fillsTheScreen = async (page: Page, target: Locator) => {
@@ -99,68 +100,83 @@ test.describe('on a narrow screen', () => {
             await expect(search(page)).toBeHidden();
 
             await item(page, /^Notifications/).tap();
-            await fillsTheScreen(page, notifications(page));
-            await notifications(page).getByRole('button', { name: 'Close notifications' }).tap();
+            await expect(notifications(page)).toBeVisible();
+            // One sheet at a time, on the bar, which stays in use.
+            await door(page).tap();
             await expect(notifications(page)).toBeHidden();
-
-            await item(page, /^Menu$/).tap();
-            await expect(drawerRow(page)).toBeVisible();
-            // The drawer and its backdrop cover the bar.
+            await expect(menu(page)).toBeVisible();
             await waitForStableLayout(page);
-            expect(await nav(page).evaluate(bar => {
-                const box = bar.getBoundingClientRect();
-                return [0.1, 0.9].map(x => bar.contains(document.elementFromPoint(box.width * x, box.top + box.height / 2)));
-            })).toEqual([false, false]);
+            const sheet = (await menu(page).boundingBox())!;
+            const bar = (await nav(page).boundingBox())!;
+            expect(Math.abs(sheet.y + sheet.height - bar.y)).toBeLessThanOrEqual(1);
+            await door(page).tap();
+            await expect(menu(page)).toBeHidden();
         });
 
-        test('the bar shows icons, and their words when asked', async ({ page }) => {
+        test('the menu has everything once, and settings are one press in it', async ({ page }) => {
+            await open(page, 'nav menu');
+            await stopEditing(page);
+            await door(page).tap();
+            const sheet = menu(page);
+            for (const name of ['Graph view', 'All Pages', 'New graph', 'Settings', 'Dark mode', 'Help']) {
+                await expect(sheet.getByRole('button', { name, exact: true })).toHaveCount(1);
+            }
+            // The bar has these.
+            for (const name of ['Search', 'Daily Notes', /^Notifications/]) {
+                await expect(sheet.getByRole('button', { name })).toHaveCount(0);
+            }
+            // A press on the page closes it, and does nothing else.
+            const url = page.url();
+            await page.touchscreen.tap(200, 10);
+            await expect(sheet).toBeHidden();
+            expect(page.url()).toBe(url);
+
+            // Back from the settings is the page, and not the menu again.
+            await door(page).tap();
+            await sheet.getByRole('button', { name: 'Settings' }).tap();
+            await expect(settings(page).getByRole('searchbox')).toBeVisible();
+            await expect(sheet).toBeHidden();
+            await settings(page).getByRole('button', { name: 'Close', exact: true }).tap();
+            await expect(settings(page)).toBeHidden();
+            await expect(sheet).toBeHidden();
+        });
+
+        test('pulling a sheet down closes it', async ({ page, browserName }) => {
+            test.skip(browserName !== 'chromium', 'only Chromium can be sent a moving finger');
+            await open(page, 'nav pull');
+            await stopEditing(page);
+            await door(page).tap();
+            await waitForStableLayout(page);
+            const { x, y, width } = (await menu(page).boundingBox())!;
+            await touchSwipe(page, { x: x + width / 2, y: y + 10 }, { x: x + width / 2, y: y + 120 });
+            await expect(menu(page)).toBeHidden();
+        });
+
+        test('the bar shows icons, and their words while a finger is held or a sheet is open', async ({ page }) => {
             await open(page, 'nav words');
             await stopEditing(page);
             const word = nav(page).getByText('Search', { exact: true });
-            const toggle = item(page, /^Show words$/);
             const height = () => nav(page).evaluate(bar => bar.getBoundingClientRect().height);
-            const swipe = (from: number, to: number) => nav(page).evaluate((bar, [from, to]) => {
-                const target = bar.querySelector('[data-item="search"]')!;
-                const { left, top } = target.getBoundingClientRect();
-                const send = (type: string, y: number) => target.dispatchEvent(
-                    new PointerEvent(type, { bubbles: true, clientX: left + 5, clientY: top + y, pointerType: 'touch' }));
-                send('pointerdown', from);
-                send('pointermove', to);
-                send('pointerup', to);
-            }, [from, to]);
-
-            // A new device has the words, until someone closes them.
-            await expect(word).toBeVisible();
-            await page.locator('.block-container').first().tap();
-            await stopEditing(page);
-            await expect(word).toBeVisible();
-            await toggle.tap();
             await expect(word).toHaveCount(0);
             expect(await height()).toBe(48);
             await expect(item(page, /^Search$/)).toBeVisible();
 
-            await page.reload();
-            await waitForBoot(page);
-            await expect(nav(page)).toBeVisible();
-            await expect(word).toHaveCount(0);
-
-            // The page does not move when they open.
+            const send = (type: string) => item(page, /^Search$/).dispatchEvent(type, { bubbles: true, pointerType: 'touch' });
             const before = await title(page).boundingBox();
-            await toggle.tap();
+            await send('pointerdown');
             await expect(word).toBeVisible();
-            await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+            // The page does not move when they show.
             expect(await title(page).boundingBox()).toEqual(before);
-            await page.locator('.block-container').first().tap({ position: { x: 1, y: 1 } });
+            await send('pointerup');
+            await send('click');
             await expect(word).toHaveCount(0);
-            await stopEditing(page);
+            // Letting go after reading the word is not a press.
+            await expect(search(page)).toBeHidden();
 
-            await swipe(20, -10);
+            await door(page).tap();
             await expect(word).toBeVisible();
-            await swipe(5, 30);
-            await expect(word).toHaveCount(0);
-
-            await toggle.tap();
             await item(page, /^Search$/).tap();
+            await expect(menu(page)).toBeHidden();
             await expect(search(page)).toBeVisible();
             await search(page).getByRole('button', { name: 'Close search' }).tap();
             await expect(word).toHaveCount(0);
@@ -358,10 +374,10 @@ test.describe('on a narrow screen', () => {
                 expect(page.url()).toBe(url);
             };
 
-            await item(page, /^Menu$/).tap();
-            await expect(drawerRow(page)).toBeVisible();
+            await door(page).tap();
+            await expect(menu(page)).toBeVisible();
             await page.goBack();
-            await expect(drawerRow(page)).toBeHidden();
+            await expect(menu(page)).toBeHidden();
             await stillHere();
 
             await item(page, /^Search$/).tap();
@@ -377,18 +393,15 @@ test.describe('on a narrow screen', () => {
             await stillHere();
 
             // Two deep: the last opened closes first.
-            await item(page, /^Menu$/).tap();
-            await page.getByTestId('account-menu').tap();
-            await page.getByRole('menuitem', { name: /^Settings/ }).tap();
+            await door(page).tap();
+            await menu(page).getByRole('button', { name: 'Settings' }).tap();
             await settings(page).getByRole('button', { name: 'Look', exact: true }).tap();
             await expect(settings(page).getByRole('radiogroup', { name: 'Theme' })).toBeVisible();
             await page.goBack();
             await expect(settings(page).getByRole('searchbox')).toBeVisible();
             await page.goBack();
             await expect(settings(page)).toBeHidden();
-            await expect(drawerRow(page)).toBeVisible();
-            await page.goBack();
-            await expect(drawerRow(page)).toBeHidden();
+            await expect(menu(page)).toBeHidden();
             await stillHere();
 
             // Closed by its own button, it leaves no entry behind: one back
@@ -405,14 +418,14 @@ test.describe('on a narrow screen', () => {
             const pageName = await open(page, 'nav entries');
             await stopEditing(page);
             const url = page.url();
-            await openLeftSidebar(page);
+            await openMenu(page);
             await page.getByRole('button', { name: 'All Pages' }).tap();
             await expect(page.getByRole('table')).toBeVisible();
-            await expect(drawerRow(page)).toBeHidden();
+            await expect(menu(page)).toBeHidden();
             await page.goBack();
             await expect(title(page)).toHaveText(pageName);
             expect(page.url()).toBe(url);
-            // Not on a second entry for this page, left over from the drawer.
+            // Not on a second entry for this page, left over from the menu.
             expect(await page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
         });
 
@@ -465,35 +478,86 @@ test.describe('on a narrow screen', () => {
             await expect(title(page)).toHaveText(pageName);
         });
 
-        test('Daily Notes in the drawer closes it when the feed is already open', async ({ page }) => {
+        test('Today closes the menu when the feed is already open', async ({ page }) => {
             const pageName = await open(page, 'nav feed');
             await stopEditing(page);
             await item(page, /^Today$/).tap();
             await expect.poll(() => page.evaluate(() => location.hash)).toBe('#/');
-            await openLeftSidebar(page);
-            await page.getByRole('button', { name: 'Daily Notes' }).tap();
-            await expect(drawerRow(page)).toBeHidden();
+            await openMenu(page);
+            await item(page, /^Today$/).tap();
+            await expect(menu(page)).toBeHidden();
             await expect.poll(() => page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
             await page.goBack();
             await expect(title(page)).toHaveText(pageName);
         });
 
-        test('the right sidebar takes the screen and back closes it', async ({ page }) => {
-            const pageName = await open(page, 'nav sidebar');
+        test('a page kept open hangs from its pin, leaves the page in use, and back closes it', async ({ page }) => {
+            const pageName = await open(page, 'nav kept');
             await stopEditing(page);
+            await expect(pin(page)).toHaveCount(0);
             await page.getByRole('button', { name: 'Page menu' }).first().tap();
-            await page.getByRole('menuitem', { name: 'Open in right sidebar' }).tap();
-            const sidebar = page.locator('#right-sidebar');
-            await expect(sidebar.getByRole('button', { name: 'Close right sidebar' })).toBeVisible();
-            await fillsTheScreen(page, sidebar);
+            await page.getByRole('menuitem', { name: 'Keep open' }).tap();
+            const card = page.locator('#right-sidebar');
+            await expect(card.getByRole('button', { name: pageName, exact: true })).toBeVisible();
+            await waitForStableLayout(page);
+            const box = (await card.boundingBox())!;
+            expect(box.y + box.height).toBeLessThan(page.viewportSize()!.height * 0.65);
             await page.goBack();
-            await expect(sidebar).toHaveCount(0);
+            await expect(card).toHaveCount(0);
             await expect(title(page)).toHaveText(pageName);
-            // The sidebar is saved on the user's page: take the item out again.
-            await page.locator('.toolbar').getByRole('button', { name: 'Show right sidebar' }).tap();
-            await sidebar.getByRole('button', { name: 'Remove from sidebar' }).tap();
-            await expect(sidebar.getByRole('button', { name: pageName, exact: true })).toHaveCount(0);
+
+            // Opening it takes nothing from the block that is written in, on another page.
+            await createPage(page, `${pageName} other`);
+            await saveLastBlock(page, 'some text');
+            await stopEditing(page);
+            await page.locator('main .block-content').first().tap();
+            const editor = page.locator('main textarea.block-input-textarea:focus');
+            await expect(editor).toHaveCount(1);
+            await pin(page).tap();
+            await expect(card).toBeVisible();
+            await expect(editor).toHaveCount(1);
+            await expect(editingBar(page)).toBeVisible();
+            // Saved on the user's page: take the item out again. The pin goes with the last one.
+            await card.getByRole('button', { name: 'Remove', exact: true }).tap();
+            await expect(card).toHaveCount(0);
+            await expect(pin(page)).toHaveCount(0);
             await waitForRemoteIdle(page);
+        });
+
+        test('the line at the top names the graph and the page once the title is away', async ({ page }) => {
+            const pageName = await open(page, 'nav line');
+            await page.locator('.block-container').first().tap();
+            for (let i = 1; i <= 25; i++) await saveLastBlockAndEnter(page, `row ${i}`);
+            await stopEditing(page);
+            const line = page.locator('.toolbar');
+            const name = line.getByRole('button', { name: new RegExp(pageName) });
+            await page.locator('#main-layout').evaluate(el => el.scrollTo(0, 0));
+            await expect(name).toHaveCount(0);
+            await expect(line.getByRole('button', { name: 'Page menu' })).toBeVisible();
+            await page.locator('#main-layout').evaluate(el => el.scrollTo(0, el.scrollHeight));
+            await expect(name).toBeVisible();
+            await expect(name).toContainText('Athens');
+            await name.tap();
+            await expect.poll(() => page.locator('#main-layout').evaluate(el => el.scrollTop)).toBe(0);
+        });
+
+        test('in the daily notes the line and its menu are of the day at the top edge', async ({ page }) => {
+            await open(page, 'nav day');
+            await stopEditing(page);
+            await item(page, /^Today$/).tap();
+            await expect(title(page)).toHaveText(todaysDate());
+            await stopEditing(page);
+            const line = page.locator('.toolbar');
+            await expect(line.getByRole('button', { name: 'Page menu' })).toHaveCount(0);
+            const second = page.locator('main [data-day]').nth(1);
+            await expect(second).toBeAttached();
+            const day = (await second.locator('h1.page-title .block').innerText()).trim();
+            await second.evaluate(el => el.scrollIntoView());
+            await page.locator('#main-layout').evaluate(el => el.scrollBy(0, 80));
+            await expect(line.getByRole('button', { name: new RegExp(day) })).toBeVisible();
+            await line.getByRole('button', { name: 'Page menu' }).tap();
+            await page.getByRole('menuitem', { name: 'Open page' }).tap();
+            await expect(title(page)).toHaveText(day);
         });
 
         test('the bar passes axe in both themes', async ({ page }) => {

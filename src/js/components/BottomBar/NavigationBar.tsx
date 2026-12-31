@@ -1,12 +1,19 @@
 import * as React from 'react';
 import { Box, Flex, Text } from '@chakra-ui/react';
-import { BellIcon, CalendarNowIcon, ChevronDownIcon, EllipsisHorizontalIcon, MenuIcon, SearchIcon } from '@/Icons/Icons';
+import { BellIcon, CalendarNowIcon, SearchIcon } from '@/Icons/Icons';
 import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
 import { LayoutContext } from '@/Layout/useLayoutState';
 import { insetPress } from '@/utils/insetPress';
-import { useWords } from './useWords';
+import { Door, DoorProps } from '@/MainMenu/Door';
+import { BarSheet } from './BarSheet';
+import { useHeld } from './useHeld';
+
+type Sheet = 'menu' | 'notifications';
 
 export interface NavigationBarProps {
+  graph?: DoorProps['graph'];
+  /** Which sheet is open on the bar. */
+  sheet?: Sheet | null;
   /** Whether the screen shows today. */
   isToday?: boolean;
   /** The accessible name of the notifications button. */
@@ -29,6 +36,8 @@ interface ItemProps {
   name?: string;
   icon: React.ElementType;
   active?: boolean;
+  /** For a button of a sheet: whether that is open. */
+  isOpen?: boolean;
   badge?: string | null;
   disabled?: boolean;
   iconColor?: string;
@@ -46,7 +55,7 @@ const evenStrokes = {
   },
 };
 
-const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, disabled = false, iconColor, word, onClick }: ItemProps) => (
+const Item = ({ id, label, name = label, icon: Glyph, active = false, isOpen, badge, disabled = false, iconColor, word, onClick }: ItemProps) => (
   <Box
     as="button"
     // @ts-ignore: Box does not type the props of the element it renders
@@ -54,6 +63,7 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, dis
     data-item={id}
     aria-label={name}
     aria-current={active ? 'page' : undefined}
+    aria-expanded={isOpen}
     aria-disabled={disabled || undefined}
     onClick={disabled ? undefined : onClick}
     position="relative"
@@ -66,12 +76,12 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, dis
     flexDirection="column"
     alignItems="center"
     paddingTop={word ? '6px' : '12px'}
-    color={disabled ? 'foreground.tertiary' : active ? 'foreground.primary' : 'foreground.secondary'}
+    color={disabled ? 'foreground.tertiary' : active || isOpen ? 'foreground.primary' : 'foreground.secondary'}
     outline="none"
     _active={{ color: 'foreground.primary' }}
     css={insetPress('3px 4px 4px')}
   >
-    {active && (
+    {(active || isOpen) && (
       <Box
         aria-hidden
         position="absolute"
@@ -123,32 +133,33 @@ const Item = ({ id, label, name = label, icon: Glyph, active = false, badge, dis
 );
 
 /**
- * The bar at the bottom of a narrow screen: icons, and their words when asked for. See --bottom-bar-height in the theme
- * for how the page makes room for it.
+ * The bar at the bottom of a narrow screen: icons, and at the right the button of the menu. The words of the icons
+ * show while a sheet is open and while a finger is held on one. See --bottom-bar-height in the theme for how the page
+ * makes room for it.
  */
 export const NavigationBar = (props: NavigationBarProps) => {
+  const { sheet } = props;
   const dictation = props.dictation && dictationButton(props.dictation);
-  const { bar, word, stay, toggle, handlers } = useWords();
+  const { isHeld, handlers } = useHeld();
+  const word = isHeld || !!sheet;
   return (
     <Flex
-      ref={bar}
-      {...handlers}
       as="nav"
       // The theme and useVisualViewport find the bar by these.
-      className={`bottom-bar chakra-theme menu-letters menu-surface navigation-bar${stay ? ' has-words' : ''}`}
+      className="bottom-bar chakra-theme menu-letters menu-surface navigation-bar"
       aria-label="Main"
       position="fixed"
       left={0}
       right={0}
       bottom={0}
-      // Over the page; the drawers, which come earlier with 2, stay over it.
+      // Over the page, and under what covers all of it.
       zIndex={1}
-      // With words it is taller. Words that stay get room from the theme, and others cover a
-      // little of the page, which does not move.
-      height={word && !stay ? 'calc(var(--navigation-bar-height) + 8px)' : 'var(--navigation-bar-height)'}
+      alignItems="center"
+      // The words cover a little of the page, which does not move.
+      height={word ? 'var(--bar-with-words)' : 'var(--navigation-bar-height)'}
       paddingBottom="var(--safe-area-inset-bottom)"
       paddingLeft="var(--safe-area-inset-left)"
-      paddingRight="var(--safe-area-inset-right)"
+      paddingRight="calc(var(--safe-area-inset-right) + 0.5rem)"
       borderTopWidth="1px"
       borderTopStyle="solid"
       borderTopColor="separator.divider"
@@ -156,57 +167,79 @@ export const NavigationBar = (props: NavigationBarProps) => {
       touchAction="none"
       animation="fade-in 150ms ease-out"
     >
-      <Item word={word} id="today" label="Today" icon={CalendarNowIcon} active={props.isToday} onClick={props.onToday} />
-      <Item word={word} id="search" label="Search" icon={SearchIcon} onClick={props.onSearch} />
-      {dictation && (
-        <Item
-          word={word}
-          id="dictate"
-          label={dictation.label}
-          name={dictation.name}
-          icon={dictation.Icon}
-          iconColor={dictation.color}
-          disabled={dictation.disabled}
-          onClick={props.onDictate}
-        />
-      )}
-      {props.onNotifications && (
-        <Item
-          word={word}
-          id="notifications"
-          label="Notifications"
-          name={props.notificationsName}
-          icon={BellIcon}
-          badge={props.unreadLabel}
-          onClick={props.onNotifications}
-        />
-      )}
-      <Item word={word} id="menu" label="Menu" icon={MenuIcon} onClick={props.onMenu} />
-      <Box
-        as="button"
-        // @ts-ignore: Box does not type the props of the element it renders
-        type="button"
-        aria-label="Show words"
-        aria-expanded={word}
-        onClick={toggle}
-        position="relative"
-        zIndex={0}
-        flex="0 0 48px"
-        display="flex"
-        alignItems="center"
-        justifyContent="center"
-        color="foreground.secondary"
-        outline="none"
-        css={insetPress('3px 4px 4px')}
-      >
-        {word ? <ChevronDownIcon boxSize={6} /> : <EllipsisHorizontalIcon boxSize={6} />}
-      </Box>
+      <Flex flex="1 1 0" minWidth={0} alignSelf="stretch" {...handlers}>
+        <Item word={word} id="today" label="Today" icon={CalendarNowIcon} active={props.isToday && !sheet} onClick={props.onToday} />
+        <Item word={word} id="search" label="Search" icon={SearchIcon} onClick={props.onSearch} />
+        {dictation && (
+          <Item
+            word={word}
+            id="dictate"
+            label={dictation.label}
+            name={dictation.name}
+            icon={dictation.Icon}
+            iconColor={dictation.color}
+            disabled={dictation.disabled}
+            onClick={props.onDictate}
+          />
+        )}
+        {props.onNotifications && (
+          <Item
+            word={word}
+            id="notifications"
+            label="Notifications"
+            name={props.notificationsName}
+            icon={BellIcon}
+            badge={props.unreadLabel}
+            isOpen={sheet === 'notifications'}
+            onClick={props.onNotifications}
+          />
+        )}
+      </Flex>
+      <Door
+        graph={props.graph}
+        isOpen={sheet === 'menu'}
+        flex="0 1 auto"
+        maxWidth="42%"
+        marginInlineStart={1}
+        onClick={props.onMenu}
+      />
     </Flex>
   );
 };
 
-/** The navigation bar whose Menu opens the left drawer of the layout. */
-export const LayoutNavigationBar = (props: Omit<NavigationBarProps, 'onMenu'>) => {
-  const { setMobileLeftDrawerOpen } = React.useContext(LayoutContext);
-  return <NavigationBar {...props} onMenu={() => setMobileLeftDrawerOpen(true)} />;
+export interface LayoutNavigationBarProps extends Omit<NavigationBarProps, 'onMenu' | 'sheet' | 'onNotifications'> {
+  isNotificationsOpen?: boolean;
+  /** Shows or hides the notifications. Leave out when the instance has none. */
+  onShowNotifications?: ((isShown: boolean) => void) | null;
+  menu: React.ReactNode;
+  notifications?: React.ReactNode;
+}
+
+/** The navigation bar with its one sheet, which shows the menu or the notifications. The button of what shows closes it. */
+export const LayoutNavigationBar = ({ isNotificationsOpen = false, onShowNotifications, menu, notifications, ...props }: LayoutNavigationBarProps) => {
+  const { isMenuOpen, setMenuOpen } = React.useContext(LayoutContext);
+  const sheet: Sheet | null = isMenuOpen ? 'menu' : isNotificationsOpen ? 'notifications' : null;
+  const show = (next: Sheet | null) => {
+    // `isNotificationsOpen` comes a moment later. Until then the menu stays, so that the sheet does not close in between.
+    if (next !== 'notifications') setMenuOpen(next === 'menu');
+    if (isNotificationsOpen !== (next === 'notifications')) onShowNotifications?.(next === 'notifications');
+  };
+  React.useEffect(() => { if (isNotificationsOpen) setMenuOpen(false); }, [isNotificationsOpen]);
+  const alone = (press?: () => void) => press && (() => { show(null); press(); });
+  return (
+    <>
+      <NavigationBar
+        {...props}
+        sheet={sheet}
+        onToday={alone(props.onToday)!}
+        onSearch={alone(props.onSearch)!}
+        onDictate={alone(props.onDictate)}
+        onNotifications={onShowNotifications && (() => show(sheet === 'notifications' ? null : 'notifications'))}
+        onMenu={() => show(sheet === 'menu' ? null : 'menu')}
+      />
+      <BarSheet open={!!sheet} onClose={() => show(null)} label={sheet === 'notifications' ? 'Notifications' : 'Menu'}>
+        {sheet === 'notifications' ? notifications : menu}
+      </BarSheet>
+    </>
+  );
 };

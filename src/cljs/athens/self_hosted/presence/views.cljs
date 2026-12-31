@@ -1,13 +1,11 @@
 (ns athens.self-hosted.presence.views
   (:require
-    ["/components/AccountMenu/AccountMenu" :refer [AccountMenu]]
-    ["/components/AccountMenu/PeopleOnPage" :refer [PeopleOnPage]]
+    ["/components/MainMenu/PeopleOnPage" :refer [PeopleOnPage]]
     ["/components/utils/SimpleAvatar" :refer [SimpleAvatar]]
     ["/components/utils/SimpleTooltip" :refer [SimpleTooltip]]
     ["@chakra-ui/react" :refer [AvatarGroup]]
     [athens.db                          :as db]
     [athens.events.when-here            :as when-here]
-    [athens.features.help.core          :as help]
     [athens.features.people.core        :as people]
     [athens.features.sync.core          :as sync]
     [athens.lib.embeds.core             :as embeds]
@@ -19,10 +17,6 @@
     [clojure.string                     :as str]
     [re-frame.core                      :as rf]
     [re-frame.db                        :as rf-db]))
-
-
-(def ^:private problem-url "https://github.com/ww-daniel-mora/athens/issues/new/choose")
-(def ^:private changes-url "https://github.com/ww-daniel-mora/athens/blob/main/CHANGELOG.md")
 
 
 (rf/reg-sub
@@ -56,7 +50,7 @@
 
 ;; Exports
 
-(defn- others
+(defn- in-other-windows
   "Everyone here except this window, from the users of a subscription."
   [users]
   (let [me (:session-id @(rf/subscribe [:presence/current-user]))]
@@ -68,30 +62,27 @@
 (defn people-on-page
   "The others who look at the page that is open."
   []
-  [:> PeopleOnPage {:people        (others [:presence/same-page])
+  [:> PeopleOnPage {:people        (in-other-windows [:presence/same-page])
                     :onPressPerson go-to-user-block}])
 
 
-(defn account-menu
-  "The signed in person, with who else is here and what is not about one page. With
-  `:compact` it is their picture only."
-  [{:keys [compact]}]
-  (let [{:keys [username color]} @(rf/subscribe [:presence/current-user])]
-    [:> AccountMenu {:name          (or username (people/me) "You")
-                     :color         color
-                     :isCompact     compact
-                     :others        (concat (map #(assoc % :isOnThisPage true) (others [:presence/same-page]))
-                                            (others [:presence/diff-page]))
-                     :isOffline     (not= :connected @(rf/subscribe [::connection]))
-                     :isThemeDark   @(rf/subscribe [:theme/dark])
-                     :settingsKeys  (if (util/is-mac?) "⌘," "Ctrl+,")
-                     :version       (util/athens-version)
-                     :problemUrl    problem-url
-                     :changesUrl    changes-url
-                     :onPressPerson go-to-user-block
-                     :onSettings    #(rf/dispatch [:settings/toggle-open])
-                     :onToggleTheme #(rf/dispatch [:theme/toggle])
-                     :onHelp        help/toggle!}]))
+(defn others
+  "The other windows that have the graph open, those on the same page first, as props."
+  []
+  (clj->js (concat (in-other-windows [:presence/same-page])
+                   (in-other-windows [:presence/diff-page]))))
+
+
+(defn my-name
+  "The name of the person who is signed in."
+  []
+  (or (:username @(rf/subscribe [:presence/current-user])) (people/me) "You"))
+
+
+(defn offline?
+  "Checks whether the connection with the server is lost."
+  []
+  (not= :connected @(rf/subscribe [::connection])))
 
 
 ;; inline

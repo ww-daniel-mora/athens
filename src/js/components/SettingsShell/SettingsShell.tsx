@@ -9,6 +9,8 @@ export interface SettingsSection {
   id: string;
   title: string;
   icon: React.ElementType;
+  /** A few quiet words at the end of its row. */
+  note?: string;
   /** The names of what can be set in it, for the search. */
   settings: string[];
 }
@@ -103,7 +105,7 @@ const SectionList = ({ groups, current, onSection }: SectionListProps) => {
               <Text as="span" truncate>{group.title}</Text>
             </Flex>
             <Box as="ul" listStyleType="none" aria-labelledby={`settings-of-${group.id}`}>
-              {group.sections.map(({ id, title, icon: Icon, settings }) => (
+              {group.sections.map(({ id, title, icon: Icon, note, settings }) => (
                 <li key={id}>
                   <Button
                     variant="ghost"
@@ -117,12 +119,13 @@ const SectionList = ({ groups, current, onSection }: SectionListProps) => {
                     textAlign="start"
                     whiteSpace="normal"
                     aria-current={id === current ? 'page' : undefined}
+                    aria-description={note}
                     data-section={id}
                     _currentPage={{ bg: 'interaction.surface.active' }}
                     onClick={() => onSection(id)}
                   >
                     <Icon />
-                    <Box as="span" minWidth={0}>
+                    <Box as="span" minWidth={0} flex={1}>
                       {title}
                       {settings.length > 0 && (
                         <Text as="span" display="block" fontSize="sm" fontWeight="normal" color="foreground.secondary">
@@ -130,6 +133,7 @@ const SectionList = ({ groups, current, onSection }: SectionListProps) => {
                         </Text>
                       )}
                     </Box>
+                    {note && <Text as="span" aria-hidden maxWidth="45%" fontSize="sm" fontWeight="normal" color="foreground.secondary" truncate>{note}</Text>}
                   </Button>
                 </li>
               ))}
@@ -153,6 +157,13 @@ export const SettingsShell = ({ open, groups, section, isListed, outcome, onSect
   const showsSection = !isNarrow || !isListed;
   const group = groups.find(({ sections }) => sections.some(({ id }) => id === section))!;
   const { title } = group.sections.find(({ id }) => id === section)!;
+
+  // At the same place on the list and on each section.
+  const close = (
+    <Dialog.CloseTrigger asChild position="static">
+      <IconButton variant="ghost" size={isNarrow ? 'md' : 'sm'} aria-label="Close"><XmarkIcon /></IconButton>
+    </Dialog.CloseTrigger>
+  );
 
   useBackCloses(open, onClose);
   // On top of the one before: back goes to the list first.
@@ -203,13 +214,9 @@ export const SettingsShell = ({ open, groups, section, isListed, outcome, onSect
               borderColor={{ md: 'separator.divider' }}
               background={{ md: 'background.basement' }}
             >
-              <Flex align="center" gap={2} minHeight="44px" marginInlineStart={{ mdDown: -2 }} paddingInline={{ md: 3 }}>
-                {isNarrow && (
-                  <Dialog.CloseTrigger asChild position="static">
-                    <IconButton variant="ghost" aria-label="Close"><ArrowLeftIcon /></IconButton>
-                  </Dialog.CloseTrigger>
-                )}
-                <Dialog.Title fontSize="lg">Settings</Dialog.Title>
+              <Flex align="center" gap={2} minHeight="44px" paddingInline={{ base: 1, md: 3 }} marginInlineEnd={{ mdDown: -2 }}>
+                <Dialog.Title fontSize="lg" flex={1}>Settings</Dialog.Title>
+                {isNarrow && close}
               </Flex>
               <SectionList groups={groups} current={isNarrow ? undefined : section} onSection={onSection} />
             </Flex>
@@ -225,11 +232,7 @@ export const SettingsShell = ({ open, groups, section, isListed, outcome, onSect
                 )}
                 <Heading as="h3" size="lg" flex={1} minWidth={0}>{title}</Heading>
                 <OutcomeNote outcome={outcome} />
-                {!isNarrow && (
-                  <Dialog.CloseTrigger asChild position="static">
-                    <IconButton variant="ghost" size="sm" aria-label="Close"><XmarkIcon /></IconButton>
-                  </Dialog.CloseTrigger>
-                )}
+                {close}
               </Flex>
               {/* A new element for each section, so that it starts at its top. */}
               <Box

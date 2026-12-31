@@ -1,6 +1,5 @@
 (ns ^:no-doc athens.features.graphs.view
-  "The graph's name in the toolbar with the menu to go to another one, the form for a
-  new graph, what shows in place of a graph that is closed, and the cards in Settings. Only
+  "The form for a new graph, what shows in place of a graph that is closed, and the cards in Settings. Only
   the page frame uses this."
   (:require
     ["/components/Empty/Empty" :refer [Empty EmptyMessage EmptyTitle]]
@@ -10,7 +9,6 @@
     ["/components/Graphs/GraphGroups" :refer [GraphGroups]]
     ["/components/Graphs/GraphLook" :refer [GraphLook]]
     ["/components/Graphs/GraphPeople" :refer [GraphPeople]]
-    ["/components/Graphs/GraphSwitcher" :refer [GraphSwitcher]]
     ["/components/Graphs/GraphTile" :refer [GraphTile]]
     ["/components/Icons/Icons" :refer [LockIcon]]
     ["@chakra-ui/react" :refer [Box Button Center Flex NativeSelectField NativeSelectIndicator NativeSelectRoot Text]]
@@ -27,20 +25,6 @@
   [text title]
   (util/copy-to-clipboard! text)
   (util/toast #js {:status "info" :position "top-right" :title title}))
-
-
-(defn switcher
-  "Draws the name of the open graph with its menu. `on-settings` is called to show the
-  settings of the graph."
-  [{:keys [on-settings]}]
-  (when-some [{:keys [address] graph-name :name} (graphs/here)]
-    [:> GraphSwitcher
-     {:graphs     (clj->js (map #(select-keys % [:uid :name :color :people :address :here?]) (graphs/all)))
-      :onLook     #(dispatch (graphs/load))
-      :onOpen     graphs/open!
-      :onNew      #(graphs/show-form! true)
-      :onCopyLink #(copy! (str (.. js/window -location -origin) address) (str "Copied the link to " graph-name))
-      :onSettings on-settings}]))
 
 
 (defn form

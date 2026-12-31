@@ -1,5 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
-import { createPage, waitForRemoteIdle, menuButtonLocator } from './utils';
+import { createPage, waitForRemoteIdle } from './utils';
+import { openMenu } from './state-utils';
 
 // Shared helpers for user-defined types (ADR-0008), used by types.spec.ts
 // and queries.spec.ts.
@@ -82,10 +83,9 @@ export const setPropertyKind = async (page: Page, key: string, kindLabel: string
   await waitForRemoteIdle(page);
 };
 
-// On a narrow viewport the left sidebar is a closed drawer; open it so
-// pinned queries are on screen.
+// On a narrow screen the menu is a closed sheet: opens it, so that pinned queries
+// are on screen.
 export const showSidebar = async (page: Page) => {
-  const toggle = page.locator(menuButtonLocator);
   if (await page.locator('.pinned-query').first().isVisible()) return;
-  if (await toggle.isVisible()) await toggle.click();
+  await openMenu(page);
 };

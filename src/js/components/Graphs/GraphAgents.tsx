@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Box, Flex, NativeSelect, Text } from '@chakra-ui/react';
-import { Graph } from './GraphSwitcher';
+import { Graph } from '@/MainMenu/MenuFoot';
 import { GraphTile } from './GraphTile';
 
 export type AgentAccess = 'none' | 'read' | 'write';

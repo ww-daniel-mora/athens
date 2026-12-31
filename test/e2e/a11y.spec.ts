@@ -1,6 +1,6 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, isNarrow, openCurrentPageInSidebar, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, isNarrow, openCurrentPageInSidebar, pin, waitForRemoteIdle } from './utils';
 import { openSettings } from './state-utils';
 import { blockingViolations } from './accessibility';
 
@@ -60,9 +60,8 @@ for (const dark of [false, true]) {
             for (const title of titles) {
                 await createPage(page, title);
                 await openCurrentPageInSidebar(page, title);
-                // The phone's drawer covers the page.
                 if (phone && title !== titles[1]) {
-                    await sidebar.getByRole('button', { name: 'Close right sidebar' }).tap();
+                    await pin(page).tap();
                     await expect(sidebar).toHaveCount(0);
                 }
             }
@@ -74,7 +73,7 @@ for (const dark of [false, true]) {
             // The items are saved on the user's page, which other specs share.
             for (const title of titles) {
                 const header = sidebar.getByRole('button', { name: title, exact: true }).locator('..');
-                await header.getByRole('button', { name: 'Remove from sidebar' }).click();
+                await header.getByRole('button', { name: 'Remove', exact: true }).click();
                 await expect(sidebar.getByRole('button', { name: title, exact: true })).toHaveCount(0);
                 await waitForRemoteIdle(page);
             }

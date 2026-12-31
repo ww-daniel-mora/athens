@@ -15,6 +15,7 @@
     [athens.features.outline.core       :as outline]
     [athens.features.pages.impl.events  :as events]
     [athens.features.pages.impl.page-menu :as page-menu]
+    [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.types.core         :as types]
     [athens.lib.dates.core              :as dates]
     [athens.lib.editor-elements.core    :as editor-elements]
@@ -23,6 +24,7 @@
     [athens.lib.text-field.core         :as text-field]
     [athens.parse-renderer              :as parse-renderer :refer [parse-and-render]]
     [athens.router                      :as router]
+    [athens.screen                      :as screen]
     [athens.util                        :refer [get-caret-position]]
     [athens.views.loading               :as loading]
     [clojure.string                     :as str]
@@ -377,7 +379,10 @@
       (let [{:block/keys [children uid properties] title :node/title}           node
             {:alert/keys [message confirm-fn cancel-fn confirm-text] alert-show :alert/show} @state
             daily-note?                                                         (dates/is-daily-note uid)
-            on-daily-notes?                                                     (= :home @(subscribe [:current-route/name]))]
+            on-daily-notes?                                                     (= :home @(subscribe [:current-route/name]))
+            ;; The line at the top has the menu of a page that fills a narrow screen, beside the
+            ;; title. `:size` is of a page that is kept open.
+            menu-in-line?                                                       (and (screen/narrow?) (not on-daily-notes?) (not (:size opts)))]
 
         (sync-title title state)
 
@@ -390,7 +395,9 @@
                            :onClose     cancel-fn}]
 
          ;; Header
-         [:> PageHeader {}
+         [:> PageHeader (if menu-in-line?
+                          {:pt 0 :pr (if (pos? (right-sidebar/saved-count)) "5.5rem" "3.5rem")}
+                          {})
 
           (when daily-note?
             [:> PageOverline [:> CalendarIcon] "Daily Note"])
@@ -423,7 +430,8 @@
                [parse-and-render (:title/local @state) uid])
 
              ;; Dropdown
-             [page-menu/menu title on-daily-notes?]]]
+             (when-not menu-in-line?
+               [page-menu/menu title on-daily-notes?])]]
 
            (when @properties-enabled?
              [:> Button {:size "sm"

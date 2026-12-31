@@ -1,10 +1,10 @@
 import { expect } from '@playwright/test';
 import { test } from './web-test';
 import { createPage, deleteCurrentPage, waitForPageNavigation, waitForRemoteIdle, bootWithFeatures } from './utils';
-import { closeLeftDrawer, openLeftSidebar, touchDrag } from './state-utils';
+import { closeMenu, waitForStableLayout, openMenu, touchDrag } from './state-utils';
 
 const openPageMenu = async (page) => {
-  await page.locator('h1.page-title').getByRole('button', { name: 'Page menu' }).click();
+  await page.locator('.toolbar, main h1.page-title').getByRole('button', { name: 'Page menu' }).click();
 };
 
 // A shortcut, specifically - not "any button with this page's name".
@@ -17,14 +17,21 @@ const openPageMenu = async (page) => {
 const shortcut = (page, title: string) =>
   page.locator('.menu-surface [aria-roledescription="sortable"]').filter({ hasText: title });
 
+// A phone shows the first ones until the list is unfolded.
+const openShortcuts = async (page) => {
+  await openMenu(page);
+  const folded = page.locator('.menu-lists button[aria-expanded="false"]').filter({ hasText: 'Shortcuts' });
+  if (await folded.count()) await folded.click();
+};
+
 const addCurrentPageAsShortcut = async (page, title: string) => {
   await openPageMenu(page);
   await page.getByRole('menuitem', { name: 'Add shortcut' }).click();
   await waitForRemoteIdle(page);
-  // Shortcuts are listed in the left sidebar, a closed drawer on a phone.
-  await openLeftSidebar(page);
+  // Shortcuts are listed in the left sidebar, a closed sheet on a phone.
+  await openShortcuts(page);
   await expect(shortcut(page, title)).toBeVisible();
-  await closeLeftDrawer(page);
+  await closeMenu(page);
 };
 
 test('sidebar shortcuts can be reordered and retain their order', async ({ page, browserName, hasTouch }) => {
@@ -44,9 +51,12 @@ test('sidebar shortcuts can be reordered and retain their order', async ({ page,
   await createPage(page, secondTitle);
   await addCurrentPageAsShortcut(page, secondTitle);
 
-  await openLeftSidebar(page);
+  await openShortcuts(page);
   let first = shortcut(page, firstTitle);
   let second = shortcut(page, secondTitle);
+  // Together in sight, whatever else other tests have put in the menu.
+  await second.scrollIntoViewIfNeeded();
+  await waitForStableLayout(page);
   const firstBox = await first.boundingBox();
   const secondBox = await second.boundingBox();
   expect(firstBox).not.toBeNull();
@@ -79,7 +89,7 @@ test('sidebar shortcuts can be reordered and retain their order', async ({ page,
 
   await page.reload();
   await page.waitForSelector('[data-athens-ready="true"]');
-  await openLeftSidebar(page);
+  await openShortcuts(page);
   first = shortcut(page, firstTitle);
   second = shortcut(page, secondTitle);
   await expect.poll(async () => {
@@ -97,7 +107,7 @@ test('sidebar shortcuts can be reordered and retain their order', async ({ page,
   await deleteCurrentPage(page);
   await waitForRemoteIdle(page);
 
-  await openLeftSidebar(page);
+  await openShortcuts(page);
   await first.click();
   await waitForPageNavigation(page, firstTitle);
   await openPageMenu(page);

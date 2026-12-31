@@ -2,7 +2,7 @@ import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { createPage, deleteCurrentPage, bootWithFeatures, saveLastBlock, saveLastBlockAndEnter, waitForRemoteIdle, lastBlockSelector } from './utils';
 import { addTypeProperty, createType, makeCurrentPageAType, runTypeCommand, showSidebar, stamp, openFilledPicker } from './types-utils';
-import { closeLeftDrawer, openLeftSidebar } from './state-utils';
+import { closeMenu, openMenu } from './state-utils';
 
 // User-defined types (docs/adr/0008-user-defined-types-and-one-query-block.md):
 // a page marked as a type lists its properties, gets a /Name slash command,
@@ -420,17 +420,17 @@ test('a query filters by a condition, lists results, and can be pinned to the si
 
   // Pin it: its section in the sidebar shows the same single result.
   await page.locator('main').getByRole('button', { name: 'Block anchor' }).nth(2).click();
-  await page.getByRole('menuitem', { name: 'Pin to sidebar' }).click();
+  await page.getByRole('menuitem', { name: 'Pin to menu' }).click();
   const pinned = page.locator('.pinned-query').filter({ hasText: `types-e2e-${id}` });
   await showSidebar(page);
   await expect(pinned).toBeVisible();
-  await expect(pinned.locator('.pinned-query-count')).toHaveText('1');
+  await expect(pinned.locator('.pinned-query-count, .menu-list-count')).toHaveText('1');
   await expect(pinned.locator('.pinned-query-row').getByText('Errand B', { exact: true })).toBeVisible();
 
-  await closeLeftDrawer(page);
+  await closeMenu(page);
   await deleteCurrentPage(page);
-  // Look in the sidebar itself: a closed drawer would pass trivially.
-  await openLeftSidebar(page);
+  // Look in the sidebar itself: a closed menu would pass trivially.
+  await openMenu(page);
   await expect(page.locator('.pinned-query').filter({ hasText: `types-e2e-${id}` })).toHaveCount(0);
 });
 
@@ -465,7 +465,7 @@ test('a new graph starts with a Task type and a pinned My tasks query that track
   await expect(row).toHaveCount(0);
   await expect(page.locator('main .typed-rail').first().getByText('Done', { exact: true })).toBeVisible();
 
-  await closeLeftDrawer(page);
+  await closeMenu(page);
   await deleteCurrentPage(page);
 });
 // How far things in the last typed block are from where they belong: the middle
