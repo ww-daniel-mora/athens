@@ -112,9 +112,9 @@
                                                            #:block{:uid "311b96eb2",
                                                                    :string "global shortcuts (can use anywhere)",
                                                                    :children [#:block{:uid "55ea160af",
-                                                                                      :string "`ctrl-\\` or `cmd-\\` (for mac): open left sidebar",}
+                                                                                      :string "`ctrl-\\` or `cmd-\\` (for mac): open the menu",}
                                                                               #:block{:uid "13efc72fd",
-                                                                                      :string "`ctrl-shift-\\` or `cmd-shift-\\` (for mac): open right sidebar",}
+                                                                                      :string "`ctrl-shift-\\` or `cmd-shift-\\` (for mac): show the pages that you keep open",}
                                                                               #:block{:uid "bb0e8a187",
                                                                                       :string "`ctrl-k` / `cmd-k` (for mac): open search bar",}
                                                                               #:block{:uid "13dfc72bd",
@@ -126,15 +126,15 @@
                                                                               #:block{:uid "13efc72bd",
                                                                                       :string "`ctrl-comma` / `cmd-comma` (for mac): open settings page",}]}]}
                                         #:block{:uid "1002528bd",
-                                                :string "Left Sidebar",
+                                                :string "Menu",
                                                 :open? false,
                                                 :children [#:block{:uid "574973f5c",
-                                                                   :string "Mark a page as a shortcut with the caret next to the page title.",}]}
+                                                                   :string "Put a page under Shortcuts from the menu next to the page title.",}]}
                                         #:block{:uid "72538ef7f",
-                                                :string "Right Sidebar",
+                                                :string "Pages kept open",
                                                 :open? false,
                                                 :children [#:block{:uid "9d6e1fd07",
-                                                                   :string "Open a block or page in the right sidebar by shift clicking on the link, title, or bullet.",}]}]}
+                                                                   :string "Keep a page open beside the one you read: press shift and click its link, or choose Keep open in its menu.",}]}]}
                      #:block{:uid "21785e1a9",
                              :string "**FAQ**",
                              :open? false,
@@ -156,7 +156,7 @@
                                                 :children [#:block{:uid "199259bce",
                                                                    :string "When Athens is launched, it looks for newer versions. If it finds a newer version, it downloads it and launches it the next time you open Athens.",}
                                                            #:block{:uid "bf257cc8e",
-                                                                   :string "You can see the version at the bottom of the left sidebar when it is opened. Click on the version to go to our [release notes on Notion](https://www.notion.so/athensresearch/Weekly-Updates-e18afa006cfd4fec9c462940ac3b84da).",}]}
+                                                                   :string "You can see the version in Help, in the menu. Click on it to read what is new.",}]}
                                         #:block{:uid "2464d4538",
                                                 :string "Is there anything special about the [[Welcome]] page?",
                                                 :open? false,

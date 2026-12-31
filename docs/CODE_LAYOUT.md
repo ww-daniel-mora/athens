@@ -39,7 +39,7 @@ exists. For the others, the last column says where that code is.
 | `features/page_history/` | a page as it was after each change, playing the changes, bringing one back | in place |
 | `features/kept_edits/` | edits on the device until the server has answered | in place |
 | `features/sync/` | the live connection with the server: connecting and reconnecting, edits until they are answered, what comes from the server, and whether it is safe to leave; who hears the rest of what the server says is named with `on-message!` and `on-change!` | in place |
-| `features/right_sidebar/` | the items kept beside the page | in place |
+| `features/right_sidebar/` | the pages, blocks and graphs that are kept open beside the page | in place |
 | `features/left_sidebar/` | left sidebar, whether each sidebar is open on each layout | `views/left_sidebar`, part of `useLayoutState.tsx` |
 | `features/copy_text/` | blocks written as text to copy | in place |
 | `features/outline/` | blocks in their tree, selection, drag, the moves of blocks, the block menu (a feature adds its entries with `add-menu-items!`), and when the editor of a plain block saves and takes a change. The page of one block is in `features/pages` | in place |
@@ -60,7 +60,7 @@ exists. For the others, the last column says where that code is.
 | `features/comments/` | conversations about a block: their threads, the boxes to write in, the mark on a block, the margin beside the page | in place |
 | `features/notifications/` | inbox, delivery, toasts | in place |
 | `features/types/` | the types that people make: their properties, typed blocks, what their pages and menus show | in place |
-| `features/queries/` | queries: blocks that list what meets their conditions, as a table, a board or a list, and their pins in the left sidebar | in place, the pinned section in `views/left_sidebar` |
+| `features/queries/` | queries: blocks that list what meets their conditions, as a table, a board or a list, and their pins in the menu | in place, the pinned section in `views/left_sidebar` |
 | `features/session/` | what the server said about who is here: the account, the services of this Athens, the parts that are on | in place |
 | `features/login/` | asking who is signed in, the login page, the first account, an invite, your card in Settings, logging out | in place |
 | `features/members/` | the accounts and invites that an admin sees in Settings | in place |

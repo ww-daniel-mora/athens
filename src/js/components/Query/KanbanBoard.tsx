@@ -1,6 +1,6 @@
 import React, { forwardRef } from 'react';
 import { VStack, HStack, Box, Heading, MenuItemGroup, MenuItemGroupLabel, MenuItem, mergeRefs } from '@chakra-ui/react';
-import { ArrowRightOnBoxIcon } from '@/Icons/Icons';
+import { PinIcon } from '@/Icons/Icons';
 import { useOverflowBox } from '@/hooks/useOverflowShadow';
 import { ContextMenuContext } from '@/App/ContextMenuContext';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -22,7 +22,7 @@ export const KanbanCard = forwardRef(({ children, isOver, onOpenInSidebar }: Kan
     <MenuItemGroup>
       <MenuItemGroupLabel>Card</MenuItemGroupLabel>
       <MenuItem value="open-in-right-sidebar" onSelect={onOpenInSidebar}>
-        <ArrowRightOnBoxIcon />Open in right sidebar
+        <PinIcon />Keep open
       </MenuItem>
     </MenuItemGroup>
   );

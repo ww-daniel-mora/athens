@@ -7,7 +7,7 @@
   no entity-type awareness of its own."
   (:require
     ["/components/DnD/Sortable"      :refer [Sortable]]
-    ["/components/Icons/Icons"       :refer [ArrowRightOnBoxIcon]]
+    ["/components/Icons/Icons"       :refer [PinIcon]]
     ["/components/Query/KanbanBoard" :refer [KanbanCard]]
     ["@chakra-ui/react"              :refer [ButtonGroup HStack IconButton VStack]]
     [athens.features.right-sidebar.core :as right-sidebar]))
@@ -33,6 +33,6 @@
                          ;; (useDragSensors.ts); the button is not a handle.
                          :onMouseDown #(.stopPropagation %)
                          :onTouchStart #(.stopPropagation %)}
-         [:> IconButton {:aria-label "Open in right sidebar"
+         [:> IconButton {:aria-label "Keep open"
                          :onClick    open!}
-          [:> ArrowRightOnBoxIcon]]]]]]]))
+          [:> PinIcon]]]]]]]))

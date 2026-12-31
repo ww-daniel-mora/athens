@@ -224,13 +224,16 @@ export const bootWithFeatures = async (page: Page, overrides: Record<string, boo
     await waitForBoot(page);
 };
 
-// The toolbar's button from md up, the navigation bar's Menu below it.
-const openMenuLocator = '[aria-label="Show navigation"], .navigation-bar [data-item="menu"]';
-export const menuButtonLocator = `${openMenuLocator}, [aria-label="Hide navigation"]`;
+// The button of a menu that stands open at the left.
+const openMenuLocator = '[aria-label="Show navigation"]';
+export const menuButtonLocator = `${openMenuLocator}, [aria-label="Hide navigation"], .menu-door`;
+/** The button that opens the pages kept open. It is there while some are. */
+export const pin = (page: Page) => page.getByRole('button', { name: /^Kept open, \d/ });
 export const athenaInputFieldLocator = '#athena-input';
-// Below md the navigation bar has a Search of its own. By its role, as a menu
-// that is closing still shows the row but no longer offers it.
-export const searchRow = (page: Page) => page.getByRole('button').and(page.locator('[data-way="find"]'));
+// A narrow screen has it in the navigation bar. By its role, as a menu that is
+// closing still shows the row but no longer offers it.
+export const searchRow = (page: Page) => page.getByRole('button')
+    .and(page.locator('[data-way="find"], .navigation-bar [data-item="search"]'));
 // NOTE: the `.page-header` ancestor class was removed from the page-title
 // component's markup back in 2022 (rfct: new page components, 22ac1e48) -
 // this locator was left stale since, silently breaking every e2e test that
@@ -253,10 +256,10 @@ export const inputInAthena = async (page: Page, query: string) => {
     // The sidebar can be open or closed. While a dialog closes, the button is
     // hidden in a sidebar that is open, so press only what opens it.
     // The caret lands in a new page a moment after the page is shown, and takes
-    // the Menu away with it: look again.
+    // the bar of a phone away with it: look again.
     await expect(async () => {
-        if (await searchButton.isVisible()) return;
         await leaveEditor(page);
+        if (await searchButton.isVisible()) return;
         await page.locator(openMenuLocator).first().click({ timeout: 1_000 });
         await searchButton.waitFor({ timeout: 3_000 });
     }).toPass();
@@ -300,7 +303,8 @@ export const deleteCurrentPage = async (page: Page) => {
     await page.keyboard.press('Escape');
     const currentTitle = page.locator('h1.page-title').first();
     const previousTitle = (await currentTitle.innerText()).trim();
-    await currentTitle.getByRole('button', { name: 'Page menu' }).click();
+    // A narrow screen has it in the line at the top, but not in the daily notes.
+    await page.locator('.toolbar, main h1.page-title').getByRole('button', { name: 'Page menu' }).first().click();
     await page.getByRole('menuitem', { name: 'Delete page' }).click();
     // Deletion dispatches a graph transaction and then navigates away. Do
     // not let the next test start writing to the shared e2e backend while
@@ -326,7 +330,7 @@ export const openCurrentPageInSidebar = async (page: Page, title: string) => {
     // be the first one.
     await expect(page.locator(pageTitleLocator).first()).toHaveText(title);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+    await page.getByRole('menuitem', { name: 'Keep open' }).click();
     await expect(page.locator('#right-sidebar').getByText(title).first()).toBeAttached();
     await waitForRemoteIdle(page);
 };

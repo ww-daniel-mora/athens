@@ -1,12 +1,10 @@
 import * as React from 'react';
-import { Box, Button, ButtonProps, Text } from '@chakra-ui/react';
-import { ChatBubbleFillIcon, ChatBubbleIcon, RightSidebarIcon } from '@/Icons/Icons';
+import { Badge, Box, Button, ButtonProps, Text } from '@chakra-ui/react';
+import { PinIcon } from '@/Icons/Icons';
 import { DictationStage, dictationButton } from '@/Dictation/dictationButton';
 import { LayoutContext } from '@/Layout/useLayoutState';
 import { PartButton } from '@/MenuParts/PartButton';
-import { reusableToast } from '@/utils/reusableToast';
 import { SimpleTooltip } from '@/utils/SimpleTooltip';
-import { toaster } from '@/utils/toaster';
 
 /** `line` for the lines at the top, `bar` for the bar at the bottom. */
 type Shape = 'line' | 'bar';
@@ -104,55 +102,44 @@ export interface PageToolsProps {
   shape?: Shape;
   /** The others who look at this page. */
   people?: React.ReactNode;
-  /** Whether comments are shown. */
-  isShowComments?: boolean;
-  /** Leave out when the instance has no comments. */
-  onClickComments?(): void;
-  isRightSidebarOpen: boolean;
-  onPressRightSidebarToggle(): void;
+  /** Whether the panel at the right is open on a wide screen. */
+  isKeptShown: boolean;
+  /** Opens or closes that panel. */
+  onToggleKept(): void;
 }
 
-/** What is about the page that is open: who is on it, its comments, and the right sidebar. */
-export const PageTools = ({ shape = 'line', people, isShowComments, onClickComments, ...sidebar }: PageToolsProps) => {
-  const { isNarrowViewport, mobileRightDrawerOpen, setMobileRightDrawerOpen } = React.useContext(LayoutContext);
-  const toast = React.useRef(null);
-
-  // On a narrow screen the right sidebar is a drawer, and opening it does not
-  // change the saved setting of the docked one.
-  const isSidebarShown = isNarrowViewport ? mobileRightDrawerOpen : sidebar.isRightSidebarOpen;
-  const toggleSidebar = isNarrowViewport
-    ? () => setMobileRightDrawerOpen(!mobileRightDrawerOpen)
-    : sidebar.onPressRightSidebarToggle;
-  const toggleComments = () => {
-    onClickComments!();
-    reusableToast(toaster, toast, {
-      title: isShowComments ? 'Comments hidden' : 'Comments shown',
-      type: 'info',
-      duration: 5000,
-    });
+/** What is about the page that is open: who is on it, and the pages kept open beside it, when there are some. */
+export const PageTools = ({ shape = 'line', people, isKeptShown, onToggleKept }: PageToolsProps) => {
+  const { isNarrowViewport, isKeptOpen, setKeptOpen, keptCount } = React.useContext(LayoutContext);
+  // On a narrow screen they are a card over the page, which does not change the saved setting of the panel.
+  const isShown = isNarrowViewport ? isKeptOpen : isKeptShown;
+  const pin = keptCount > 0 && {
+    name: `Kept open, ${keptCount}`,
+    'aria-expanded': isShown,
+    // To read one page while writing in another.
+    'data-keeps-editing': true,
+    onMouseDown: (event: React.MouseEvent) => event.preventDefault(),
+    onClick: isNarrowViewport ? () => setKeptOpen(!isKeptOpen) : onToggleKept,
   };
-
-  const commentsName = isShowComments ? 'Hide comments' : 'Show comments';
-  const CommentsIcon = isShowComments ? ChatBubbleFillIcon : ChatBubbleIcon;
-  const sidebarName = isSidebarShown ? 'Hide right sidebar' : 'Show right sidebar';
-  if (shape === 'bar') {
-    return (
-      <>
-        {people}
-        {onClickComments && <PartButton shape="bar" word="Comments" name={commentsName} icon={CommentsIcon} onClick={toggleComments} />}
-        <PartButton shape="bar" word="Sidebar" name={sidebarName} icon={RightSidebarIcon} onClick={toggleSidebar} />
-      </>
-    );
-  }
   return (
     <>
       {people}
-      {onClickComments && (
-        <PageButton name={commentsName} word="Comments" onClick={toggleComments}><CommentsIcon /></PageButton>
-      )}
-      <PageButton name={sidebarName} word="Sidebar" data-active={isSidebarShown || undefined} onClick={toggleSidebar}>
-        <RightSidebarIcon />
-      </PageButton>
+      {pin && (shape === 'bar'
+        ? <PartButton shape="bar" word="Kept open" icon={PinIcon} badge={String(keptCount)} {...pin} />
+        : (
+          <PageButton word="Kept open" data-active={isShown || undefined} position="relative" {...pin}>
+            <PinIcon />
+            <Badge
+              bg="badge"
+              color="badgeContrast"
+              size="xs"
+              aria-hidden
+              {...(isNarrowViewport && { position: 'absolute', top: '2px', right: 0 })}
+            >
+              {keptCount}
+            </Badge>
+          </PageButton>
+        ))}
     </>
   );
 };

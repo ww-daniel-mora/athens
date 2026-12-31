@@ -743,9 +743,6 @@ const config = defineConfig({
     ':root:has(.navigation-bar)': {
       '--bottom-bar-height': 'var(--navigation-bar-height)',
     },
-    ':root:has(.navigation-bar.has-words)': {
-      '--navigation-bar-height': 'calc(56px + var(--safe-area-inset-bottom))',
-    },
     // The bar that a theme can put at the bottom of a wide screen. What the theme has behind
     // its panels goes on behind the bar.
     ':root:has(.parts-bar)': {
@@ -832,6 +829,7 @@ const config = defineConfig({
       '--page-text': 'var(--athens-text)',
       '--page-text-quiet': 'var(--athens-text-quiet)',
       '--navigation-bar-height': 'calc(48px + var(--safe-area-inset-bottom))',
+      '--bar-with-words': 'calc(var(--navigation-bar-height) + 8px)',
       // On top of a keyboard it is not at the edge of the screen.
       '--editing-bar-height':
         'calc(48px + max(0px, var(--safe-area-inset-bottom) - var(--keyboard-inset)))',

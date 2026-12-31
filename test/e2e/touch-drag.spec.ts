@@ -1,6 +1,6 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { bootWithFeatures, createPage, deleteCurrentPage, isNarrow, openCurrentPageInSidebar, pageScroller, waitForRemoteIdle } from './utils';
+import { bootWithFeatures, createPage, deleteCurrentPage, isNarrow, openCurrentPageInSidebar, pin, pageScroller, waitForRemoteIdle } from './utils';
 import { createType, createTypedBlock, stamp } from './types-utils';
 import { centre, chooseOption, touchDrag, touchSwipe, waitForStableLayout } from './state-utils';
 
@@ -33,21 +33,20 @@ test('right sidebar items are dragged by their header, and a swipe scrolls', asy
   for (const name of titles) {
     await createPage(page, name);
     await openCurrentPageInSidebar(page, name);
-    // The drawer covers the page.
     if (isNarrow(page)) {
-      await sidebar.getByRole('button', { name: 'Close right sidebar' }).click();
+      await pin(page).click();
       await expect(sidebar).toHaveCount(0);
     }
   }
   if (isNarrow(page)) {
-    await page.getByRole('button', { name: 'Show right sidebar' }).click();
+    await pin(page).click();
   }
   await expect(headers).toHaveCount(2);
   const before = await headers.allInnerTexts();
   const swapped = [before[1], before[0]];
 
   // Closed, so both headers are on screen together. At the left end: in a
-  // narrow drawer the item's buttons cover the middle.
+  // narrow card the item's buttons cover the middle.
   const leftEnd = async (name: string) => {
     const box = (await title(name).boundingBox())!;
     return { x: box.x + 12, y: box.y + box.height / 2 };
@@ -61,9 +60,12 @@ test('right sidebar items are dragged by their header, and a swipe scrolls', asy
   if (finger) {
     const scroller = sidebar.locator('.right-sidebar-content');
     const size = page.viewportSize()!;
-    // Ends just under the second header, so the drawer has something to scroll.
+    // Ends just under the second header, so there is something to scroll. The card of a
+    // phone has half of what is under the line at the top.
     const second = (await title(before[1]).boundingBox())!;
-    await page.setViewportSize({ width: size.width, height: Math.ceil(second.y + second.height) + 4 });
+    const end = Math.ceil(second.y + second.height) + 4;
+    const top = (await sidebar.boundingBox())!.y;
+    await page.setViewportSize({ width: size.width, height: isNarrow(page) ? top + 2 * (end - top) : end });
     const from = await leftEnd(before[1]);
     await touchSwipe(page, from, { x: from.x, y: 5 });
     await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
@@ -80,7 +82,7 @@ test('right sidebar items are dragged by their header, and a swipe scrolls', asy
 
   // Saved on the user's page, so take both out again.
   for (const name of titles) {
-    await headers.filter({ hasText: name }).getByRole('button', { name: 'Remove from sidebar' }).click();
+    await headers.filter({ hasText: name }).getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(title(name)).toHaveCount(0);
     await waitForRemoteIdle(page);
   }
@@ -155,19 +157,17 @@ test('board columns and cards are dragged by touch, and a swipe scrolls', async 
   // The button on a card is not a drag handle: a press that slips far enough to
   // start a drag, and stays on the button, is still a click.
   await waitForStableLayout(page);
-  const open = await centre(card('card one').getByRole('button', { name: 'Open in right sidebar' }));
+  const open = await centre(card('card one').getByRole('button', { name: 'Keep open' }));
   await page.mouse.move(open.x - 5, open.y);
   await page.mouse.down();
   await page.mouse.move(open.x + 5, open.y, { steps: 5 });
   await page.mouse.up();
   const sidebar = page.locator('#right-sidebar');
   await expect(sidebar.getByText('card one').first()).toBeVisible();
-  await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
+  await sidebar.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(sidebar.getByText('card one')).toHaveCount(0);
   await waitForRemoteIdle(page);
-  if (isNarrow(page)) {
-    await sidebar.getByRole('button', { name: 'Close right sidebar' }).click();
-    await expect(sidebar).toHaveCount(0);
-  }
+  // It closes with its last page.
+  await expect(sidebar).toHaveCount(0);
   await deleteCurrentPage(page);
 });

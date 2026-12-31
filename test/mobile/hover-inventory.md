@@ -17,7 +17,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/lib/text_field/core.cljs` | `on-mouse-enter` | Passes the block editor's drag-select handler through to the textarea (see the `field.cljs` row) | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/lib/text_field/core.cljs` | `onMouseEnter` | Same pass-through, React prop name | reveals action | none: selecting several blocks by touch is not supported |
 | `src/cljs/athens/parse_renderer.cljs` | `_hover` | Keeps a hashtag from being underlined | styling only | |
-| `src/cljs/athens/self_hosted/presence/views.cljs` | `tooltip` | Names everyone on a block; the avatar stack shows only one | reveals information | tap the avatars (below md they are hidden, and the toolbar's avatar menu lists the people) |
+| `src/cljs/athens/self_hosted/presence/views.cljs` | `tooltip` | Names everyone on a block; the avatar stack shows only one | reveals information | tap the avatars (below md they are hidden, and the graph's row in the menu shows the people) |
 | `src/cljs/athens/features/outline/impl/plain.cljs` | `_hover` | Background and underline change on a block reference | styling only | |
 | `src/cljs/athens/views/athena.cljs` | `_hover` | Suppresses the hover background on search results | styling only | |
 | `src/cljs/athens/views/athena.cljs` | `onMouseMove` | Moves the selected search result to the one under the pointer; tapping a result opens it directly | styling only | |
@@ -29,7 +29,8 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `:hover` | Hides the divider under the thread disclosure row | styling only | |
 | `src/cljs/athens/features/comments/impl/panel.cljs` | `revealOnHover` | A thread's Resolve and Unfollow | reveals action | under a coarse pointer they always show |
 | `src/cljs/athens/features/pages/impl/graph.cljs` | `onNodeHover` | Highlights the nodes linked to the hovered node | reveals information | tap the node, which highlights them and shows its title; a second tap opens the page |
-| `src/js/components/AccountMenu/PeopleOnPage.tsx` | `tooltip` | The name of a person who is on the page | reveals information | hold the button; the account menu lists everyone by name |
+| `src/js/components/MainMenu/GraphRow.tsx` | `tooltip` | The name of a person who is in the graph, and of the button that copies its link | reveals information | hold the button |
+| `src/js/components/MainMenu/PeopleOnPage.tsx` | `tooltip` | The name of a person who is on the page | reveals information | hold the button |
 | `src/js/components/AppToolbar/PageTools.tsx` | `_hover` | Makes the Dictate button lighter | styling only | |
 | `src/js/components/AppToolbar/AppToolbar.tsx` | `tooltip` | The name of a toolbar button, with its keys | reveals information | hold the button; the word is beside the icon where the line has room |
 | `src/js/components/AppToolbar/PageTools.tsx` | `tooltip` | The name of a toolbar button, with its keys | reveals information | hold the button; the word is beside the icon where the line has room |
@@ -42,7 +43,7 @@ file + signal pair in source has no row here, or a row matches nothing.
 | `src/js/components/Comments/CommentChip.tsx` | `_hover` | Background highlight | styling only | |
 | `src/js/components/Comments/Comments.tsx` | `:hover` | Darkens the anchor button in a comment row | styling only | |
 | `src/js/components/Comments/Comments.tsx` | `revealOnHover` | A comment's actions | reveals action | under a coarse pointer they always show |
-| `src/js/components/Layout/RightSidebar.tsx` | `tooltip` | "Open in main view" and "Remove from sidebar" labels on two icon buttons | reveals information | hold the button |
+| `src/js/components/Layout/RightSidebar.tsx` | `tooltip` | "Open in main view" and "Remove" labels on two icon buttons | reveals information | hold the button |
 | `src/js/components/LinkOffers/LinkOffers.tsx` | `_hover` | Background highlight on an offered link | styling only | |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `_hover` | Makes the invisible sidebar resize handle visible; resizing is mouse events only | reveals action | none: the handle resizes with mouse events only |
 | `src/js/components/Layout/RightSidebarResizeControl.tsx` | `onMouseMove` | Tracks an ongoing resize drag; does nothing on plain hover | styling only | |

@@ -8,20 +8,21 @@
 # Viewport width
 src/cljs/athens/listeners.cljs | screen/narrow? | layout | the key for the left menu works where there is one
 src/cljs/athens/views/app_toolbar.cljs | screen/narrow? | layout | a theme places the parts of the menus on a wide screen only
-src/cljs/athens/views/left_sidebar/core.cljs | screen/narrow? | layout | the drawer has all parts of the menus
+src/cljs/athens/views/left_sidebar/core.cljs | screen/narrow? | layout | the sheet of the menu is on narrow screens
+src/cljs/athens/views/menu_parts.cljs | screen/narrow? | layout | the line of a narrow screen has no room for the people on the page
+src/cljs/athens/features/pages/impl/node_page.cljs | screen/narrow? | layout | the line at the top has the menu of the page, whose title takes the whole width
 src/cljs/athens/features/bottom_bar/view.cljs | screen/narrow? | layout | the navigation bar is on narrow screens
 src/cljs/athens/features/help/view.cljs | screen/narrow? | layout | stacks the help dialog's two-column grid
 src/cljs/athens/screen.cljs | matchMedia-width | layout | the media query behind screen/narrow?
 src/cljs/athens/features/queries/impl/view.cljs | screen/narrow? | layout | narrower title and property columns in the query table
 src/cljs/athens/features/comments/core.cljs | matchMedia-width | layout | is there room for the comment rail beside the text
-src/cljs/athens/features/notifications/view.cljs | screen/narrow? | layout | the list takes the screen where a popover has no room
-src/js/components/Layout/useLayoutState.tsx | useBreakpointValue | layout | sidebars are docked or overlay drawers
+src/cljs/athens/features/notifications/view.cljs | screen/narrow? | layout | the list is a sheet where a popover has no room
+src/js/components/Layout/useLayoutState.tsx | useBreakpointValue | layout | the menu and the kept pages are docked, or lie over the page
 src/js/components/SettingsShell/SettingsShell.tsx | useBreakpointValue | layout | the list and the section of the settings take turns
 
 # Pointer type
 src/cljs/athens/views/athena.cljs | pointer:coarse | input-mode | the shift + enter hint needs a keyboard
 src/cljs/athens/features/comments/impl/panel.cljs | pointer:coarse | input-mode | 44px thread header, with its actions on a row of their own
-src/js/components/AccountMenu/AccountMenu.tsx | usePointerCoarse | input-mode | the keys of Settings need a keyboard
 src/js/components/SettingsShell/SettingsShell.tsx | usePointerCoarse | input-mode | the search of the settings starts focused where that opens no keyboard
 src/js/components/SettingsShell/SettingsShell.tsx | pointer:coarse | input-mode | 44px rows in the list of sections
 src/js/components/Row/Row.tsx | pointer:coarse | input-mode | 44px hit area for the glyph buttons of a row

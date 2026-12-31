@@ -17,7 +17,7 @@
 
 
 (defn- navigation
-  []
+  [{:keys [graph menu] panel :notifications}]
   (let [place     {:route-name @(rf/subscribe [:current-route/name])
                    :page-uid   @(rf/subscribe [:current-route/uid])
                    :page-title @(rf/subscribe [:current-route/page-title])
@@ -25,15 +25,18 @@
         notifying (notifications/enabled?)
         unread    (if notifying (notifications/unread-count) 0)]
     [:> LayoutNavigationBar
-     {:isToday         (bottom-bar/today? place (dates/get-day))
-      :notificationsName (notifications/button-name unread)
+     {:graph           (graph)
+      :menu            (r/as-element (menu))
+      :notifications   (r/as-element (panel))
+      :isToday         (bottom-bar/today? place (dates/get-day))
+      :notificationsName   (notifications/button-name unread)
       :unreadLabel     (notifications/unread-label unread)
       :onToday         #(pages/open-days!)
       :onSearch        #(rf/dispatch [:athena/toggle])
       :dictation       (some-> (dictation/button) name)
       :onDictate       dictation/press!
-      :onNotifications (when notifying
-                         #(notifications/set-panel-open! true))}]))
+      :isNotificationsOpen (notifications/panel-open?)
+      :onShowNotifications (when notifying notifications/set-panel-open!)}]))
 
 
 (defn- other-field?
@@ -45,20 +48,24 @@
 
 (defn- parts-bar
   [parts]
-  (let [{:keys [start middle end]} (parts)]
-    [:> PartsBar {:start (some-> start r/as-element) :end (some-> end r/as-element)}
+  (let [{:keys [middle end]} (parts)]
+    [:> PartsBar {:end (some-> end r/as-element)}
      middle]))
 
 
 (defn bottom-bar
-  "Puts the bar that `bottom-bar/bar` names on screen. `parts` returns what the theme has
-  at the bottom of a wide screen as a map with `:start`, `:middle`, and `:end`. It is nil
-  when that is nothing.
+  "Puts the bar that `bottom-bar/bar` names on screen. Takes a map:
+
+  - `:parts`: returns what the theme has at the bottom of a wide screen as a map with
+    `:middle` and `:end`. It is nil when that is nothing.
+  - `:graph`: returns the name and color of the open graph, for the button of the menu.
+  - `:menu`: returns the menu that this button opens on a narrow screen.
+  - `:notifications`: returns what the button of the notifications opens there.
 
   'Being edited' is app
   state, not DOM focus, so that the editing bar stays put while an editor
   remounts; another field taking focus ends it."
-  [_parts]
+  [_]
   (let [elsewhere? (r/atom false)
         on-focus   #(reset! elsewhere? (other-field? (.-target %)))]
     (r/create-class
@@ -66,7 +73,7 @@
        :component-did-mount    #(.addEventListener js/document "focusin" on-focus)
        :component-will-unmount #(.removeEventListener js/document "focusin" on-focus)
        :reagent-render
-       (fn [parts]
+       (fn [{:keys [parts] :as shown}]
          (let [editing-uid @(rf/subscribe [:editing/uid])
                textarea    (when editing-uid
                              @(r/track editor-elements/editor editing-uid))]
@@ -78,6 +85,6 @@
                                                   (not @elsewhere?)
                                                   (editor-elements/block-editor? textarea)))})
              :editing    [editing-bar editing-uid textarea]
-             :navigation [navigation]
+             :navigation [navigation shown]
              :parts      [parts-bar parts]
              nil)))})))

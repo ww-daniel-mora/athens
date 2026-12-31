@@ -66,7 +66,7 @@ export const RightSidebarResizeControl = (props: RightSidebarResizeControlProps)
   return (
     <Box
       as="button"
-      aria-label="Resize right sidebar"
+      aria-label="Resize what is kept open"
       // Only a mouse can drag it, so it is no stop for the keyboard.
       tabIndex={-1}
       width="3px"

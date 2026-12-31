@@ -26,7 +26,7 @@ The names say what a property is for, not what it looks like.
 | `--athens-line` | The line at the top of the page, after you scroll | Color |
 | `--athens-line-at-top` | The same line, while you are at the top of the page | Color |
 | `--athens-line-image` | A texture on that line | Image or `none` |
-| `--athens-card` | Cards, dialogs, and the pages in the right sidebar | Color |
+| `--athens-card` | Cards, dialogs, and the pages that you keep open | Color |
 | `--athens-raised` | What lies on a card | Color |
 | `--athens-sunken` | What lies below the page, such as code and the columns of a board | Color |
 | `--athens-popup` | Menus that open, and messages | Color |
@@ -131,7 +131,7 @@ Text on a filled button in the color of a link or a sign has the color of `--ath
 
 ## Shape
 
-On a screen that is at least 768 pixels wide, the menu, the page, and the right sidebar are panels. A phone has no room
+On a screen that is at least 768 pixels wide, the menu, the page, and what you keep open beside it are panels. A phone has no room
 for space around them, so these properties do nothing there.
 
 | Property | What it sets | Value |
@@ -142,7 +142,7 @@ for space around them, so these properties do nothing there.
 | `--athens-panel-corner` | The corners of the panels | Length with a unit |
 | `--athens-panel-edge` | The width of the line around the panels, at most `2rem` | Length with a unit |
 | `--athens-panel-edge-color` | The color of that line | Color |
-| `--athens-menu-frame` | A picture on the edge of the menu and the right sidebar | `border-image` value or `none` |
+| `--athens-menu-frame` | A picture on the edge of the menu and of what you keep open | `border-image` value or `none` |
 | `--athens-page-frame` | A picture on the edge of the page | `border-image` value or `none` |
 | `--athens-panel-shadow` | The shadow of the panels. For no shadow, use `0 0 transparent`. | Shadow |
 
@@ -150,7 +150,7 @@ These work on every screen:
 
 | Property | What it sets | Value |
 |---|---|---|
-| `--athens-card-edge` | The line around a page in the right sidebar | Border, such as `1px solid` |
+| `--athens-card-edge` | The line around a page that you keep open | Border, such as `1px solid` |
 | `--athens-card-shadow` | The shadow of that page | Shadow or `none` |
 | `--athens-button-edge` | The line around the buttons at the top of the page | Border |
 | `--athens-icon-ends` | How the lines in icons end | `round` or `square` |
@@ -162,16 +162,15 @@ the same place in both modes.
 
 | Property | The part | Places |
 |---|---|---|
-| `--athens-place-graph` | The name of the graph, with the menu to go to another one | All |
+| `--athens-place-graph` | The name of the graph, with the menu behind it | `left`, `top`, `bottom` |
 | `--athens-place-find` | **Search** | All |
 | `--athens-place-days` | **Daily Notes** | All |
 | `--athens-place-pages` | **All Pages** | All |
-| `--athens-place-map` | **Map** | All |
+| `--athens-place-map` | **Graph view** | All |
 | `--athens-place-notifications` | **Notifications** | All |
 | `--athens-place-shortcuts` | Your shortcuts | All |
 | `--athens-place-tasks` | The queries that you pinned | All |
-| `--athens-place-account` | The menu at your name | All |
-| `--athens-place-tools` | Who is on the page, **Comments**, and **Sidebar** | `top`, `second`, `bottom` |
+| `--athens-place-tools` | Who is on the page, and the pages that you keep open | `top`, `second`, `bottom` |
 | `--athens-place-dictate` | **Dictate** | `top`, `second`, `bottom` |
 | `--athens-place-references` | What links to the page | `below`, `beside` |
 
@@ -183,12 +182,13 @@ The places are:
 | `top` | The line at the top | A word, or an icon where there is no room for words |
 | `second` | The line under it | The same. Shortcuts are tabs. |
 | `bottom` | A bar at the bottom | An icon over a word. **Dictate** is the largest. |
-| `menu` | The menu behind the **Menu** button | A row |
+| `menu` | The menu behind the name of the graph | A row |
 
 With `below`, the linked and unlinked references are under the page. With `beside` they are at the right of it, as in an open book, where there is room for both.
 
-While any part is at the left, the parts with `menu` are there too, and there is no **Menu** button. The name of the
-graph alone does not make a left menu.
+While any part is at the left, the parts with `menu` are there too, and the menu stands open: the name of the graph is
+over it, and the other graphs, **Settings**, **Dark mode**, and **Help** are at its foot. The name of the graph alone does
+not make a left menu. Athens skips `--athens-place-account`, which older themes have.
 
 | Property | What it sets | Value |
 |---|---|---|

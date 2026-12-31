@@ -25,9 +25,9 @@ test('a phone has its own menus, whatever the theme says', async ({ page }) => {
         await openWith(page, theme);
         await expect(page.locator('.navigation-bar')).toBeVisible();
         await expect(page.locator('.parts-bar')).toHaveCount(0);
-        await page.locator('.navigation-bar').getByRole('button', { name: 'Menu' }).click();
+        await page.locator('.navigation-bar').getByRole('button', { name: /^Menu/ }).click();
         await expect(button(page, 'All Pages')).toBeVisible();
-        await expect(page.getByTestId('account-menu')).toBeVisible();
+        await expect(button(page, 'Settings')).toBeVisible();
     }
 });
 
@@ -42,9 +42,9 @@ test.describe('on a wide screen', () => {
         const main = await box(page, 'main');
         expect(main.y + main.height).toBeLessThanOrEqual((await box(page, '.parts-bar')).y);
 
-        await bar.getByRole('button', { name: 'Menu' }).click();
+        await bar.getByRole('button', { name: /^Menu, / }).click();
         const menu = page.getByRole('dialog', { name: 'Menu' });
-        await expect(menu.getByTestId('account-menu')).toBeVisible();
+        await expect(menu.getByTestId('graph-row')).toBeVisible();
         await expect(menu.getByText('Shortcuts')).toBeVisible();
         await menu.getByRole('button', { name: 'All Pages' }).click();
         await expect(page).toHaveURL(/#\/pages/);
@@ -60,15 +60,14 @@ test.describe('on a wide screen', () => {
 
     test('the settings open from the menu of the bar', async ({ page }) => {
         await openWith(page, 'hi-fi');
-        await page.locator('.parts-bar').getByRole('button', { name: 'Menu' }).click();
-        await page.getByTestId('account-menu').click();
-        await page.getByRole('menuitem', { name: /^Settings/ }).click();
+        await page.locator('.parts-bar').getByRole('button', { name: /^Menu, / }).click();
+        await button(page, 'Settings').click();
         await goToSection(page, 'Look');
         await expect(page.getByRole('dialog').getByRole('radio', { name: 'Hi-Fi' })).toBeChecked();
         // Taking another theme moves the parts at once.
         await page.getByRole('radiogroup', { name: 'Theme' }).getByText('Nameplate').click();
         await expect(page.locator('.parts-bar')).toHaveCount(0);
-        await expect(page.getByTestId('account-menu')).toHaveCount(1);
+        await expect(page.locator('.menu-foot')).toHaveCount(1);
     });
 
     test('the lines at the top have the ways and the shortcuts, and lie over nothing', async ({ page }) => {
@@ -88,8 +87,8 @@ test.describe('on a wide screen', () => {
         await line.getByRole('button', { name: 'Tasks' }).click();
         await expect(page.locator('.parts-menu .pinned-query').first()).toBeVisible();
         await page.keyboard.press('Escape');
-        await line.getByTestId('account-menu').click();
-        await expect(page.getByRole('menuitem', { name: /^Settings/ })).toBeVisible();
+        await line.getByRole('button', { name: /^Menu, / }).click();
+        await expect(button(page, 'Settings')).toBeVisible();
     });
 
     test('where words have no room, there are icons, and nothing is wider than the screen', async ({ page }) => {
@@ -102,7 +101,7 @@ test.describe('on a wide screen', () => {
                 .map(button => button.getBoundingClientRect())
                 .filter(({ width }) => width > 0)
                 .map(({ left, right, top, bottom }) => ({ left, right, top, bottom })));
-            expect(boxes.length).toBeGreaterThan(6);
+            expect(boxes.length).toBeGreaterThan(4);
             for (const { left, right } of boxes) expect(left >= 0 && right <= 780, `${theme}: ${left} to ${right}`).toBe(true);
             // A finger's button is a little taller than the second line, so look at both directions.
             const cover = boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b =>
@@ -120,12 +119,13 @@ test.describe('on a wide screen', () => {
         await page.setViewportSize({ width: 1440, height: 800 });
         await openWith(page, 'folio');
         await expect.poll(places).toBe('beside');
-        // Beside the right sidebar a page of this window is too narrow for two columns.
+        // Beside what is kept open a page of this window is too narrow for two columns.
         await page.setViewportSize({ width: 1240, height: 800 });
         await expect.poll(places).toBe('beside');
-        await button(page, 'Show right sidebar').click();
+        await page.getByRole('button', { name: 'Page menu' }).first().click();
+        await page.getByRole('menuitem', { name: 'Keep open' }).click();
         await expect.poll(places).toBe('below');
-        await button(page, 'Close right sidebar').click();
+        await button(page, 'Remove').click();
         await expect.poll(places).toBe('beside');
         await page.setViewportSize({ width: 800, height: 800 });
         await expect.poll(places).toBe('below');

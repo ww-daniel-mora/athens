@@ -1,8 +1,8 @@
 import { expect, Locator, Page } from '@playwright/test';
 import { test } from './web-test';
-import { createPage, deleteCurrentPage, bootWithFeatures, waitForRemoteIdle, searchRow } from './utils';
+import { createPage, deleteCurrentPage, bootWithFeatures, waitForRemoteIdle } from './utils';
 import { createType, createTypedBlock, runTypeCommand, stamp } from './types-utils';
-import { expectNoSidewaysScroll, openLeftSidebar } from './state-utils';
+import { expectNoSidewaysScroll, openMenu } from './state-utils';
 
 // The query block (/query, athens.features.queries.core/make!).
 // Nothing is hardcoded to one entity type: the entity-type picker is
@@ -173,17 +173,15 @@ test('a board card opens in the right sidebar from its context menu', async ({ p
   await selectComboboxOption(page, layoutInput, 'board');
 
   await page.locator('main .board-el').getByText('a card with a menu').click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+  await page.getByRole('menuitem', { name: 'Keep open' }).click();
   const sidebar = page.locator('#right-sidebar');
   await expect(sidebar.getByText('a card with a menu').first()).toBeVisible();
 
   // The account all tests share remembers the item and the open sidebar.
-  await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
+  await sidebar.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(sidebar.getByText('a card with a menu')).toHaveCount(0);
   await waitForRemoteIdle(page);
-  // With nothing left in it, the desktop sidebar has closed by itself.
-  const close = sidebar.getByRole('button', { name: 'Close right sidebar' });
-  if (await close.isVisible()) await close.click();
+  // With nothing left in it, it has closed by itself.
   await expect(sidebar).toHaveCount(0);
 });
 
@@ -589,11 +587,11 @@ test('a query block on a phone', async ({ page, hasTouch }) => {
   await expectNoSidewaysScroll(page);
   await expectNothingClipped();
 
-  // Pin it from the block's menu, then open its result from the drawer.
+  // Pin it from the block's menu, then open its result from the menu.
   await press(main.getByRole('button', { name: 'Block anchor' }).first());
-  await press(page.getByRole('menuitem', { name: 'Pin to sidebar' }));
+  await press(page.getByRole('menuitem', { name: 'Pin to menu' }));
   await waitForRemoteIdle(page);
-  await openLeftSidebar(page);
+  await openMenu(page);
   const result = page.locator('.pinned-query').filter({ hasText: 'queries-e2e-' + id })
     .locator('.pinned-query-row').getByText('A rather long book title');
   await expect(result).toBeVisible();
@@ -602,12 +600,12 @@ test('a query block on a phone', async ({ page, hasTouch }) => {
     expect(row!.height).toBeGreaterThanOrEqual(44);
   }
   await press(result);
-  await expect(searchRow(page)).toBeHidden();
+  await expect(page.locator('.menu-foot')).toBeHidden();
   await expect(main.getByRole('heading', { level: 1 })).toContainText('A rather long book title');
 
   // Unpin it: the sidebar is shared by every test on this account.
   await page.goBack();
   await press(main.getByRole('button', { name: 'Block anchor' }).first());
-  await press(page.getByRole('menuitem', { name: 'Unpin from sidebar' }));
+  await press(page.getByRole('menuitem', { name: 'Unpin from menu' }));
   await waitForRemoteIdle(page);
 });

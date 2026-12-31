@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures } from './utils';
-import { goToSection, openAccountMenu, openSettings } from './state-utils';
+import { goToSection, openMenu, openSettings } from './state-utils';
 import { blockingViolations } from './accessibility';
 
 const property = (page: Page, name: string) => page.evaluate(name =>
@@ -77,9 +77,9 @@ for (const theme of ['folio', 'pebble', 'hi-fi', 'console', 'index']) {
             await expect(page.locator('html')).toHaveClass(new RegExp(`\\b${mode}\\b`));
             await openAthens(page, '/#/page-t/Welcome');
             expect.soft(await blockingViolations(page), `${mode}, a page`).toEqual([]);
-            await openAccountMenu(page);
+            await openMenu(page);
             expect.soft(await blockingViolations(page), `${mode}, the menus`).toEqual([]);
-            await page.getByRole('menuitem', { name: /^Settings/ }).click();
+            await page.locator('.menu-foot').getByRole('button', { name: 'Settings' }).click();
             await goToSection(page, 'Look');
             await expect(page.getByRole('dialog').getByRole('radio', { name: 'Nameplate' })).toBeVisible();
             expect.soft(await blockingViolations(page), `${mode}, the settings`).toEqual([]);

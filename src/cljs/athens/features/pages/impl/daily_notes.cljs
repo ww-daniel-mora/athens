@@ -8,7 +8,36 @@
     [athens.features.pages.impl.events     :as events]
     [athens.features.pages.impl.node-page  :as node-page]
     [athens.lib.dates.core         :as dates]
-    [re-frame.core                 :refer [dispatch subscribe]]))
+    [re-frame.core                 :refer [dispatch subscribe]]
+    [reagent.core                  :as r]))
+
+
+;; The day whose title is scrolled away, and that reaches the top edge.
+
+(defonce ^:private at-top (r/atom nil))
+
+
+(defn- days-on-page
+  []
+  (array-seq (.querySelectorAll js/document ".main-content [data-day]")))
+
+
+(defn- look-for-top!
+  []
+  (let [passed (last (take-while #(neg? (.-top (.getBoundingClientRect %))) (days-on-page)))]
+    (reset! at-top (some-> passed .-dataset .-day))))
+
+
+(defn day-at-top
+  "The uid of the day at the top edge, or nil while its title is in sight."
+  []
+  @at-top)
+
+
+(defn scroll-to-day!
+  [uid]
+  (some-> (first (filter #(= uid (.. % -dataset -day)) (days-on-page)))
+          (.scrollIntoView #js {:block "start"})))
 
 
 ;; Components
@@ -28,11 +57,20 @@
                 (fn []
                   (when (and (last @note-refs) in-view?) (get-another-note (last @note-refs)))
                   js/undefined)
-                #js [in-view? note-refs])]
+                #js [in-view? note-refs])
+            _ (react/useEffect
+                (fn []
+                  ;; What scrolls is another element on a phone.
+                  (.addEventListener js/document "scroll" look-for-top! true)
+                  (look-for-top!)
+                  (fn []
+                    (.removeEventListener js/document "scroll" look-for-top! true)
+                    (reset! at-top nil)))
+                #js [])]
         [:> VStack {:align "stretch"
                     :alignSelf "stretch"
                     :gap 4
-                    :pt "4rem"
+                    :pt {:base 2 :md "4rem"}
                     :px 4}
          (doall
            (for [{:keys [block/uid node/title]} notes]
@@ -41,6 +79,7 @@
               title
               {:variant "elevated"
                :alignSelf "stretch"
+               :data-day uid
                :minHeight "calc(var(--app-height) - 6rem)"}]))
 
          [:> Page {:minHeight "calc(var(--app-height) - 6rem)"

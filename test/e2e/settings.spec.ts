@@ -1,14 +1,14 @@
 import { expect, Page } from '@playwright/test';
 import { test } from './web-test';
 import { bootWithFeatures, isNarrow } from './utils';
-import { chooseInAccountMenu, goToSection, openSettings } from './state-utils';
+import { chooseInMenu, goToSection, openSettings } from './state-utils';
 
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Settings' });
 const section = (page: Page, name: string) => settings(page).getByRole('region', { name });
 
-test('a search goes to the section of a setting, which is there again the next time', async ({ page }) => {
+test('a search goes to the section of a setting, and the settings always start at the list', async ({ page }) => {
     await bootWithFeatures(page);
-    await chooseInAccountMenu(page, /^Settings/);
+    await chooseInMenu(page, 'Settings');
     const search = settings(page).getByRole('searchbox', { name: 'Search settings' });
     await search.fill('dark');
     await expect(settings(page).getByRole('navigation').getByRole('button')).toHaveCount(1);
@@ -21,17 +21,21 @@ test('a search goes to the section of a setting, which is there again the next t
     }
     await page.keyboard.press('Escape');
     await expect(settings(page)).toBeHidden();
-    await chooseInAccountMenu(page, /^Settings/);
+    await chooseInMenu(page, 'Settings');
     await expect(settings(page).getByRole('navigation')).toBeVisible();
-    // A narrow screen has room for one of them, and starts with the list.
-    await expect(section(page, 'Look')).toBeVisible({ visible: !isNarrow(page) });
+    // A narrow screen has room for the list alone.
+    await expect(section(page, 'Look')).toBeHidden();
+    await expect(section(page, 'Profile')).toBeVisible({ visible: !isNarrow(page) });
 });
 
-test('the settings of the open graph are opened from its name', async ({ page }) => {
+test('the settings close from any depth, and leave the page', async ({ page }) => {
     await bootWithFeatures(page);
-    await page.locator('.graph-switcher').click();
-    await page.getByRole('menuitem', { name: /^Settings of / }).click();
+    await openSettings(page, 'People');
     await expect(section(page, 'People').getByText('E2E Test (you)')).toBeVisible();
+    await settings(page).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(settings(page)).toBeHidden();
+    await expect(page.locator('.bar-sheet')).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => !!history.state?.athensOverlay)).toBe(false);
 });
 
 test('your name is saved when you leave its field', async ({ page }) => {
@@ -71,7 +75,7 @@ test('what your agents may do is saved at once, and says so', async ({ page }) =
 
 test('an admin sees how the server is set up', async ({ page }) => {
     await bootWithFeatures(page);
-    await chooseInAccountMenu(page, /^Settings/);
+    await chooseInMenu(page, /^Settings/);
     const search = settings(page).getByRole('searchbox', { name: 'Search settings' });
     await search.fill('language model');
     await settings(page).getByRole('navigation').getByRole('button', { name: /^AI models/ }).click();

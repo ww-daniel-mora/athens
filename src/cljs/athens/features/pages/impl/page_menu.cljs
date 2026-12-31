@@ -1,8 +1,10 @@
 (ns ^:no-doc athens.features.pages.impl.page-menu
   "The menu of a page, the same beside its title and in the line at the top."
   (:require
-    ["/components/Icons/Icons" :refer [ArrowRightOnBoxIcon BookmarkFillIcon BookmarkIcon EllipsisHorizontalIcon ExpandIcon GraphIcon LinkIcon TimeNowIcon TrashIcon]]
+    ["/components/Icons/Icons" :refer [BookmarkFillIcon BookmarkIcon ChatBubbleIcon EllipsisHorizontalIcon ExpandIcon GraphIcon LinkIcon PinIcon TimeNowIcon TrashIcon]]
+    ["/components/MainMenu/SwitchMark" :refer [SwitchMark]]
     ["@chakra-ui/react" :refer [IconButton Menu MenuItem Portal]]
+    [athens.features.comments.core      :as comments]
     [athens.features.graph.core         :as graph]
     [athens.features.page-history.core  :as page-history]
     [athens.features.pages.impl.events  :as events]
@@ -66,8 +68,8 @@
          [:> MenuItem {:value    "open-in-sidebar"
                        :onClick  #(right-sidebar/open-item! [:page title])
                        :disabled (right-sidebar/shows? [:page title])}
-          [:> ArrowRightOnBoxIcon]
-          "Open in right sidebar"]
+          [:> PinIcon]
+          "Keep open"]
          (if shortcut?
            [:> MenuItem {:value "remove-shortcut" :onClick #(rf/dispatch [:left-sidebar/remove-shortcut title])}
             [:> BookmarkFillIcon]
@@ -77,15 +79,25 @@
             "Add shortcut"])
          [:> MenuItem {:value "copy-link" :onClick #(copy-link! title)}
           [:> LinkIcon]
-          "Copy link to page"]
+          "Copy link"]
          [:> (.-Separator Menu)]
          (types/page-menu-items title)
          [:> MenuItem {:value "show-local-graph" :onClick #(right-sidebar/open-item! [:graph title])}
           [:> GraphIcon]
-          "Show local map"]
+          "Local graph view"]
          [:> MenuItem {:value "page-history" :onClick #(page-history/open! title)}
           [:> TimeNowIcon]
-          "Page history"]]
+          "Page history"]
+         (when (comments/enabled?)
+           [:> (.-CheckboxItem Menu) {:value           "comments"
+                                      :checked         (comments/shown?)
+                                      :onCheckedChange comments/toggle!
+                                      ;; Chakra makes room at the start for its mark. This
+                                      ;; one is at the end.
+                                      :ps              "3"}
+            [:> ChatBubbleIcon]
+            "Comments"
+            [:> SwitchMark {:isOn (comments/shown?)}]])]
         [:> (.-Separator Menu)]
         [:> MenuItem {:value "delete-page" :onClick #(delete! title uid)}
          [:> TrashIcon]

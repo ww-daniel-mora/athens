@@ -13,7 +13,7 @@ const noop = () => { };
 const actions = { onToday: noop, onSearch: noop, onNotifications: noop, onMenu: noop, onDictate: noop };
 
 const bar = (props: Partial<NavigationBarProps>) => (
-  <NavigationBar {...actions} {...props} />
+  <NavigationBar graph={{ name: 'Elm Street Garden', color: 'green' }} {...actions} {...props} />
 );
 
 export const Default = meta.story({ render: () => bar({}) });
@@ -34,3 +34,10 @@ export const WhileAsking = meta.story({ render: () => bar({ dictation: 'asking' 
 export const WhileWriting = meta.story({ render: () => bar({ dictation: 'writing' }) });
 
 export const NotificationsOff = meta.story({ render: () => bar({ onNotifications: null }) });
+
+export const WithItsMenuOpen = meta.story({
+  globals: { viewport: { value: 'mobile1' } },
+  render: () => bar({ sheet: 'menu', dictation: 'none', unreadLabel: '3', notificationsName: 'Notifications, 3 unread' }),
+});
+
+export const NoGraphYet = meta.story({ render: () => bar({ graph: null }) });

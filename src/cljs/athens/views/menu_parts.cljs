@@ -3,16 +3,20 @@
   it. A part comes in three shapes: `:row` for the left menu and the menu behind a button,
   `:line` for the lines at the top, and `:bar` for the bar at the bottom.
 
-  `handed` is what the page frame hands in: under `:graph` and `:notifications`, functions
-  that take the shape and return that part."
+  The part `:graph` is the button of the menu, which names the open graph. The menu has all
+  that is not in sight elsewhere. A left menu is that menu standing open, and has only the
+  name of the graph over it.
+
+  `handed` is what the page frame hands in: under `:notifications`, a function that takes the
+  shape and returns that part."
   (:require
     ["/components/AppToolbar/PageTools" :refer [DictateButton PageTools]]
-    ["/components/Icons/Icons" :refer [AllPagesIcon BookmarkIcon CalendarNowIcon CheckboxIcon GraphIcon MenuIcon SearchIcon]]
+    ["/components/Icons/Icons" :refer [AllPagesIcon BookmarkIcon CalendarNowIcon CheckboxIcon GraphIcon SearchIcon]]
+    ["/components/MainMenu/DoorMenu" :refer [DoorMenu]]
     ["/components/MenuParts/PartButton" :refer [PartButton]]
     ["/components/MenuParts/PartsMenu" :refer [PartsMenu]]
     ["/components/MenuParts/Tabs" :refer [Tabs]]
     ["@chakra-ui/react" :refer [Box Button ButtonGroup VStack]]
-    [athens.features.comments.core :as comments]
     [athens.features.dictation.core :as dictation]
     [athens.features.graph.core :as graph]
     [athens.features.pages.core :as pages]
@@ -20,13 +24,28 @@
     [athens.features.right-sidebar.core :as right-sidebar]
     [athens.features.themes.core :as themes]
     [athens.router :as router]
+    [athens.screen :as screen]
     [athens.self-hosted.presence.views :as presence]
     [athens.util :as util]
     [athens.views.left-sidebar.pinned-queries :as pinned-queries]
     [athens.views.left-sidebar.shortcuts :as shortcuts]
+    [athens.views.main-menu :as main-menu]
     [re-frame.core :as rf]
     [re-frame.db :as rf-db]
     [reagent.core :as r]))
+
+
+(defn parts-in
+  "Returns those of the parts `ids` that the theme has in `place`, in the same order. A
+  view that calls this updates when the theme changes."
+  [place ids]
+  (filterv #(= place (get (themes/layout) %)) ids))
+
+
+(defn left-menu?
+  "Checks whether the theme has the menu standing open at the left."
+  []
+  (boolean (seq (parts-in :left (keys (themes/layout))))))
 
 
 (def ^:private ways
@@ -37,7 +56,7 @@
            :go    #(pages/open-days! (router/current-route-uid-value @rf-db/app-db))}
    :pages {:label "All Pages" :word "All Pages" :icon AllPagesIcon :route :pages
            :go    #(router/navigate :pages)}
-   :map   {:label "Map" :word "Map" :icon GraphIcon :route :graph
+   :map   {:label "Graph view" :word "Graph view" :icon GraphIcon :route :graph
            :go    #(router/navigate :graph)}})
 
 
@@ -79,12 +98,44 @@
   (into [:> PartsMenu {:shape (name shape) :word word :icon icon}] content))
 
 
+(defn- places
+  "The ways `ids` as the menu shows them."
+  [ids]
+  (let [route-name @(rf/subscribe [:current-route/name])]
+    (for [id ids
+          :let [{:keys [label icon route go]} (ways id)]]
+      {:id id :name label :icon icon :isHere (and (some? route) (= route route-name)) :onGo (fn [] (go))})))
+
+
+(defn menu
+  "The menu with the parts `shown`, a set, for where it is not in sight before it opens."
+  [shown wide?]
+  [main-menu/menu {:ways       (places (filter shown [:find :days :map :pages]))
+                   :shortcuts? (shown :shortcuts)
+                   :tasks?     (shown :tasks)
+                   :wide?      wide?}])
+
+
+(defn- door
+  [shape]
+  (let [shown  (set (parts-in :menu (keys (themes/layout))))
+        ;; Two lists stand beside each other.
+        wide?  (boolean (or (and (shown :shortcuts) (seq (graph/shortcuts))
+                                 (shown :tasks) (seq (queries/pinned)))
+                            (= :bar shape)))]
+    [:> DoorMenu {:shape (name shape) :graph (main-menu/here) :isWide wide?}
+     [menu shown wide?]]))
+
+
 (defn part
   "Returns the part `id` of the menus in a `shape`, as Hiccup. The part is nothing when this
   Athens does not have it, such as notifications that are off."
   [handed id shape]
   (case id
-    (:graph :notifications) ((handed id) shape)
+    :notifications ((:notifications handed) shape)
+    :graph         (if (left-menu?)
+                     [main-menu/graph-row]
+                     [door shape])
     :shortcuts     (case shape
                      :row  [:f> shortcuts/global-shortcuts]
                      :line [shortcut-tabs]
@@ -92,17 +143,10 @@
     :tasks         (cond
                      (= :row shape)         [pinned-queries/pinned-queries]
                      (seq (queries/pinned)) [behind-button shape "Tasks" CheckboxIcon [pinned-queries/pinned-queries]])
-    :account       (if (= :row shape)
-                     [presence/account-menu]
-                     [presence/account-menu {:compact true}])
-    :tools         [:> PageTools
-                    (merge {:shape                     (name shape)
-                            :people                    (r/as-element [presence/people-on-page])
-                            :isRightSidebarOpen        (right-sidebar/open?)
-                            :onPressRightSidebarToggle right-sidebar/toggle!}
-                           (when (comments/enabled?)
-                             {:isShowComments  (comments/shown?)
-                              :onClickComments comments/toggle!}))]
+    :tools         [:> PageTools {:shape        (name shape)
+                                  :people       (when-not (screen/narrow?) (r/as-element [presence/people-on-page]))
+                                  :isKeptShown  (right-sidebar/open?)
+                                  :onToggleKept right-sidebar/toggle!}]
     :dictate       (when-let [stage (dictation/button)]
                      [:> DictateButton {:shape   (name shape)
                                         :stage   (name stage)
@@ -116,13 +160,6 @@
   [handed ids shape]
   (seq (for [id ids]
          ^{:key id} [part handed id shape])))
-
-
-(defn parts-in
-  "Returns those of the parts `ids` that the theme has in `place`, in the same order. A
-  view that calls this updates when the theme changes."
-  [place ids]
-  (filterv #(= place (get (themes/layout) %)) ids))
 
 
 (def ^:private around [:find :days :pages :map :notifications])
@@ -145,21 +182,6 @@
    (when (shown :shortcuts) [part handed :shortcuts :row])])
 
 
-(defn- menu
-  "The button with what the theme has behind it; nothing when that is nothing."
-  [handed shape]
-  (when-let [ids (seq (parts-in :menu [:graph :find :days :pages :map :notifications :shortcuts :tasks :account]))]
-    (let [shown (set ids)]
-      [behind-button shape "Menu" MenuIcon
-       ^{:key "around"}
-       [:> VStack {:align "stretch" :gap 3}
-        (when (shown :graph) [part handed :graph :row])
-        [rows handed (disj shown :shortcuts :tasks)]
-        (when (shown :account) [:> Box {:px "var(--menu-gutter)"} [part handed :account :row]])]
-       (when (shown :shortcuts) ^{:key "shortcuts"} [part handed :shortcuts :row])
-       (when (shown :tasks) ^{:key "tasks"} [part handed :tasks :row])])))
-
-
 (defn bar?
   "Checks whether the theme has parts in the bar at the bottom of a wide screen."
   []
@@ -169,24 +191,15 @@
 (defn first-line
   "What the theme has at the start of the line at the top, or nil for nothing."
   [handed]
-  (let [ids   (parts-in :top [:days :pages :map :notifications :shortcuts :tasks :find])
-        menu? (and (not (bar?)) (seq (parts-in :menu (keys (themes/layout)))))]
-    (when (or (seq ids) menu?)
-      [:<> {} (draw handed ids :line) (when menu? [menu handed :line])])))
-
-
-(defn last-of-first-line
-  "What the theme has at the end of the line at the top, or nil for nothing."
-  [handed]
-  (when (seq (parts-in :top [:account]))
-    [part handed :account :line]))
+  (when-let [parts (draw handed (parts-in :top [:days :pages :map :notifications :shortcuts :tasks :find]) :line)]
+    [:<> {} parts]))
 
 
 (defn second-line
   "What the theme has in the line under the top one, or nil for nothing."
   [handed]
-  (when-let [start (seq (parts-in :second [:graph :days :pages :map :notifications :shortcuts :tasks :find :tools :dictate :account]))]
-    (let [end? #{:tasks :find :tools :dictate :account}]
+  (when-let [start (seq (parts-in :second [:graph :days :pages :map :notifications :shortcuts :tasks :find :tools :dictate]))]
+    (let [end? #{:tasks :find :tools :dictate}]
       [:<> {}
        (draw handed (remove end? start) :line)
        [:> Box {:flex (if (some #{:shortcuts} start) "0 0 0" "1 1 0")}]
@@ -195,11 +208,9 @@
 
 
 (defn bar-parts
-  "What the theme has in the bar at the bottom, as `{:start :middle :end}` of Hiccup or nil."
+  "What the theme has in the bar at the bottom, as `{:middle :end}` of Hiccup or nil. The
+  button of the menu is last in the middle, as on a phone."
   [handed]
   (let [draw-in #(some->> (draw handed (parts-in :bottom %) :bar) (into [:<>]))]
-    {:start  (draw-in [:graph])
-     :middle [:<> {}
-              (draw handed (parts-in :bottom [:days :pages :map :find :dictate :notifications :shortcuts :tasks]) :bar)
-              [menu handed :bar]]
-     :end    (draw-in [:tools :account])}))
+    {:middle (draw-in [:days :pages :map :find :dictate :notifications :shortcuts :tasks :graph])
+     :end    (draw-in [:tools])}))

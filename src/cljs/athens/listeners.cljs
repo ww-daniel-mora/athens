@@ -107,6 +107,8 @@
         closest-editing-bar  (bottom-bar/in-editing-bar? (.-target e))
         closest              (or closest-block closest-page-header closest-dropdown closest-context-menu
                                  closest-editing-bar closest-picker
+                                 ;; What says itself that it is for use while writing.
+                                 (.. e -target (closest "[data-keeps-editing]"))
                                  (dictation/in-controls? (.-target e))
                                  (link-offers/in-card? (.-target e)))]
     (when (and selected-items?

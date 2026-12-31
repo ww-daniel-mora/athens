@@ -85,10 +85,9 @@
   --athens-place-graph: top;
   --athens-place-find: top;
   --athens-place-days: top;
-  --athens-place-account: top;
   --athens-place-pages: menu;
   --athens-place-map: menu;
-  --athens-place-notifications: menu;
+  --athens-place-notifications: top;
   --athens-place-shortcuts: menu;
   --athens-place-tasks: menu;
 }

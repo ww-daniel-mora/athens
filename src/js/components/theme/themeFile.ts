@@ -3,10 +3,11 @@ const inSight = ['top', 'second', 'bottom'];
 
 /**
  * The parts of the menus, and the places that each can have on a wide screen: the left menu,
- * the line at the top, the line under it, the bar at the bottom, or the menu behind a button. What links to a page is under the
- * page or beside it.
+ * the line at the top, the line under it, the bar at the bottom, or the menu behind the
+ * button `graph`. What links to a page is under the page or beside it.
  */
 const partPlaces = {
+  // The button of the menu.
   graph: anywhere,
   find: anywhere,
   days: anywhere,
@@ -15,7 +16,6 @@ const partPlaces = {
   notifications: anywhere,
   shortcuts: anywhere,
   tasks: anywhere,
-  account: anywhere,
   tools: inSight,
   // Nobody has to look for the microphone.
   dictate: inSight,
@@ -64,6 +64,9 @@ export const themeProperties = [
   // Where the parts of the menus are
   ...Object.keys(partPlaces).map(part => `place-${part}`), 'bar-width', 'bar-gap', 'bar-corner',
 ].map(name => `--athens-${name}`);
+
+/** What older themes set. Athens reads it and does nothing with it. */
+const retired = ['--athens-place-account'];
 
 /** Of a file with its typefaces and pictures in it. */
 export const maxThemeSize = 1_000_000;
@@ -132,6 +135,7 @@ export const readTheme = (css: string, fileName = 'theme.css'): Theme => {
     if (!place) throw new Error(`A theme sets properties in :root and .dark only, not in ${rule.selectorText}.`);
     if (rule.cssRules?.length) throw new Error('A theme cannot have a rule inside another.');
     for (const property of Array.from(rule.style)) {
+      if (retired.includes(property)) continue;
       if (!known.has(property)) throw new Error(`Athens does not know the property ${property}.`);
       if (rule.style.getPropertyPriority(property)) throw new Error(`${property} has !important, which a theme cannot use.`);
       const value = rule.style.getPropertyValue(property).trim();
@@ -175,8 +179,14 @@ export const themeLayout = (themes: Theme[]): Record<Part, Place> => {
   const style = themeStyle(themes, false);
   const parts = Object.keys(partPlaces) as Part[];
   const layout = Object.fromEntries(parts.map(part => [part, style[`--athens-place-${part}`]])) as Record<Part, Place>;
-  // The name of the graph alone makes no left menu.
+  // The name of the graph alone makes no left menu. That goes over the menu, so it is at the left with it.
   const hasLeftMenu = parts.some(part => part !== 'graph' && layout[part] === 'left');
+  // The menu cannot be in itself, and what is new has a button of its own.
+  const besideOthers = hasLeftMenu ? 'left' : parts.some(part => layout[part] === 'bottom') ? 'bottom' : 'top';
+  for (const part of ['graph', 'notifications'] as const) {
+    if (layout[part] === 'menu') layout[part] = besideOthers;
+  }
+  if (hasLeftMenu) layout.graph = 'left';
   for (const part of parts) {
     if (hasLeftMenu && layout[part] === 'menu') layout[part] = 'left';
     if (!hasLeftMenu && layout[part] === 'left') layout[part] = 'top';

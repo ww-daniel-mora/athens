@@ -254,8 +254,24 @@
 (deftest the-menu-of-a-page
   (testing "`page-menu` draws the button that opens it"
     (let [seen (atom nil)]
-      (drawn [:div {:ref #(when % (reset! seen %))} [pages/page-menu "Blue"]])
+      (drawn [:div {:ref #(when % (reset! seen %))} [pages/page-menu "Blue" false]])
       (is (some? (.querySelector @seen "button[aria-label='Page menu']"))))))
+
+
+;; test/e2e/navigation-bar.spec.ts scrolls through the days.
+(deftest the-title-out-of-sight
+  (testing "`day-at-top` is nil on a page that is not of the daily notes"
+    (is (nil? (pages/day-at-top))))
+  (testing "`scroll-to-title!` scrolls the page to its start"
+    (let [page (.createElement js/document "div")]
+      (set! (.-className page) "main-content")
+      (set! (.. page -style -cssText) "height: 100px; overflow: auto")
+      (set! (.-innerHTML page) "<div style='height: 1000px'></div>")
+      (.appendChild (.-body js/document) page)
+      (set! (.-scrollTop page) 300)
+      (pages/scroll-to-title!)
+      (is (zero? (.-scrollTop page)))
+      (.remove page))))
 
 
 (deftest the-editor-on-a-touch-screen

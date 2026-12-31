@@ -130,8 +130,10 @@ test('a second thread survives a page reload as a real, persisted, independent t
 // reset to on with every reload because it lived outside :athens/persist.
 
 const commentChip = (page: Page) => page.locator('main .comment-chip');
-const toggleComments = (page: Page) =>
-  page.locator('.toolbar').getByRole('button', { name: /comments$/i }).click();
+const toggleComments = async (page: Page) => {
+  await page.getByRole('button', { name: 'Page menu' }).first().click();
+  await page.getByRole('menuitemcheckbox', { name: 'Comments' }).click();
+};
 
 // Titles of the person pages in the graph. Other specs on the same backend
 // create some (a second account, say), so tests compare before and after.
@@ -372,9 +374,9 @@ test('block text stays clear of the comments rail, which makes way for the right
   // window has room for the rail as well.
   const alone = (await block.boundingBox())!.width;
   await page.getByRole('button', { name: 'Page menu' }).first().click();
-  await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+  await page.getByRole('menuitem', { name: 'Keep open' }).click();
   const sidebar = page.locator('#right-sidebar');
-  await expect(sidebar.getByRole('button', { name: 'Remove from sidebar' })).toBeVisible();
+  await expect(sidebar.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
   await expect(rail).toHaveCount(0);
   expect((await block.boundingBox())!.width).toBeGreaterThan(alone * 0.7);
   await page.setViewportSize({ width: 1700, height: 800 });
@@ -383,8 +385,8 @@ test('block text stays clear of the comments rail, which makes way for the right
     expect(await rightOf(rail)).toBeLessThanOrEqual((await sidebar.boundingBox())!.x + 1)).toPass();
 
   // Saved on the user's page, which other specs share.
-  await sidebar.getByRole('button', { name: 'Remove from sidebar' }).click();
-  await expect(sidebar.getByRole('button', { name: 'Remove from sidebar' })).toHaveCount(0);
+  await sidebar.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(sidebar.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
   await waitForRemoteIdle(page);
 });
 

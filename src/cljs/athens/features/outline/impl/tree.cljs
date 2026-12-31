@@ -5,7 +5,7 @@
     ["/components/Block/Container"             :refer [Container]]
     ["/components/Block/PropertyName"          :refer [PropertyName]]
     ["/components/Block/Toggle"                :refer [Toggle]]
-    ["/components/Icons/Icons"                 :refer [ArrowRightOnBoxIcon
+    ["/components/Icons/Icons"                 :refer [PinIcon
                                                        BlockEmbedIcon
                                                        ChatBubbleIcon
                                                        ExpandIcon
@@ -346,8 +346,8 @@
    [:> MenuItem {:value    "open-in-right-sidebar"
                  :onClick  (fn [_]
                              (right-sidebar/open-item! [:block uid]))}
-    [:> ArrowRightOnBoxIcon]
-    "Open in right sidebar"]
+    [:> PinIcon]
+    "Keep open"]
    (menu/items :open {:uid uid :several? (< 1 (count @selected-items))})
    [:> MenuItem {:value    "copy-block-ref"
                  :onClick  #(ctx-menu/handle-copy-refs nil uid)}

@@ -1,16 +1,15 @@
 (ns ^:no-doc athens.features.notifications.view
-  "Notifications on screen: the button with its popover, the full screen list, and,
+  "Notifications on screen: the button with its popover, the sheet of a narrow
+  screen, and,
   from the moment this is loaded, the toast, title badge and browser
   notification for new arrivals. Only the page frame uses this."
   (:require
     ["/components/Empty/Empty" :refer [Empty EmptyTitle EmptyIcon EmptyMessage]]
     ["/components/Icons/Icons" :refer [BellIcon ArrowRightIcon]]
-    ["/components/Layout/BackCloses" :refer [BackCloses]]
     ["/components/MenuParts/PartButton" :refer [PartButton]]
     ["/components/Notifications/NotificationItem" :refer [NotificationItem]]
-    ["/components/utils/fullScreenDialog" :refer [fullScreen]]
     ["/timeAgo.js" :refer [timeAgo]]
-    ["@chakra-ui/react" :refer [Badge Text Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Dialog Portal]]
+    ["@chakra-ui/react" :refer [Badge Text Heading VStack IconButton PopoverBody PopoverTrigger PopoverRoot PopoverPositioner PopoverContent PopoverCloseTrigger PopoverHeader CloseButton Button Box Portal]]
     [athens.features.graph.core :as graph]
     [athens.features.notifications.core :as notifications]
     [athens.features.notifications.impl.delivery]
@@ -166,7 +165,7 @@
   "What opens the notifications; nothing while the instance has them off. `place` is
   `:menu` for a row of the left menu, `:toolbar` for a bell, `:line` for a word at the
   top, or `:bar` for a button of the bar at the bottom. The list opens beside it,
-  and on a narrow screen over the whole of it."
+  and on a narrow screen as `panel`."
   [place]
   (when (notifications/enabled?)
     (let [unread  (notifications/unread-count)
@@ -197,40 +196,13 @@
 
 
 (defn panel
-  "The notifications over the whole screen, while `notifications/panel-open?`."
+  "The notifications for the sheet of a narrow screen, which shows them while
+  `notifications/panel-open?`."
   []
-  (let [open? (notifications/panel-open?)
-        close #(notifications/set-panel-open! false)]
-    [:<>
-     [:> BackCloses {:open open? :onClose close}]
-     ;; Not modal: an item's context menu is rendered outside the dialog.
-     [:> (.-Root Dialog) {:open           open?
-                          :modal          false
-                          :closeOnInteractOutside false
-                          :size           "full"
-                          :scrollBehavior "inside"
-                          :onOpenChange   (fn [details]
-                                            (when-not (.-open details)
-                                              (close)))}
-      [:> (.-Backdrop Dialog)]
-      [:> (.-Positioner Dialog)
-       [:> (.-Content Dialog) (assoc (js->clj fullScreen :keywordize-keys true)
-                                     :as "section")
-        (when open?
-          (let [{:keys [user-page] :as mine} (my-inbox)]
-            [:<>
-             [:> (.-Header Dialog) {:display "flex"
-                                    :alignItems "center"
-                                    :justifyContent "space-between"
-                                    :px 2
-                                    :py 2
-                                    :borderBottom "1px solid"
-                                    :borderColor "separator.divider"}
-              [:> (.-Title Dialog)
-               [title-button user-page close]]
-              [:> CloseButton {:aria-label "Close notifications"
-                               :onClick close}]]
-             [:> (.-Body Dialog) {:px 2}
-              [inbox mine (fn [parent-uid notification-uid]
-                            (close)
-                            (on-click-notification-item parent-uid notification-uid))]]]))]]]]))
+  (let [close                        #(notifications/set-panel-open! false)
+        {:keys [user-page] :as mine} (my-inbox)]
+    [:> VStack {:align "stretch" :gap 0 :px 2 :pb 2 :minHeight 0 :overflowY "auto" :overscrollBehavior "contain"}
+     [:> Box {:flexShrink 0} [title-button user-page close]]
+     [inbox mine (fn [parent-uid notification-uid]
+                   (close)
+                   (on-click-notification-item parent-uid notification-uid))]]))

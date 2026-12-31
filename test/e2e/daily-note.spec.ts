@@ -36,14 +36,14 @@ test('a day in the feed opens as its own page from its menu', async ({ page }) =
     const title = (await day.locator(pageTitleLocator).innerText()).trim();
     await day.getByRole('button', { name: 'Page menu' }).click();
     await expect(page.getByRole('menuitem').first()).toHaveText('Open page');
-    await expect(page.getByRole('menuitem').nth(1)).toHaveText('Open in right sidebar');
+    await expect(page.getByRole('menuitem').nth(1)).toHaveText('Keep open');
     await page.getByRole('menuitem', { name: 'Open page' }).click();
 
     // Only the day's own page has this list.
     await expect(page.getByText('Edited on this day')).toBeVisible();
     await expect(page.locator(pageTitleLocator).first()).toHaveText(title);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await expect(page.getByRole('menuitem', { name: 'Open in right sidebar' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Keep open' })).toBeVisible();
     await expect(page.getByRole('menuitem', { name: 'Open page' })).toHaveCount(0);
 });
 
@@ -61,6 +61,6 @@ test('Shift and a click on "Open page" opens the day in the sidebar', async ({ p
     await waitForRemoteIdle(page);
 
     // Saved on the user's page, so take it out again.
-    await sidebar.getByRole('button', { name: 'Remove from sidebar' }).first().click();
+    await sidebar.getByRole('button', { name: 'Remove', exact: true }).first().click();
     await waitForRemoteIdle(page);
 });

@@ -3,7 +3,7 @@ import { test } from './web-test';
 import {
   waitForBoot, waitForRemoteIdle, createPage, deleteCurrentPage, saveLastBlock, csrfHeaders, bootWithFeatures, setFeatures,
 } from './utils';
-import { closeLeftDrawer, openSettings } from './state-utils';
+import { closeMenu, openSettings } from './state-utils';
 import { createType, runTypeCommand, setPropertyKind, stamp } from './types-utils';
 
 // Who is told of mentions, comments and assignments, and how: toast, title
@@ -94,7 +94,7 @@ const createSecondAccount = async (adminPage: Page, browser: { newContext: () =>
   return { context, page, displayName };
 };
 
-const bellButton = (page: Page) => page.getByRole('button', { name: 'Notifications' });
+const bellButton = (page: Page) => page.getByRole('button', { name: /^Notifications/ });
 const bellBadge = (page: Page) => bellButton(page).locator('..').getByText(/^\d+( new)?$/);
 // Scoped to the toast region specifically ([data-scope="toast"], Ark's
 // own toast group container) - PopoverContent's children stay mounted in
@@ -111,8 +111,6 @@ const openNotificationSettings = async (page: Page) => {
 const leaveSettings = async (page: Page) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  // On a phone the way to the settings goes through the drawer, which is still open.
-  await closeLeftDrawer(page);
 };
 
 const notificationsCard = (page: Page) => page.getByRole('dialog').getByRole('region', { name: 'Notifications' });
@@ -229,7 +227,7 @@ test('a muted type makes no toast and no number, and is still in the list', asyn
     await waitForRemoteIdle(page);
 
     // It is in the list, with no toast and no number on the bell.
-    await secondPage.getByRole('button', { name: 'Notifications' }).click();
+    await secondPage.getByRole('button', { name: /^Notifications/ }).click();
     await expect(secondPage.getByText('this should be muted').first()).toBeVisible({ timeout: 15000 });
     await expect(bellBadge(secondPage)).toHaveCount(0);
     await expect(toastText(secondPage, /mentioned you in/)).toHaveCount(0);

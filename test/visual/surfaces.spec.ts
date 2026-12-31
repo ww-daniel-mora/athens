@@ -2,11 +2,11 @@ import * as path from 'path';
 import { Browser, devices, expect, Locator, Page } from '@playwright/test';
 import { test } from '../e2e/web-test';
 import {
-    athenaInputFieldLocator, bootWithFeatures, createPage, menuButtonLocator, saveLastBlock,
+    athenaInputFieldLocator, bootWithFeatures, createPage, saveLastBlock,
     waitForRemoteIdle, searchRow,
 } from '../e2e/utils';
 import { addTypeProperty, makeCurrentPageAType, runTypeCommand } from '../e2e/types-utils';
-import { chooseOption, leftDrawer, visit, visitPage, waitForStableLayout } from '../e2e/state-utils';
+import { chooseInMenu, chooseOption, menuPanel, openMenu, visit, visitPage, waitForStableLayout } from '../e2e/state-utils';
 
 // Every surface, light and dark, in
 // each project of playwright.visual.config.ts (desktop and phone).
@@ -68,12 +68,12 @@ const newPage = async (page: Page, title: string) => {
 const openInSidebar = async (page: Page) => {
     await visitPage(page, NESTED_PAGE);
     await page.getByRole('button', { name: 'Page menu' }).first().click();
-    await page.getByRole('menuitem', { name: 'Open in right sidebar' }).click();
+    await page.getByRole('menuitem', { name: 'Keep open' }).click();
     await expect(page.locator('#right-sidebar').getByText('Books to read this year').first()).toBeInViewport();
 };
 
 const closeSidebarItem = async (page: Page) => {
-    await page.locator('#right-sidebar').getByRole('button', { name: 'Remove from sidebar' }).click();
+    await page.locator('#right-sidebar').getByRole('button', { name: 'Remove', exact: true }).click();
     await expect(page.locator('#right-sidebar').getByText('Books to read this year')).toHaveCount(0);
     await waitForRemoteIdle(page);
 };
@@ -219,11 +219,6 @@ type Surface = {
     restore?: (page: Page) => Promise<void>,
 };
 
-const openDrawer = async (page: Page) => {
-    await page.locator(menuButtonLocator).first().click();
-    await expect(searchRow(page)).toBeInViewport({ ratio: 1 });
-};
-
 const querySurface = (layout: string, rendered: (page: Page) => Locator): Surface => ({
     name: `query-${layout}`,
     open: async page => {
@@ -295,29 +290,25 @@ const surfaces: Surface[] = [
         open: async (page, phone) => {
             // From a page, so that nothing time-dependent is behind the dialog.
             await visitPage(page, NESTED_PAGE);
-            if (phone) await openDrawer(page);
-            await page.getByTestId('account-menu').click();
-            await page.getByRole('menuitem', { name: /^Settings/ }).click();
+            await chooseInMenu(page, 'Settings');
             const dialog = page.getByRole('dialog', { name: 'Settings' });
             if (phone) await dialog.getByRole('button', { name: 'Profile', exact: true }).click();
             await expect(dialog.getByText('e2e@athens.test')).toBeVisible();
         },
     },
     {
-        // The drawer on a phone. On a desktop the sidebar is docked and in
-        // every other shot, so it is captured on its own.
+        // A sheet on a phone. On a desktop the menu is docked and in every other
+        // shot, so it is captured on its own.
         name: 'left-sidebar',
         open: async (page, phone) => {
             await visitPage(page, NESTED_PAGE);
-            if (phone) await openDrawer(page);
+            if (phone) await openMenu(page);
             await expect(page.locator('.pinned-query').first()).toBeVisible();
-            if (!phone) return leftDrawer(page);
+            if (!phone) return menuPanel(page);
         },
     },
     {
         name: 'right-sidebar',
-        // Not the toolbar button: on a phone it opens a drawer that can stay
-        // empty although the sidebar has items.
         open: async page => openInSidebar(page),
         restore: async page => {
             // Nothing to close if `open` failed before the sidebar showed.
@@ -326,9 +317,8 @@ const surfaces: Surface[] = [
     },
     {
         name: 'search',
-        open: async (page, phone) => {
+        open: async page => {
             await visitPage(page, NESTED_PAGE);
-            if (phone) await openDrawer(page);
             await searchRow(page).click();
             await page.locator(athenaInputFieldLocator).fill('Books as');
             const dialog = page.getByRole('dialog', { name: 'Find or create a page' });
@@ -382,10 +372,8 @@ test.beforeAll(async ({ browser }) => {
 
 // Toggled through the UI; the choice is kept in localStorage, so it survives
 // the full loads the surfaces do.
-const useDarkTheme = async (page: Page, phone: boolean) => {
-    if (phone) await openDrawer(page);
-    await page.getByTestId('account-menu').click();
-    await page.getByRole('menuitemcheckbox', { name: /^Dark mode/ }).click();
+const useDarkTheme = async (page: Page) => {
+    await chooseInMenu(page, 'Dark mode');
     await expect(page.locator('body')).toHaveClass(/\bis-theme-dark\b/);
 };
 
@@ -396,7 +384,7 @@ for (const theme of ['light', 'dark']) {
                 const phone = !!hasTouch;
                 await page.clock.setFixedTime(NOW);
                 await bootWithFeatures(page, FEATURES);
-                if (theme === 'dark') await useDarkTheme(page, phone);
+                if (theme === 'dark') await useDarkTheme(page);
 
                 try {
                     const target = await surface.open(page, phone) || page;

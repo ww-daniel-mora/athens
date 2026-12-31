@@ -99,7 +99,7 @@
   - `:items`: a function that returns what to draw in the menu, or nil when the entry
     does not apply. It gets a map with the `:uid` of the block, and `:several?`, true
     when more than one block is selected.
-  - `:place`: `:open` for right after \"Open in right sidebar\". Without it, the items
+  - `:place`: `:open` for right after \"Keep open\". Without it, the items
     come after the entries that copy and before \"Add comment\". Optional.
   - `:rank`: the order among entries in one place, lowest first, and then by `:id`.
     Optional, default 0."

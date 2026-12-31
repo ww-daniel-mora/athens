@@ -305,10 +305,10 @@
     (is (nil? (menu-items "other0001"))))
   (testing "pins and unpins it"
     (is (= ["pin-query" "delete-query"] (map :value (entries "ask000001"))))
-    (is (= ["Pin to sidebar" "Delete query"] (captions-of "ask000001")))
+    (is (= ["Pin to menu" "Delete query"] (captions-of "ask000001")))
     (click! "ask000001" "pin-query")
     (is (= ["unpin-query" "delete-query"] (map :value (entries "ask000001"))))
-    (is (= ["Unpin from sidebar" "Delete query"] (captions-of "ask000001")))
+    (is (= ["Unpin from menu" "Delete query"] (captions-of "ask000001")))
     (click! "ask000001" "unpin-query")
     (is (= [:query/pin :query/unpin] @sent)))
   (testing "does not delete a query with a block under it"

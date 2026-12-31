@@ -58,13 +58,13 @@
                                    (sections))))
                           (testing "start with your profile"
                             (is (= ["Profile" "card profile"] (shown))))
-                          (rf/dispatch [:settings/open :agents])
+                          (rf/dispatch [:settings/show-section :agents])
                           (-> (stage/tick)
                               (.then (fn []
                                        (testing "can have two cards"
                                          (is (= ["AI agents" "card agents" "card tokens"]
                                                 (filterv #(not (re-find #"token that" %)) (shown)))))
-                                       (rf/dispatch [:settings/open :people])
+                                       (rf/dispatch [:settings/show-section :people])
                                        (stage/tick)))
                               (.then #(testing "follow the choice"
                                         (is (= ["People" "card people"] (shown))))))))))
@@ -87,16 +87,17 @@
            (stage/signed-in) [] done
            (fn []
              (let [state #(select-keys @rf-db/app-db [:settings/open? :settings/section :settings/listed?])]
-               (rf/dispatch [:settings/open :people])
+               (rf/dispatch [:settings/toggle-open])
+               (rf/dispatch [:settings/show-section :people])
                (-> (stage/tick)
                    (.then (fn []
-                            (testing "at a section shows it, also where there is room for one thing only"
+                            (testing "goes to a section, also where there is room for one thing only"
                               (is (= {:settings/open? true :settings/section :people :settings/listed? false} (state))))
                             (rf/dispatch [:settings/toggle-open])
                             (rf/dispatch [:settings/toggle-open])
                             (stage/tick)))
-                   (.then #(testing "again has the section of the last time, behind the list"
-                             (is (= {:settings/open? true :settings/section :people :settings/listed? true} (state)))))))))))
+                   (.then #(testing "starts at the list each time"
+                             (is (= {:settings/open? true :settings/listed? true} (state)))))))))))
 
 
 (defn- status
@@ -127,7 +128,7 @@
                               (.then (fn []
                                        (testing "and then saved"
                                          (is (= "Saved" (status))))
-                                       (rf/dispatch [:settings/open :look])
+                                       (rf/dispatch [:settings/show-section :look])
                                        (stage/tick)))
                               (.then #(testing "and is not said of another section"
                                         (is (= "" (status))))))))))
@@ -141,10 +142,10 @@
                             (is (= "Reset" (first (shown)))))
                           (let [offered? install/offered?]
                             (set! install/offered? (constantly true))
-                            (rf/dispatch [:settings/open :look])
+                            (rf/dispatch [:settings/show-section :look])
                             (-> (stage/tick)
                                 (.then (fn []
-                                         (rf/dispatch [:settings/open :device])
+                                         (rf/dispatch [:settings/show-section :device])
                                          (stage/tick)))
                                 (.then #(is (= ["Install and reset" "Install" "Reset this device"]
                                                (into [(first (shown))]
