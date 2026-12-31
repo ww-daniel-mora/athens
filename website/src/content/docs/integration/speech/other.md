@@ -6,21 +6,20 @@ sidebar:
 ---
 
 Athens works with any speech service that is compatible with OpenAI's transcription API. The service
-can run in your own network or be an external one.
+can run in your own network or elsewhere.
 
 ## Requirements
 
 The service must:
 
 - accept requests at `/audio/transcriptions`, below the address that you configure
-- accept recordings in WebM and MP4, the formats that browsers record in
+- accept recordings in WebM and MP4
 - respond with JSON that contains the transcribed text in the field `text`
 - accept its API key as a bearer token, if it requires a key
 
 ## Configuration
 
-1. If the service requires an API key, store it in a secret. Replace `$KEY` with your key, or set the
-   shell variable `KEY` first:
+1. If the service requires an API key, store it in a secret. Replace `$KEY` with your key:
 
    ```sh
    kubectl --namespace athens create secret generic athens-speech --from-literal=api-key="$KEY"
@@ -39,8 +38,7 @@ The service must:
 3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
 
 4. Reload Athens, select the microphone, and
-   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in
-   a block.
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate).
 
 ## See also
 

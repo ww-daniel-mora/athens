@@ -13,8 +13,8 @@ the cluster.
 
 - The speech server needs 4 CPU cores and 600 MB of memory while it transcribes.
 - It downloads its models, about 270 MB, from huggingface.co each time its pod starts.
-- If you have used another speech service before, also set `transcription.url` to `""`. Otherwise,
-  Athens keeps sending recordings to that service.
+- If you used another speech service before, set `transcription.url` to `""`. Otherwise, Athens keeps using that
+  service.
 
 ## Configuration
 
@@ -37,26 +37,24 @@ the cluster.
    ```
 
 4. Reload Athens, select the microphone, and
-   [dictate a sentence](/athens/integration/speech/introduction/#dictate). The text appears in
-   a block.
+   [dictate a sentence](/athens/integration/speech/introduction/#dictate).
 
 </Steps>
 
 ## Speed
 
-With the default model, `small`, and 4 CPU cores, transcribing an 8-second recording took 5 seconds. On
-a busy machine, a 5-minute recording took nearly 3 minutes.
+With the default model, `small`, and 4 CPU cores, an 8-second recording took 5 seconds to transcribe. On a busy machine, a
+5-minute recording took nearly 3 minutes.
 
 :::caution
-The speech server becomes much slower when it has fewer CPU cores than
-[`server.threads`](/athens/configuration/dictation/#serverthreads). A CPU limit below that number has
-the same effect.
+The speech server becomes much slower with fewer CPU cores, or a lower CPU limit, than
+[`server.threads`](/athens/configuration/dictation/#serverthreads).
 :::
 
 ## Use another model
 
-Larger models are more accurate, but slower. Choose a file from the
-[list of models](https://huggingface.co/ggerganov/whisper.cpp/tree/main) and set its address:
+Larger models are more accurate, but slower and need more memory. Choose a file from the
+[list of models](https://huggingface.co/ggerganov/whisper.cpp/tree/main), and set its address and a higher memory limit:
 
 ```yaml title="values.yaml"
 transcription:
@@ -67,8 +65,6 @@ transcription:
       limits:
         memory: 3Gi
 ```
-
-A larger model also needs a higher memory limit. The default limit of 1536Mi fits the default model.
 
 ## See also
 

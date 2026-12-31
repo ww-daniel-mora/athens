@@ -9,10 +9,10 @@ Athens works with a service that is compatible with OpenAI's Chat Completions AP
 
 ## Requirements
 
-- `POST /chat/completions`, below the address that you enter, answers with text.
-- The service takes the key as a bearer token, or needs no key.
+- The service answers `POST /chat/completions` under the address that you enter.
+- It accepts the key as a bearer token, or needs no key.
+- It answers `GET /models`, which Athens uses to show the state in **AI models**.
 - For **Look further**, the model supports tools.
-- For the state in **AI models**, `GET /models` answers.
 
 Athens sends `model` and `messages`, and for **Look further** also `tools` and `tool_choice`.
 
@@ -25,12 +25,12 @@ In **Add provider**, choose **Other** and enter the address and a model:
 | [Mistral](https://docs.mistral.ai) | `https://api.mistral.ai/v1` | `mistral-small-latest` |
 | [Groq](https://console.groq.com/docs/openai) | `https://api.groq.com/openai/v1` | `openai/gpt-oss-120b` |
 
-The addresses and models come from the documentation of the providers. They have not been tested with accounts.
+These come from the documentation of the providers, and have not been tested.
 
-## Models that think first
+## Reasoning models
 
-A model that thinks before it answers can take longer than Athens waits. Turn the thinking off in your service, choose a faster
-model, or raise `languageModel.timeoutMs` in the Helm chart.
+A model that reasons before it answers can take longer than Athens waits. Turn the reasoning off in your service, choose a
+faster model, or raise `languageModel.timeoutMs` in the Helm chart.
 
 ## See also
 

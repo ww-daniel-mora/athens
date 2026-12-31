@@ -13,14 +13,14 @@ Athens sends the texts that it works on to Anthropic. See
 :::
 
 :::note
-This guide follows the documentation of Anthropic. It has not been tested with an Anthropic account.
+This guide follows the Anthropic documentation. It has not been tested with an account.
 :::
 
 ## Before you begin
 
 You need a Claude Console account and an [API key](https://platform.claude.com/keys/api-keys). A Claude subscription doesn't include one.
-Use a key that belongs to one workspace. Personal keys and service account keys for a whole organization need an extra header,
-which Athens doesn't send.
+The key must belong to one workspace. Personal keys and service account keys for a whole organization need an extra header
+that Athens doesn't send.
 
 ## Add it in Athens
 
@@ -39,7 +39,7 @@ which Athens doesn't send.
 
 <Steps>
 
-1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY` first:
+1. Store the API key in a secret. Replace `$KEY` with your key:
 
    ```sh
    kubectl --namespace athens create secret generic athens-language-model --from-literal=api-key="$KEY"
@@ -60,7 +60,7 @@ which Athens doesn't send.
 
 ## Limits
 
-Anthropic offers this compatible API mainly to test and compare models, and doesn't consider it a long-term solution for most uses.
+Anthropic recommends the compatible API for testing and comparing models, and not as a long-term solution.
 
 ## See also
 

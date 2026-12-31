@@ -14,15 +14,14 @@ Athens sends the texts that it works on to Google. See
 :::
 
 :::note
-This guide follows the documentation of Google. It has not been tested with a Google Account.
+This guide follows the Google documentation. It has not been tested with an account.
 :::
 
 ## Before you begin
 
 You need a Google Account and an [API key](https://aistudio.google.com/api-keys) from Google AI Studio.
 
-Google can use what you send in the free tier to improve its products. In the paid tier, it doesn't. Choose the paid tier for
-private notes.
+For private notes, use the paid tier. In the free tier, Google can use what you send to improve its products.
 
 ## Add it in Athens
 
@@ -40,7 +39,7 @@ private notes.
 
 <Steps>
 
-1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY` first:
+1. Store the API key in a secret. Replace `$KEY` with your key:
 
    ```sh
    kubectl --namespace athens create secret generic athens-language-model --from-literal=api-key="$KEY"
