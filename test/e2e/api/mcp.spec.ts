@@ -271,6 +271,9 @@ test('an agent works in the graph that it names, as far as the graph is open to 
     expect(await refused('add', { page: title, newPage: true, blocks })).toContain(name);
     await use('add', { graph: name, page: title, newPage: true, blocks });
     expect(await use('read', { graph: uid, page: title })).toContain('Tomatoes');
+    // The list of graphs names the pages that others link to.
+    await use('add', { graph: name, page: unique('Plan'), newPage: true, blocks: [{ text: `See [[${title}]]` }] });
+    expect(await use('graphs', {})).toMatch(new RegExp(`${name}.*\\n  Main pages: .*${title}`));
     expect(await refused('read', { graph: 'Athens', page: title })).toContain('No page titled');
 
     await open('read');

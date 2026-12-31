@@ -5342,6 +5342,15 @@
             "minimum" : 0,
             "type" : "integer"
           }
+        }, {
+          "description" : "`title` is what you get when you leave it out. `links` has the pages with the most links to them first, so the main ones.",
+          "in" : "query",
+          "name" : "order",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "title", "links" ],
+            "type" : "string"
+          }
         } ],
         "responses" : {
           "200" : {
@@ -5420,7 +5429,7 @@
             "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
           }
         },
-        "summary" : "Every page, those with a text in the title, or those around one, by title",
+        "summary" : "Every page, those with a text in the title, or those around one",
         "tags" : [ "Graph" ]
       }
     },

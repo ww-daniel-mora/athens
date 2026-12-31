@@ -1248,4 +1248,15 @@
       (request! handler :post "/api/v1/ops"
                 {:token token :body-params (ops {:type "block/new" :uid "a" :position {:title "Cat" :relation "first"}}
                                                 {:type "block/save" :uid "a" :string "[[Red bus]]"})})
-      (is (= ["Red bus"] (titles (find! {"text" "bus" "near" "Cat"})))))))
+      (is (= ["Red bus"] (titles (find! {"text" "bus" "near" "Cat"})))))
+    (testing "with the most links first, also in parts"
+      (request! handler :post "/api/v1/ops"
+                {:token token :body-params (ops {:type "block/new" :uid "b" :position {:title "Cat" :relation "first"}}
+                                                {:type "block/save" :uid "b" :string "[[The BUS stop]] and [[Cat]]"}
+                                                {:type "block/new" :uid "c" :position {:title "Cat" :relation "first"}}
+                                                {:type "block/save" :uid "c" :string "[[The BUS stop]]"})})
+      (let [parts (iterate #(find! {"order" "links" "limit" "1" "cursor" (get-in % [:meta :nextCursor])})
+                           (find! {"order" "links" "limit" "1"}))]
+        (is (= ["The BUS stop" "Cat" "Red bus" "Bus"] (mapcat titles (take 4 parts))))
+        (is (= ["The BUS stop" "Red bus" "Bus"] (titles (find! {"order" "links" "text" "bus"}))))
+        (is (= [:validation-failed] [(-> (find! {"cursor" (get-in (first parts) [:meta :nextCursor])}) :type (string/split #":") last keyword)]))))))

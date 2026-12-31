@@ -645,7 +645,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every page, those with a text in the title, or those around one, by title */
+        /** Every page, those with a text in the title, or those around one */
         get: operations["listPages"];
         put?: never;
         post?: never;
@@ -4127,6 +4127,8 @@ export interface operations {
                 near?: string | string[];
                 /** @description With `near`: how many links away from the nearest of these pages, in any direction. 1 when you leave it out. */
                 distance?: number;
+                /** @description `title` is what you get when you leave it out. `links` has the pages with the most links to them first, so the main ones. */
+                order?: "title" | "links";
             };
             header?: never;
             path?: never;

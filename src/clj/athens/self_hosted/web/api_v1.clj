@@ -119,18 +119,23 @@
   (into collection/query
         [[:text {:optional true :description "Text that is in the title, in upper or lower case."} [:string {:min 1 :max 1000}]]
          near-page
-         (distance "With `near`: how many links away from the nearest of these pages, in any direction. 1 when you leave it out.")]))
+         (distance "With `near`: how many links away from the nearest of these pages, in any direction. 1 when you leave it out.")
+         [:order {:optional    true
+                  :description "`title` is what you get when you leave it out. `links` has the pages with the most links to them first, so the main ones."}
+          [:enum "title" "links"]]]))
 
 
 (defn- pages-list-handler
   [api]
   (fn [{{:keys [query]} :parameters}]
-    (let [question (with-titles (select-keys query [:text :near :distance]))]
-      (or (wrong-centre api question)
+    (let [by-links? (= "links" (:order query))
+          question  (cond-> (with-titles (select-keys query [:text :near :distance]))
+                      by-links? (assoc :order :links))]
+      (or (wrong-centre api (dissoc question :order))
           (collection/answer query
                              {:list-name       ["pages" (into (sorted-map) question)]
-                              :position        :page/title
-                              :position-schema :string
+                              :position        (if by-links? graph-api/page-by-links :page/title)
+                              :position-schema (if by-links? [:tuple :int :string] :string)
                               :fetch           #(graph-api/list-pages api question %1 %2)})))))
 
 
@@ -371,7 +376,7 @@
          ["/pages"
           {:get {:access :read
                  :openapi    {:operationId "listPages"}
-                 :summary    "Every page, those with a text in the title, or those around one, by title"
+                 :summary    "Every page, those with a text in the title, or those around one"
                  :parameters {:query pages-query}
                  :responses  (merge {200 {:body (collection/of v1-schema/page-summary)}} (v1-schema/problems 404))
                  :handler    (pages-list-handler api)}}]
