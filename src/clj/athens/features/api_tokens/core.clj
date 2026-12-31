@@ -13,6 +13,7 @@
   - `:token/status`, `:active` or `:revoked`
   - `:token/created-at` and `:token/revoked-at`, instants in UTC as ISO 8601 text. The
     last one is nil for an active token.
+  - `:token/last-used-at`, such an instant, to the minute. Nil for a token that was not used.
 
   A refusal is an ex-info with `{:refused kind}` as its data."
   (:require
@@ -66,6 +67,7 @@
                             :token/status       :active
                             :token/created-at   created-at
                             :token/revoked-at   nil
+                            :token/last-used-at nil
                             :token/value        raw-token})))
 
 
@@ -83,7 +85,8 @@
                                   :token/access       (keyword (:access row))
                                   :token/status       (if (:revoked-at row) :revoked :active)
                                   :token/created-at   (:created-at row)
-                                  :token/revoked-at   (:revoked-at row)})
+                                  :token/revoked-at   (:revoked-at row)
+                                  :token/last-used-at (:last-used-at row)})
                                (queries/own-api-tokens tx {:user_uid user-uid}))))
 
 
@@ -131,17 +134,28 @@
   [store token-hash]
   (let [[datasource user-uid] (get @lent token-hash)]
     (when (and user-uid (identical? datasource (:datasource store)))
-      {:user-uid user-uid :access "read"})))
+      {:user-uid user-uid :access "read" :lent? true})))
+
+
+(defn- note-use!
+  "Notes that a token works, once a minute at most."
+  [store token-hash last-used-at]
+  (let [time (Instant/now)]
+    (when (or (nil? last-used-at) (.isAfter time (.plusSeconds (Instant/parse last-used-at) 60)))
+      (queries/use-api-token! (sqlite/connectable store) {:token_hash token-hash :now (str time)}))))
 
 
 (defn account-of
   "Returns the account of a token, as `athens.features.accounts.core` describes it, with
   what the token may do at `:token/access`. Returns nil when the token is unknown, blank or
-  revoked, and when its account was taken away."
+  revoked, and when its account was taken away. Notes that the token was used, which `mine`
+  shows."
   [store raw-token]
   (when (and (string? raw-token) (not (str/blank? raw-token)))
     (let [token-hash (secrets/hash-token raw-token)]
-      (when-some [{:keys [user-uid access]} (or (lent-token store token-hash)
-                                                (queries/working-api-token (sqlite/connectable store) {:token_hash token-hash}))]
-        (some-> (accounts/active store user-uid)
-                (assoc :token/access (keyword access)))))))
+      (when-some [{:keys [user-uid access last-used-at] :as token} (or (lent-token store token-hash)
+                                                                       (queries/working-api-token (sqlite/connectable store) {:token_hash token-hash}))]
+        (when-some [account (accounts/active store user-uid)]
+          (when-not (:lent? token)
+            (note-use! store token-hash last-used-at))
+          (assoc account :token/access (keyword access)))))))

@@ -369,7 +369,16 @@
    token-access
    [:status [:enum "active" "revoked"]]
    [:createdAt time-text]
-   [:revokedAt [:maybe time-text]]])
+   [:revokedAt [:maybe time-text]]
+   [:lastUsedAt {:description "To the minute. Null for a token that was not used."} [:maybe time-text]]])
+
+
+(def connected-agent
+  (named "Agent" [:map
+                  [:client {:description "The id that the sign-in provider has for the agent. Empty when the provider does not say it."} :string]
+                  [:name {:description "What the agent calls itself."} [:maybe :string]]
+                  [:access [:enum "read" "write"]]
+                  [:lastUsedAt time-text]]))
 
 
 (def token

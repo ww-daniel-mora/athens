@@ -2,6 +2,7 @@
   (:require
     [athens.features.accounts.core                :as accounts]
     [athens.features.api-tokens.core              :as api-tokens]
+    [athens.features.connected-agents.core :as connected-agents]
     [athens.features.membership.core              :as membership]
     [athens.features.sign-in.core                 :as sign-in]
     [athens.lib.secrets.core                      :as secrets]
@@ -173,7 +174,7 @@
             made     (api-tokens/make! store uid {:access :read})
             _        (accounts/connect! store "uid-member" {:issuer "https://idp.example.com" :subject "subject-1"})
             member   (accounts/active store (:user/uid member))
-            provider {"jwt-1" {:issuer "https://idp.example.com" :subject "subject-1" :access :write}
+            provider {"jwt-1" {:issuer "https://idp.example.com" :subject "subject-1" :access :write :client "c-1"}
                       "jwt-2" {:issuer "https://idp.example.com" :subject "subject-2" :access :write}}
             request  (fn [authorization]
                        {:headers (if authorization {"authorization" authorization} {}) :session session})
@@ -190,6 +191,11 @@
           (is (= (assoc admin :token/access :read) (who (str "Bearer " (:token/value made))))))
         (testing "is the connected account for a token of the provider"
           (is (= (assoc member :token/access :write) (who "Bearer jwt-1"))))
+        (testing "notes the agent that has such a token, with the name that it gives"
+          (doseq [[header shown] {nil nil, "Cl%C3%A4ude%20%2B" "Cläude +", "100%" "Cläude +"}]
+            (sign-in/caller store provider (cond-> (request "Bearer jwt-1") header (assoc-in [:headers "agent-name"] header)))
+            (is (= [["c-1" shown :write]]
+                   (map (juxt :agent/client :agent/name :agent/access) (connected-agents/mine store (:user/uid member)))))))
         (testing "is nil for a token that does not work, never the account of the session"
           (doseq [bad ["Bearer nonsense" "Bearer " "Bearer jwt-2"]]
             (is (nil? (who bad)) bad))

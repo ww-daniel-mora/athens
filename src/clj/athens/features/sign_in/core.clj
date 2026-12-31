@@ -7,6 +7,7 @@
   (:require
     [athens.features.accounts.core        :as accounts]
     [athens.features.api-tokens.core      :as api-tokens]
+    [athens.features.connected-agents.core :as connected-agents]
     [athens.features.sign-in.impl.queries :as queries]
     [athens.lib.secrets.core              :as secrets]
     [athens.lib.sqlite.core               :as sqlite]
@@ -23,6 +24,8 @@
       Bandwidth
       Bucket
       TimeMeter)
+    (java.net
+      URLDecoder)
     (java.time
       Duration
       Instant)
@@ -164,6 +167,15 @@
       (subs header 7))))
 
 
+(defn- agent-name
+  "What an agent calls itself, from a header that is percent-encoded UTF-8. Nil without it,
+  and when it is not encoded so."
+  [request]
+  (when-some [header (get-in request [:headers "agent-name"])]
+    (try (URLDecoder/decode ^String header "UTF-8")
+         (catch IllegalArgumentException _ nil))))
+
+
 (defn caller
   "Returns the account of whoever sent a request, as it is now, or nil.
 
@@ -171,16 +183,18 @@
   its session. The token is one of `athens.features.api-tokens.core`, or one of a single
   sign-on provider for the account that is connected to it. `read-access-token` reads the
   latter and can be nil: see `athens.lib.oidc.core/read-access-token`. The account then has
-  what the token may do at `:token/access`, `:read` or `:write`.
+  what the token may do at `:token/access`, `:read` or `:write`. A token of the provider is
+  noted in `athens.features.connected-agents.core`, with the name in the header `Agent-Name`.
 
   Every other request is judged by its `:session`, as `signed-in` does. That account has no
   `:token/access`, as it may do all that the account may."
   [store read-access-token request]
   (if-let [token (bearer-token request)]
     (or (api-tokens/account-of store token)
-        (when-some [{:keys [issuer subject access]} (when read-access-token (read-access-token token))]
-          (some-> (accounts/of-identity store issuer subject)
-                  (assoc :token/access access))))
+        (when-some [{:keys [issuer subject access client]} (when read-access-token (read-access-token token))]
+          (when-some [account (accounts/of-identity store issuer subject)]
+            (connected-agents/saw! store (:user/uid account) {:client client :access access :name (agent-name request)})
+            (assoc account :token/access access))))
     (signed-in store (:session request))))
 
 

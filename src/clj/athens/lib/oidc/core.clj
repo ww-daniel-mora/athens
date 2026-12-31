@@ -113,7 +113,8 @@
 
 (defn read-access-token
   "Returns who a program's access token is for, as `:issuer` and `:subject`, and what it
-  allows as `:access`, which is `:read` or `:write`. Returns nil for a token that is not
+  allows as `:access`, which is `:read` or `:write`. `:client` is the id that the provider
+  has for the program, or an empty text when the token does not say it. Returns nil for a token that is not
   valid, is not meant for the `:resource` of the provider, or allows neither. A token that
   is no JWT does not make it ask the provider.
 

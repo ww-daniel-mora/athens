@@ -541,6 +541,8 @@
         (is (= [["Automation" "read" nil]] (map (juxt :displayName :access :value) listed)))))
     (testing "a revoked token stops working"
       (is (= 200 (:status (request! handler :get "/api/v1/whoami" {:token (:value token)}))))
+      (testing "and its person sees that it was used"
+        (is (string? (get-in (request! handler :get "/api/v1/tokens" {:session session}) [:body :data 0 :lastUsedAt]))))
       (is (= 204 (:status (request! handler :delete (str "/api/v1/tokens/" (:uid token)) {:session session}))))
       (is (= 401 (:status (request! handler :get "/api/v1/whoami" {:token (:value token)})))))))
 
@@ -584,8 +586,8 @@
         issuer  "https://idp.example.com"
         read    (fn [token]
                   (case token
-                    "reads"  {:issuer issuer :subject "ann" :access :read}
-                    "writes" {:issuer issuer :subject "ann" :access :write}
+                    "reads"  {:issuer issuer :subject "ann" :access :read :client "agent"}
+                    "writes" {:issuer issuer :subject "ann" :access :write :client "agent"}
                     "nobody" {:issuer issuer :subject "bob" :access :write}
                     "silent" (throw (ex-info "The OIDC provider did not answer" {:type :oidc/unanswered}))
                     nil))
@@ -603,6 +605,11 @@
     (is (= 200 (status "writes" :post "/api/v1/ops" change)))
     (testing "not even that of an admin has to do with accounts"
       (is (= 403 (status "writes" :get "/api/v1/admin/users") (status "writes" :get "/api/v1/tokens"))))
+    (testing "its person sees the agent, and the agent does not see the list"
+      (is (= [["agent" nil "write" true]]
+             (map (juxt :client :name :access (comp string? :lastUsedAt))
+                  (get-in (request! handler :get "/api/v1/agents" {:session {:user/uid "admin-uid"}}) [:body :data]))))
+      (is (= 403 (status "reads" :get "/api/v1/agents"))))
     (is (= 401 (status "nobody" :get "/api/v1/whoami") (status "else" :get "/api/v1/whoami")))
     (is (= 503 (status "silent" :get "/api/v1/whoami")))
     (testing "nor is anyone let in without a provider"
@@ -1310,7 +1317,7 @@
                         :let [arrays (for [[k v] (:properties schema) :when (= "array" (:type v))] k)]
                         :when (seq arrays)]
                     [route operation schema arrays])]
-        (is (= 14 (count lists)))
+        (is (= 15 (count lists)))
         (doseq [[route operation schema arrays] lists]
           (is (= [:data] arrays) route)
           (is (= #{:data :meta} (set (keys (:properties schema)))) route)

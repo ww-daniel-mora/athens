@@ -21,6 +21,7 @@
     [athens.self-hosted.web.api-v1.assets   :as v1-assets]
     [athens.self-hosted.web.api-v1.auth     :as v1-auth]
     [athens.self-hosted.web.api-v1.collection :as collection]
+    [athens.self-hosted.web.api-v1.connected-agents :as v1-connected-agents]
     [athens.self-hosted.web.api-v1.edge     :as edge]
     [athens.self-hosted.web.api-v1.graphs   :as v1-graphs]
     [athens.self-hosted.web.api-v1.instance-features :as v1-instance-features]
@@ -451,6 +452,7 @@
                  :handler     (blocks-of-type api #(get-in % [:path :title]))}}]]
 
         (v1-tokens/routes secure-store)
+        (v1-connected-agents/routes secure-store)
         (v1-admin/routes secure-store invitation-mailer datascript op-log config (or blocks-of (constantly nil)))
         (v1-instance-features/routes secure-store)
         (v1-users/routes secure-store graph (or rename! (fn [_ _ change-name!] (change-name!))))

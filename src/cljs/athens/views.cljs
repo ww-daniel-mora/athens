@@ -11,6 +11,7 @@
     [athens.features.bottom-bar.view    :as bottom-bar.view]
     [athens.features.comments.core      :as comments]
     [athens.features.comments.view      :as comments.view]
+    [athens.features.connected-agents.view :as connected-agents.view]
     [athens.features.dictation.view     :as dictation.view]
     [athens.features.graphs.core        :as graphs]
     [athens.features.graphs.view        :as graphs.view]
@@ -172,6 +173,7 @@
                         [settings/page {:profile login.view/profile
                                         :tokens  my-tokens.view/card
                                         :agents  graphs.view/agents
+                                        :connected-agents connected-agents.view/card
                                         :graph   graphs.view/look
                                         :people  graphs.view/people
                                         :members accounts

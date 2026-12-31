@@ -49,6 +49,32 @@
         "required" : [ "uid", "email", "displayName", "role", "adminByGroup", "status", "authMethod", "createdAt", "updatedAt", "revokedAt" ],
         "type" : "object"
       },
+      "Agent" : {
+        "properties" : {
+          "access" : {
+            "enum" : [ "read", "write" ],
+            "type" : "string"
+          },
+          "client" : {
+            "description" : "The id that the sign-in provider has for the agent. Empty when the provider does not say it.",
+            "type" : "string"
+          },
+          "lastUsedAt" : {
+            "description" : "Like `2026-01-31T12:00:00Z`.",
+            "type" : "string"
+          },
+          "name" : {
+            "description" : "What the agent calls itself.",
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          }
+        },
+        "required" : [ "client", "name", "access", "lastUsedAt" ],
+        "type" : "object"
+      },
       "Answer" : {
         "properties" : {
           "blocks" : {
@@ -851,6 +877,15 @@
               "type" : "null"
             } ]
           },
+          "lastUsedAt" : {
+            "description" : "To the minute. Null for a token that was not used.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "prefix" : {
             "description" : "How the token begins, to tell it from others.",
             "type" : "string"
@@ -875,7 +910,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "prefix", "displayName", "access", "status", "createdAt", "revokedAt", "value" ],
+        "required" : [ "uid", "prefix", "displayName", "access", "status", "createdAt", "revokedAt", "lastUsedAt", "value" ],
         "type" : "object"
       },
       "NoSession" : {
@@ -1838,6 +1873,15 @@
               "type" : "null"
             } ]
           },
+          "lastUsedAt" : {
+            "description" : "To the minute. Null for a token that was not used.",
+            "oneOf" : [ {
+              "description" : "Like `2026-01-31T12:00:00Z`.",
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "prefix" : {
             "description" : "How the token begins, to tell it from others.",
             "type" : "string"
@@ -1858,7 +1902,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "uid", "prefix", "displayName", "access", "status", "createdAt", "revokedAt" ],
+        "required" : [ "uid", "prefix", "displayName", "access", "status", "createdAt", "revokedAt", "lastUsedAt" ],
         "type" : "object"
       },
       "Transcription" : {
@@ -3716,6 +3760,115 @@
         } ],
         "summary" : "Every account, by email address. For an admin",
         "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/agents" : {
+      "get" : {
+        "description" : "Those that your sign-in provider let in, and that used Athens in the last 30 days. A program with a token is in the list of tokens.",
+        "operationId" : "listAgents",
+        "parameters" : [ {
+          "description" : "How many items to answer with, at most.",
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "maximum" : 1000,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        }, {
+          "description" : "The `nextCursor` of the answer before this one.",
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "maxLength" : 60000,
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "additionalProperties" : false,
+                  "properties" : {
+                    "data" : {
+                      "items" : {
+                        "$ref" : "#/components/schemas/Agent"
+                      },
+                      "type" : "array"
+                    },
+                    "meta" : {
+                      "additionalProperties" : false,
+                      "properties" : {
+                        "nextCursor" : {
+                          "description" : "Asks for what follows. Null at the end of the list.",
+                          "oneOf" : [ {
+                            "type" : "string"
+                          }, {
+                            "type" : "null"
+                          } ]
+                        }
+                      },
+                      "required" : [ "nextCursor" ],
+                      "type" : "object"
+                    }
+                  },
+                  "required" : [ "data", "meta" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "The agents that use Athens for you, the latest first",
+        "tags" : [ "Signing in" ]
       }
     },
     "/api/v1/answers" : {

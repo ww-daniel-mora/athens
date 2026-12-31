@@ -2,7 +2,7 @@
 // client, next to an Athens with nothing in front of it.
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { createServer, type IncomingHttpHeaders } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createInterface } from 'node:readline';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -80,7 +80,7 @@ type Pass = (url: URL) => Promise<Response>;
 /** An address that answers what `answer` gives, or nothing for undefined. `pass` asks the server at `target`. */
 const proxied = async (
     target: string,
-    answer: (url: URL, pass: Pass, method: string) => Promise<Response | 'cut' | undefined>,
+    answer: (url: URL, pass: Pass, method: string, headers: IncomingHttpHeaders) => Promise<Response | 'cut' | undefined>,
     use: (url: string) => Promise<void>,
 ) => {
     const proxy = createServer(async (request, response) => {
@@ -90,7 +90,7 @@ const proxied = async (
             headers: { authorization: request.headers.authorization!, 'content-type': 'application/json' },
             body: request.method === 'POST' ? body : null,
         });
-        const answered = await answer(new URL(request.url!, target), pass, request.method!);
+        const answered = await answer(new URL(request.url!, target), pass, request.method!, request.headers);
         if (answered === undefined) return;
         if (answered === 'cut') return void request.socket.destroy();
         response.writeHead(answered.status, { 'content-type': answered.headers.get('content-type') ?? '' });
@@ -346,6 +346,31 @@ test('an agent with a token that can only read has no tools that write', async (
     const { names, refused } = await agent('read');
     expect(names).toEqual(reading);
     await expect(refused('add', { page: 'Any', newPage: true, blocks: [{ text: 'x' }] })).rejects.toThrow('not found');
+});
+
+test.describe('with an Athens that is listened to', () => {
+    let names: (string | undefined)[];
+
+    test.use({
+        athensUrl: async ({ baseURL }, use) => {
+            names = [];
+            await proxied(baseURL!, async (url, pass, _, headers) => {
+                if (url.pathname.endsWith('/whoami')) names.push(headers['agent-name'] as string | undefined);
+                return pass(url);
+            }, use);
+        },
+    });
+
+    test('an agent says what it is called, in the old protocol once', async ({ agent }) => {
+        await (await agent('read')).use('graphs', {});
+        expect(names[0]).toBe('mcp.spec');
+        expect(names.at(-1)).toBeUndefined();
+    });
+
+    test('and in the newest one with each request', async ({ agent }) => {
+        await (await agent('read', { versionNegotiation: { mode: 'auto' } })).use('graphs', {});
+        expect(names.at(-1)).toBe('mcp.spec');
+    });
 });
 
 test('an agent of the newest protocol is served too', async ({ agent }) => {

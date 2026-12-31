@@ -240,6 +240,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The agents that use Athens for you, the latest first
+         * @description Those that your sign-in provider let in, and that used Athens in the last 30 days. A program with a token is in the list of tokens.
+         */
+        get: operations["listAgents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/answers": {
         parameters: {
             query?: never;
@@ -1011,6 +1031,16 @@ export interface components {
             /** @description Like `2026-01-31T12:00:00Z`. */
             updatedAt: string;
         };
+        Agent: {
+            /** @enum {string} */
+            access: "read" | "write";
+            /** @description The id that the sign-in provider has for the agent. Empty when the provider does not say it. */
+            client: string;
+            /** @description Like `2026-01-31T12:00:00Z`. */
+            lastUsedAt: string;
+            /** @description What the agent calls itself. */
+            name: string | null;
+        };
         Answer: {
             /** @description The blocks that the numbers are for, in their order from 1. */
             blocks: components["schemas"]["Block"][];
@@ -1305,6 +1335,8 @@ export interface components {
             /** @description Like `2026-01-31T12:00:00Z`. */
             createdAt: string;
             displayName: string | null;
+            /** @description To the minute. Null for a token that was not used. */
+            lastUsedAt: string | null;
             /** @description How the token begins, to tell it from others. */
             prefix: string;
             revokedAt: string | null;
@@ -1640,6 +1672,8 @@ export interface components {
             /** @description Like `2026-01-31T12:00:00Z`. */
             createdAt: string;
             displayName: string | null;
+            /** @description To the minute. Null for a token that was not used. */
+            lastUsedAt: string | null;
             /** @description How the token begins, to tell it from others. */
             prefix: string;
             revokedAt: string | null;
@@ -2811,6 +2845,73 @@ export interface operations {
                         /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
                         type: string;
                     };
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listAgents: {
+        parameters: {
+            query?: {
+                /** @description How many items to answer with, at most. */
+                limit?: number;
+                /** @description The `nextCursor` of the answer before this one. */
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["Agent"][];
+                        meta: {
+                            /** @description Asks for what follows. Null at the end of the list. */
+                            nextCursor: string | null;
+                        };
+                    };
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */

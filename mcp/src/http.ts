@@ -1,5 +1,5 @@
 import {
-    createMcpHandler, getOAuthProtectedResourceMetadataUrl, OAuthError, OAuthErrorCode, requireBearerAuth,
+    CLIENT_INFO_META_KEY, createMcpHandler, getDisplayName, getOAuthProtectedResourceMetadataUrl, OAuthError, OAuthErrorCode, readRequestBody, requireBearerAuth,
     type OAuthProtectedResourceMetadata, type OAuthTokenVerifier,
 } from '@modelcontextprotocol/server';
 import { body, connect, graphsOf, Refused } from './athens.ts';
@@ -13,11 +13,25 @@ export type Provider = {
     issuer: string;
 };
 
+/** What an agent calls itself. Newer ones say it in each request, others only in the first. */
+const agentName = async (request: Request): Promise<string | undefined> => {
+    try {
+        const read = await readRequestBody(request);
+        if (read.tooLarge) return undefined;
+        const { params } = JSON.parse(read.text);
+        const info = params?._meta?.[CLIENT_INFO_META_KEY] ?? params?.clientInfo;
+        const name: unknown = info && getDisplayName(info);
+        return typeof name === 'string' ? name.slice(0, 100).toWellFormed() : undefined;
+    } catch {
+        return undefined;
+    }
+};
+
 /** Asks Athens about a token, at each request, so one that is revoked stops working at once. */
-const verifier = (athensUrl: string): OAuthTokenVerifier => ({
+const verifier = (athensUrl: string, request: Request): OAuthTokenVerifier => ({
     async verifyAccessToken(token) {
         try {
-            const { uid, access } = await body(connect(athensUrl, token).GET('/api/v1/whoami', {}));
+            const { uid, access } = await body(connect(athensUrl, token, await agentName(request)).GET('/api/v1/whoami', {}));
             if (!uid || !access) throw new Error('ATHENS_URL is not the address of an Athens that knows what its tokens may do.');
             return {
                 token,
@@ -52,7 +66,10 @@ export const handler = (athensUrl: string, provider?: Provider) => {
         { onerror: error => console.error(error) },
     );
     const metadataUrl = provider && getOAuthProtectedResourceMetadataUrl(provider.resource);
-    const gate = requireBearerAuth({ verifier: verifier(athensUrl), ...(metadataUrl && { resourceMetadataUrl: metadataUrl }) });
+    const gate = (request: Request) => requireBearerAuth({
+        verifier: verifier(athensUrl, request.clone()),
+        ...(metadataUrl && { resourceMetadataUrl: metadataUrl }),
+    })(request);
 
     return async (request: Request): Promise<Response> => {
         const { pathname } = new URL(request.url);

@@ -16,11 +16,11 @@ export class Refused extends Error {
 /** Longer than this Athens is not waited for. A client waits 60 seconds, and a change is sent twice. */
 const patience = 25_000;
 
-/** The API of the Athens at `url`, for whoever has `token`. */
-export const connect = (url: string, token: string): Athens =>
+/** The API of the Athens at `url`, for whoever has `token`. Athens shows people the `name` of the agent. */
+export const connect = (url: string, token: string, name?: string): Athens =>
     createClient<paths>({
         baseUrl: url,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: `Bearer ${token}`, ...(name && { 'Agent-Name': encodeURIComponent(name) }) },
         fetch: request => fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(patience)]) }),
     });
 
