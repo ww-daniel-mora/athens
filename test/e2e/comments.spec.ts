@@ -130,8 +130,10 @@ test('a second thread survives a page reload as a real, persisted, independent t
 // reset to on with every reload because it lived outside :athens/persist.
 
 const commentChip = (page: Page) => page.locator('main .comment-chip');
-const toggleComments = (page: Page) =>
-  page.locator('.toolbar').getByRole('button', { name: /comments$/i }).click();
+const toggleComments = async (page: Page) => {
+  await page.getByRole('button', { name: 'Page menu' }).first().click();
+  await page.getByRole('menuitemcheckbox', { name: 'Comments' }).click();
+};
 
 // Titles of the person pages in the graph. Other specs on the same backend
 // create some (a second account, say), so tests compare before and after.

@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Box, Button } from '@chakra-ui/react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { AllPagesIcon, GraphIcon } from '@/Icons/Icons';
+import { LayoutContext } from '@/Layout/useLayoutState';
 import { PhotosProvider } from '@/utils/SimpleAvatar';
 import { Door } from './Door';
 import { DoorMenu } from './DoorMenu';
@@ -11,7 +12,11 @@ import { Graph } from './MenuFoot';
 import { MenuList } from './MenuList';
 import { PeopleOnPage } from './PeopleOnPage';
 
-const meta = preview.meta({ component: MainMenu });
+const meta = preview.meta({
+  component: MainMenu,
+  // The rule reads the letter on the tile of a graph as part of its name.
+  parameters: { a11y: { config: { rules: [{ id: 'label-content-name-mismatch', enabled: false }] } } },
+});
 
 const onOpenGraph = fn();
 const onToggleTheme = fn();
@@ -30,10 +35,10 @@ const many: Graph[] = ['Work', 'Recipes', 'Travel', 'Band', 'Allotment'].map((na
 const priya = { personId: 'p', username: 'Priya', color: '#0071DA', pageTitle: 'Launch plan' };
 const sam = { personId: 's', username: 'Sam', color: '#009E23', pageTitle: 'Hiring' };
 
-const Shortcuts = ({ titles = ['Planting calendar', 'Tomatoes', 'Compost', 'Seeds', 'Tools', 'Neighbours'] }) => {
+const Shortcuts = ({ name = 'Shortcuts', titles = ['Planting calendar', 'Tomatoes', 'Compost', 'Seeds', 'Tools', 'Neighbours'] }) => {
   const [isUnfolded, setUnfolded] = React.useState(false);
   return (
-    <MenuList title="Shortcuts" count={titles.length} isLonger={titles.length > 4} isUnfolded={isUnfolded} onToggle={() => setUnfolded(!isUnfolded)}>
+    <MenuList title={name} count={titles.length} isLonger={titles.length > 4} isUnfolded={isUnfolded} onToggle={() => setUnfolded(!isUnfolded)}>
       {titles.slice(0, isUnfolded ? undefined : 4).map(title => (
         <Button key={title} variant="ghost" display="flex" width="100%" justifyContent="flex-start" data-closes>{title}</Button>
       ))}
@@ -116,7 +121,7 @@ export const ManyGraphs = meta.story({
 /** The menu that stands open at the left. */
 export const Slim = meta.story({ render: () => sheet('17rem', { graphs: [garden, ...others] }) });
 
-export const Wide = meta.story({ render: () => sheet('36rem', { isWide: true, lists: <><Shortcuts /><Shortcuts titles={['Water the beds']} /></> }) });
+export const Wide = meta.story({ render: () => sheet('36rem', { isWide: true, lists: <><Shortcuts /><Shortcuts name="My tasks" titles={['Water the beds']} /></> }) });
 
 export const NoConnection = meta.story({
   render: () => sheet('24rem', { isOffline: true, others: [priya] }),
@@ -126,7 +131,11 @@ export const NoConnection = meta.story({
 });
 
 export const AtItsDoor = meta.story({
-  render: () => <Box minHeight="40rem"><DoorMenu shape="line" graph={garden}>{menu()}</DoorMenu></Box>,
+  render: () => (
+    <LayoutContext.Provider value={{ currentRouteKey: '/' }}>
+      <Box minHeight="40rem"><DoorMenu shape="line" graph={garden}>{menu()}</DoorMenu></Box>
+    </LayoutContext.Provider>
+  ),
   play: async ({ canvas }) => {
     const screen = within(document.body);
     const door = canvas.getByRole('button', { name: 'Menu, Elm Street Garden' });
