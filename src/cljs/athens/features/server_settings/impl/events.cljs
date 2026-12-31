@@ -1,6 +1,7 @@
 (ns ^:no-doc athens.features.server-settings.impl.events
   "Switching a part on or off, asking the server for its status, and changing its setup."
   (:require
+    [athens.features.login.core   :as login]
     [athens.features.session.core :as session]
     [athens.lib.problem.core      :as problem]
     [athens.lib.saving.core       :as saving]
@@ -89,25 +90,10 @@
   (fn [{:keys [db]} [_ setup]]
     {:db         (assoc-in db [::status :setup] setup)
      ;; Whether the services answer now, and what this browser can offer now.
-     :dispatch-n [[::fetch-status] [::fetch-session]]}))
+     :dispatch-n [[::fetch-status] (login/refresh)]}))
 
 
 (rf/reg-event-db
   ::setup-refused
   (fn [db [_ service response]]
     (assoc db ::setup-error {:service service :detail (problem/detail response)})))
-
-
-(rf/reg-event-fx
-  ::fetch-session
-  (fn [_ _]
-    {:api {:path       "/auth/session"
-           :read       session/read-answer
-           :on-success [::session-fetched]
-           :on-failure [::status-refused]}}))
-
-
-(rf/reg-event-db
-  ::session-fetched
-  (fn [db [_ answer]]
-    (session/signed-in db answer)))

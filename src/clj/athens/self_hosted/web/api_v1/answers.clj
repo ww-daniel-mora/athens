@@ -1,5 +1,5 @@
 (ns athens.self-hosted.web.api-v1.answers
-  "Answers to questions about the graph, by the language model of the configuration. It
+  "Answers to questions about the graph, by the language model in force. It
   reads as an agent of whoever asks: through the MCP server, and only in a graph that this
   person opened to agents."
   (:require
@@ -27,7 +27,7 @@
 
 (defn service
   "What the browser may know about who answers, or nil when nobody does. `settings` is
-  `:language-model` of the configuration."
+  `:language-model` of the settings in force, see `athens.self-hosted.setup`."
   [{:keys [url model ask? mcp-url]}]
   (when (and ask? (not-any? string/blank? [url mcp-url]))
     {:model model
