@@ -271,6 +271,30 @@
                         (is (= :signed-out (session/status)))))))
 
 
+(deftest refresh
+  (testing "learns what the server offers now"
+    (run-test-sync
+      (outside!)
+      (swap! rf-db/app-db session/signed-in (assoc answer :ask {:model "Old" :host "here"}))
+      (rf/dispatch (login/refresh))
+      (is (= "/auth/session" (:path (asked))))
+      (answer! {:user {} :ask {:model "New" :host "here"}})
+      (is (= "New" (:model (session/who-answers))))
+      (is (= [] (heard)))))
+
+  (testing "changes nothing when the server does not answer, or after logging out"
+    (run-test-sync
+      (outside!)
+      (swap! rf-db/app-db session/signed-in answer)
+      (rf/dispatch (login/refresh))
+      (rf/dispatch (conj (:on-failure (asked)) {:status 502}))
+      (is (= :signed-in (session/status)))
+      (rf/dispatch (login/refresh))
+      (swap! rf-db/app-db session/signed-out {})
+      (answer! {:user {}})
+      (is (= :signed-out (session/status))))))
+
+
 (deftest check-again
   (testing "asks the server who is signed in"
     (run-test-sync

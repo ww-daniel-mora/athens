@@ -933,6 +933,8 @@ export interface components {
         Answer: {
             /** @description The blocks that the numbers are for, in their order from 1. */
             blocks: components["schemas"]["Block"][];
+            /** @description The name of the language model that answered. */
+            model: string;
             /** @description A few sentences. A number in square brackets, like `[1]`, says from which of the `blocks` a statement is. Null when nothing in the graph fits the question. */
             text: string | null;
         };
