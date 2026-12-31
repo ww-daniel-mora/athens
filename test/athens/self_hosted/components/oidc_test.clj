@@ -125,7 +125,7 @@
         (testing "who signed in"
           (is (= "ann" (:subject (who-signed-in "t" nil)))))
         (testing "what a token is for"
-          (is (= {:issuer @address :subject "ann" :access :read}
+          (is (= {:issuer @address :subject "ann" :access :read :client ""}
                  (read-access-token (signed-token signing-key @address (:resource config))))))
         (testing "nothing after stopping"
           (is (= [nil nil nil] ((juxt :provider :who-signed-in :read-access-token) (component/stop oidc))))))
