@@ -523,6 +523,12 @@
   [:enum "answers" "refusesKey" "noAnswer" "off"])
 
 
+(defn- changed
+  [& settings]
+  [:changed {:description "What an admin changed here. The rest is as the configuration of the server says."}
+   [:vector (into [:enum] settings)]])
+
+
 (def ^:private address
   [:address {:description "Without a user, a password or a query. Null when the configuration has none."} [:maybe :string]])
 
@@ -531,24 +537,64 @@
   [:map [:model :string] address])
 
 
-(def ^:private instance-setup
-  [:map {:description "What the configuration of the server says. Null for what is off. Never holds a password, a key or a token."}
-   [:languageModel [:maybe (conj model-setup
-                                 [:textCleanup {:description "Whether it cleans up and summarizes texts."} :boolean]
-                                 [:pageSuggestions {:description "Whether it suggests new pages after a dictation."} :boolean]
-                                 [:ask {:description "Whether it answers questions."} :boolean])]]
-   [:transcription [:maybe model-setup]]
+(def ^:private changeable-model
+  "It is off until it has an address and a model."
+  [[:model [:maybe :string]]
+   address
+   [:hasKey {:description "Whether Athens sends it a key."} :boolean]])
+
+
+(def ^:private setup-map
+  [:map {:description "The configuration of the server, with what an admin changed. Null for what is off or not set. Never holds a password, a key or a token."}
+   [:languageModel (conj (into [:map] changeable-model)
+                         [:textCleanup {:description "Whether it cleans up and summarizes texts."} :boolean]
+                         [:pageSuggestions {:description "Whether it suggests new pages after a dictation."} :boolean]
+                         [:ask {:description "Whether it answers questions. Null without Athens' own MCP server, which it needs for that."} [:maybe :boolean]]
+                         (changed "address" "model" "key" "textCleanup" "pageSuggestions" "ask"))]
+   [:transcription (conj (into [:map] changeable-model) (changed "address" "model" "key"))]
    [:embeddings {:description "For the search by meaning."} [:maybe model-setup]]
    [:singleSignOn [:maybe [:map address
                            [:signUp {:description "Whether everyone whom it lets in gets an account."} :boolean]]]]
    [:directory {:description "What says who has an account and what groups there are."}
     [:maybe [:map [:kind [:enum "scim" "ldap"]] address]]]
-   [:email [:maybe [:map address [:sender :string]]]]
+   [:email {:description "For invites. It is off until it has an address, a sender and a public address."}
+    [:map address
+     [:sender [:maybe :string]]
+     [:publicUrl {:description "Where people reach Athens. A link in an email starts with it."} [:maybe :string]]
+     [:username [:maybe :string]]
+     [:hasPassword :boolean]
+     (changed "address" "sender" "publicUrl" "username" "password")]]
    [:files {:description "Where they are, when they are in S3."}
     [:map address [:bucket [:maybe :string]]]]
    [:notes {:description "The Fluree server with the graphs. Null when they are only in memory."}
     [:maybe [:map address [:ledger {:description "That of the first graph."} :string]]]]
    [:encrypted {:description "Whether Athens encrypts what it keeps on its disk."} :boolean]])
+
+
+(def setup
+  (named "Setup" setup-map))
+
+
+(def ^:private one-line
+  [:maybe [:re #"^[^\x00-\x1f\x7f]{1,2000}$"]])
+
+
+(def ^:private changed-model
+  [[:address {:optional true} one-line]
+   [:model {:optional true} one-line]
+   [:key {:optional true :description "For a service that asks for one."} one-line]])
+
+
+(def setup-body
+  [:map
+   [:languageModel {:optional true}
+    (into [:map] (concat changed-model
+                         (for [job [:textCleanup :pageSuggestions :ask]]
+                           [job {:optional true} [:maybe :boolean]])))]
+   [:transcription {:optional true} (into [:map] changed-model)]
+   [:email {:optional true}
+    (into [:map] (for [setting [:address :sender :publicUrl :username :password]]
+                   [setting {:optional true} one-line]))]])
 
 
 (def instance
@@ -570,7 +616,7 @@
             [:languageModel ai-service-state]
             [:transcription ai-service-state]
             [:embeddings {:description "For the search by meaning."} ai-service-state]]]
-          [:setup instance-setup]]))
+          [:setup setup]]))
 
 
 (def asset-created

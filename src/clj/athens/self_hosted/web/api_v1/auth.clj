@@ -20,6 +20,7 @@
     [athens.self-hosted.components.metrics           :as metrics]
     [athens.self-hosted.components.oidc              :as oidc]
     [athens.self-hosted.directory                    :as directory]
+    [athens.self-hosted.setup :as setup]
     [athens.self-hosted.web.api-v1.answers           :as v1-answers]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.errors                   :as errors]
@@ -89,29 +90,33 @@
           (or (errors/from-refusal ex) (throw ex)))))))
 
 
-(defn- language-model-for?
-  [config job]
-  (let [{:keys [url] :as language-model} (-> config :config :language-model)]
-    (boolean (and (not (str/blank? url)) (job language-model)))))
+(defn- has?
+  "Whether these settings have an AI service, and one that does `job`."
+  ([settings service]
+   (has? settings service (constantly true)))
+  ([settings service job]
+   (let [{:keys [url] :as service} (get settings service)]
+     (boolean (and (not (str/blank? url)) (job service))))))
 
 
 (defn- session-handler
   [store config invitation-mailer]
   (fn [{:keys [session]}]
     (if-let [user (sign-in/signed-in store session)]
-      {:status 200
-       :body   {:user              user
-                :instance-features (instance-settings/parts store)
-                :oidc-enabled?     (boolean (get-in config [:config :oidc]))
-                :groups-enabled?   (some? (oidc/group-source config))
-                :directory-enabled? (oidc/directory? config)
-                :sign-up-enabled?  (single-sign-on/sign-up? (get-in config [:config :oidc]))
-                :smtp-enabled?     (mailer/enabled? invitation-mailer)
-                :transcription-enabled? (not (str/blank? (get-in config [:config :transcription :url])))
-                :search-by-meaning-enabled? (not (str/blank? (get-in config [:config :embeddings :url])))
-                :text-cleanup-enabled? (language-model-for? config :text-cleanup?)
-                :page-suggestions-enabled? (language-model-for? config :page-suggestions?)
-                :ask                       (v1-answers/service (-> config :config :language-model))}}
+      (let [settings (setup/in-force (:config config) store)]
+        {:status 200
+         :body   {:user              user
+                  :instance-features (instance-settings/parts store)
+                  :oidc-enabled?     (boolean (:oidc settings))
+                  :groups-enabled?   (some? (oidc/group-source config))
+                  :directory-enabled? (oidc/directory? config)
+                  :sign-up-enabled?  (single-sign-on/sign-up? (:oidc settings))
+                  :smtp-enabled?     (mailer/enabled? invitation-mailer)
+                  :transcription-enabled? (has? settings :transcription)
+                  :search-by-meaning-enabled? (has? settings :embeddings)
+                  :text-cleanup-enabled? (has? settings :language-model :text-cleanup?)
+                  :page-suggestions-enabled? (has? settings :language-model :page-suggestions?)
+                  :ask                       (v1-answers/service (:language-model settings))}})
       (-> (problem/unauthorized "Not logged in.")
           (update :body assoc
                   :bootstrap-available? (not (accounts/any? store))

@@ -96,9 +96,9 @@
 
 
 (defn routes
-  "`language-model` and `mcp-server` are nil in an Athens that answers no questions. `graph`
-  is the uid of the graph."
-  [api store graph language-model mcp-server]
+  "`current-model` gives the language model that answers questions, or nil when there is none.
+  `mcp-server` is nil in an Athens without one. `graph` is the uid of the graph."
+  [api store graph current-model mcp-server]
   (let [places  (ai-job/places 3)
         running (atom {})]
     ["/answers"
@@ -109,16 +109,17 @@
              :parameters  {:body v1-schema/question}
              :responses   (merge {200 {:body v1-schema/answer}} (v1-schema/problems 403 404 409 502 503))
              :handler     (fn [{:keys [actor] {:keys [body]} :parameters}]
-                            (cond
-                              (not (and language-model mcp-server))
-                              (problem/not-found "This Athens answers no questions.")
+                            (let [language-model (current-model)]
+                              (cond
+                                (not (and language-model mcp-server))
+                                (problem/not-found "This Athens answers no questions.")
 
-                              (= :none (graph-access/agent-access store graph (:user/uid actor)))
-                              (problem/forbidden "This graph is closed to agents. You can open it in its settings.")
+                                (= :none (graph-access/agent-access store graph (:user/uid actor)))
+                                (problem/forbidden "This graph is closed to agents. You can open it in its settings.")
 
-                              :else
-                              (in-place-of-the-last!
-                                running (:user/uid actor)
-                                (fn []
-                                  (ai-job/answer places "language model"
-                                                 #(answer api graph language-model mcp-server store (:user/uid actor) body))))))}}]))
+                                :else
+                                (in-place-of-the-last!
+                                  running (:user/uid actor)
+                                  (fn []
+                                    (ai-job/answer places "language model"
+                                                   #(answer api graph language-model mcp-server store (:user/uid actor) body)))))))}}]))

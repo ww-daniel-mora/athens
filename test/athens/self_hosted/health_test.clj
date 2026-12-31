@@ -23,16 +23,16 @@
 (deftest the-ai-services
   (testing "are off when none is set up"
     (is (= {:language-model :off :transcription :off :embeddings :off}
-           ((health/ai-services-check {})))))
+           (health/ai-services-check {}))))
 
   (testing "each have a state of their own"
     (with-server (fn [{:keys [headers]}] {:status (if (get headers "authorization") 200 401)})
       (fn [url]
         (is (= {:language-model :answers :transcription :refuses-key :embeddings :no-answer}
-               ((health/ai-services-check {:language-model {:url url :model "m" :key "sesame"}
-                                           :transcription  {:url url :model "m"}
-                                           ;; Nothing listens on port 1.
-                                           :embeddings     {:url "http://127.0.0.1:1/v1" :model "m"}})))))))
+               (health/ai-services-check {:language-model {:url url :model "m" :key "sesame"}
+                                          :transcription  {:url url :model "m"}
+                                          ;; Nothing listens on port 1.
+                                          :embeddings     {:url "http://127.0.0.1:1/v1" :model "m"}}))))))
 
   (testing "are asked at the same time"
     ;; Each is answered only once all three have asked.
@@ -43,11 +43,11 @@
         (fn [url]
           (let [settings {:url url :model "m"}]
             (is (= {:language-model :answers :transcription :answers :embeddings :answers}
-                   ((health/ai-services-check {:language-model settings :transcription settings :embeddings settings})))))))))
+                   (health/ai-services-check {:language-model settings :transcription settings :embeddings settings}))))))))
 
   (testing "are all those that the configuration knows"
     (let [settings (edn/read-string (slurp (io/resource "config.default.edn")))]
       (is (= (set (for [[key value] settings
                         :when (and (map? value) (contains? value :url) (contains? value :model))]
                     key))
-             (set (keys ((health/ai-services-check {})))))))))
+             (set (keys (health/ai-services-check {}))))))))

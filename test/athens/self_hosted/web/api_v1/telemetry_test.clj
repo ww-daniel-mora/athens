@@ -46,7 +46,7 @@
   (reify mailer/InvitationMailer
     (enabled? [_] false)
 
-    (setup [_] nil)
+    (configured [_] nil)
 
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
 

@@ -16,6 +16,7 @@
     [athens.features.accounts.core                   :as accounts]
     [athens.features.graph-access.core               :as graph-access]
     [athens.features.membership.core                 :as membership]
+    [athens.features.server-setup.core               :as server-setup]
     [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.health                       :as health]
@@ -170,23 +171,37 @@
 
 (defn- instance-status-handler
   [store invitation-mailer datascript op-log config]
-  (let [ask-ai-services (health/ai-services-check (:config config))]
-    (fn [{:keys [actor]}]
-      (try
-        (accounts/require-admin! store (:user/uid actor))
+  (fn [{:keys [actor]}]
+    (try
+      (accounts/require-admin! store (:user/uid actor))
+      {:status 200
+       :body   {:version            (version/current)
+                :oidc-enabled?      (boolean (get-in config [:config :oidc]))
+                :smtp-enabled?      (mailer/enabled? invitation-mailer)
+                :assets-backend     (-> config :config :assets :backend)
+                :upload-limit-bytes (or (-> config :config :assets :max-upload-bytes)
+                                        web.assets/default-max-upload-bytes)
+                :metrics-enabled?   (boolean (-> config :config :metrics :enabled?))
+                :health             (health/check datascript op-log store)
+                :ai-services        (update-vals (health/ai-services-check (setup/in-force (:config config) store)) state-names)
+                :setup              (setup/describe (:config config) (mailer/configured invitation-mailer)
+                                                    (server-setup/changes store))}}
+      (catch ExceptionInfo ex
+        (or (expected-error-response ex) (throw ex))))))
+
+
+(defn- change-setup-handler
+  [store invitation-mailer config]
+  (fn [{:keys [actor] {wanted :body} :parameters}]
+    (try
+      (accounts/require-admin! store (:user/uid actor))
+      (setup/check! wanted)
+      (let [settings (:config config)]
         {:status 200
-         :body   {:version            (version/current)
-                  :oidc-enabled?      (boolean (get-in config [:config :oidc]))
-                  :smtp-enabled?      (mailer/enabled? invitation-mailer)
-                  :assets-backend     (-> config :config :assets :backend)
-                  :upload-limit-bytes (or (-> config :config :assets :max-upload-bytes)
-                                          web.assets/default-max-upload-bytes)
-                  :metrics-enabled?   (boolean (-> config :config :metrics :enabled?))
-                  :health             (health/check datascript op-log store)
-                  :ai-services        (update-vals (ask-ai-services) state-names)
-                  :setup              (setup/describe (:config config) (mailer/setup invitation-mailer))}}
-        (catch ExceptionInfo ex
-          (or (expected-error-response ex) (throw ex)))))))
+         :body   (->> (server-setup/change! store (:user/uid actor) (setup/configured settings invitation-mailer) wanted)
+                      (setup/describe settings (mailer/configured invitation-mailer)))})
+      (catch ExceptionInfo ex
+        (or (expected-error-response ex) (throw ex))))))
 
 
 (defn routes
@@ -265,4 +280,13 @@
            :tags      ["Server"]
            :summary   "How this Athens is set up, and whether it works. For an admin"
            :responses (merge {200 {:body v1-schema/instance}} (v1-schema/problems 403))
-           :handler   (instance-status-handler store invitation-mailer datascript op-log config)}}]])
+           :handler   (instance-status-handler store invitation-mailer datascript op-log config)}}]
+
+   ["/instance/setup"
+    {:patch {:openapi     {:operationId "changeSetup"}
+             :tags        ["Server"]
+             :summary     "Change how this Athens is set up. For an admin"
+             :description "Counts at once, and wins over the configuration of the server. Null takes a change back. What you leave out stays as it is, but a key, a user name and a password go when the address changes, as they are for one address."
+             :parameters  {:body v1-schema/setup-body}
+             :responses   (merge {200 {:body v1-schema/setup}} (v1-schema/problems 403))
+             :handler     (change-setup-handler store invitation-mailer config)}}]])

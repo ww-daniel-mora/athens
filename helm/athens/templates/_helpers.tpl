@@ -248,13 +248,17 @@ emptyDir:
 {{- end }}
 
 {{/*
-What Athens needs to answer questions: it looks things up through its MCP server.
+The language model, which an admin can also set up in Athens. To answer questions, Athens
+looks things up through its MCP server.
 */}}
-{{- define "athens.ask" -}}
-{{- if .Values.languageModel.ask }}
-{{- if not .Values.mcp.enabled }}{{ fail "languageModel.ask needs mcp.enabled" }}{{ end }}
-{{- printf " :ask? true :mcp-url %s" (printf "http://%s:%v/mcp" (include "athens.mcpFullname" .) .Values.mcp.service.port | quote) }}
+{{- define "athens.languageModel" -}}
+{{- $url := include "athens.languageModelUrl" . }}
+{{- with $url }} :url {{ . | quote }} :model {{ include "athens.languageModelModel" $ | quote }}{{ end }}
+{{- with .Values.languageModel }} :timeout-ms {{ int64 .timeoutMs }} :text-cleanup? {{ .textCleanup }} :page-suggestions? {{ .pageSuggestions }}{{ end }}
+{{- if and $url .Values.languageModel.ask }}
+{{- if not .Values.mcp.enabled }}{{ fail "languageModel.ask needs mcp.enabled" }}{{ end }} :ask? true
 {{- end }}
+{{- if .Values.mcp.enabled }} :mcp-url {{ printf "http://%s:%v/mcp" (include "athens.mcpFullname" .) .Values.mcp.service.port | quote }}{{ end }}
 {{- end }}
 
 {{- define "athens.flureeUrl" -}}
@@ -276,7 +280,7 @@ never part of it; they are passed as environment variables from Secrets.
 {:http {:port {{ .Values.service.port }}} :fluree {:url {{ include "athens.flureeUrl" . | quote }} :ledger {{ .Values.fluree.ledger | quote }}}
 {{- if eq .Values.assets.backend "s3" }} :assets {:backend :s3 :s3 {:endpoint {{ .Values.assets.s3.endpoint | quote }} :region {{ .Values.assets.s3.region | quote }} :bucket {{ .Values.assets.s3.bucket | quote }}}}{{ end }}
 {{- with include "athens.transcriptionUrl" . }} :transcription {:url {{ . | quote }} :model {{ include "athens.transcriptionModel" $ | quote }} :timeout-ms {{ int64 $.Values.transcription.timeoutMs }}}{{ end }}
-{{- with include "athens.languageModelUrl" . }} :language-model {:url {{ . | quote }} :model {{ include "athens.languageModelModel" $ | quote }} :timeout-ms {{ int64 $.Values.languageModel.timeoutMs }} :text-cleanup? {{ $.Values.languageModel.textCleanup }} :page-suggestions? {{ $.Values.languageModel.pageSuggestions }}{{ include "athens.ask" $ }}}{{ end }}
+{{- if or (include "athens.languageModelUrl" .) .Values.mcp.enabled }} :language-model {{ printf "{%s}" (include "athens.languageModel" . | trim) }}{{ end }}
 {{- $embeddings := .Values.embeddings.url }}
 {{- with include "athens.embeddingsServer" . }}{{ $embeddings = printf "http://%s:8080/v1" . }}{{ end }}
 {{- if $embeddings }}{{ with .Values.embeddings }} :embeddings {:url {{ $embeddings | quote }} :model {{ .model | quote }} :dimensions {{ with .dimensions }}{{ . | int64 }}{{ else }}nil{{ end }} :min-score {{ if kindIs "invalid" .minScore }}0.25{{ else }}{{ .minScore }}{{ end }} :query-prefix {{ .queryPrefix | quote }} :text-prefix {{ .textPrefix | quote }}}{{ end }}{{ end }}

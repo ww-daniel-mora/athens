@@ -84,3 +84,29 @@ test('an admin sees how the server is set up', async ({ page }) => {
     await goToSection(page, 'Storage and email');
     await expect(section(page, 'Storage and email').getByText('25 MB')).toBeVisible();
 });
+
+test('an admin changes how the server is set up, and goes back', async ({ page }) => {
+    await bootWithFeatures(page);
+    await openSettings(page, 'Storage and email');
+    const email = section(page, 'Storage and email');
+    const sender = email.getByLabel('Sender', { exact: true });
+    const wayBack = email.getByRole('button', { name: 'Sender: use the configured value' });
+    await expect(sender).toHaveValue('');
+
+    await sender.fill('nobody');
+    await sender.press('Enter');
+    await expect(email.getByRole('alert')).toHaveText('The sender has to be an email address.');
+    await expect(settings(page).getByText('Not saved', { exact: true })).toBeVisible();
+
+    await sender.fill('athens@example.com');
+    await sender.press('Enter');
+    await expect(wayBack).toBeVisible();
+    await expect(settings(page).getByText('Saved', { exact: true })).toBeVisible();
+
+    await page.reload();
+    await openSettings(page, 'Storage and email');
+    await expect(sender).toHaveValue('athens@example.com');
+    await wayBack.click();
+    await expect(wayBack).toHaveCount(0);
+    await expect(sender).toHaveValue('');
+});

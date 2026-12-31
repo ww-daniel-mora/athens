@@ -16,12 +16,14 @@
     [athens.self-hosted.web.api-v1.reference         :as reference]
     [athens.self-hosted.web.api-v1.schema            :as v1-schema]
     [athens.self-hosted.web.assets                   :as web.assets]
+    [clojure.data.json                               :as json]
     [clojure.set                                     :as set]
     [clojure.string                                  :as string]
     [clojure.test                                    :as t :refer [deftest is testing]]
     [datascript.core                                 :as d]
     [malli.core                                      :as m]
-    [next.jdbc                                       :as jdbc])
+    [next.jdbc                                       :as jdbc]
+    [org.httpkit.server                              :as http])
   (:import
     (java.nio.file
       Files)
@@ -65,7 +67,7 @@
   (reify mailer/InvitationMailer
     (enabled? [_] false)
 
-    (setup [_] nil)
+    (configured [_] nil)
 
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
 
@@ -77,7 +79,7 @@
   (reify mailer/InvitationMailer
     (enabled? [_] true)
 
-    (setup [_] {:address "smtp://mail.example.com:25" :sender "athens@example.com"})
+    (configured [_] {:address "smtp://mail.example.com:25" :sender "athens@example.com"})
 
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
 
@@ -1021,18 +1023,87 @@
            (get-in result [:body :health])))
     (is (= {:languageModel "noAnswer" :transcription "off" :embeddings "off"}
            (get-in result [:body :aiServices])))
-    (is (= {:languageModel {:model "m" :address "http://127.0.0.1:1/v1" :textCleanup false :pageSuggestions false :ask false}
-            :transcription nil
+    (is (= {:languageModel {:model "m" :address "http://127.0.0.1:1/v1" :hasKey false :textCleanup false :pageSuggestions false :ask nil :changed []}
+            :transcription {:model nil :address nil :hasKey false :changed []}
             :embeddings    nil
             :singleSignOn  {:address "https://idp.example.com" :signUp false}
             :directory     nil
-            :email         {:address "smtp://mail.example.com:25" :sender "athens@example.com"}
+            :email         {:address "smtp://mail.example.com:25" :sender "athens@example.com" :publicUrl nil :username nil :hasPassword false :changed []}
             :files         {:address nil :bucket nil}
             :notes         nil
             :encrypted     false}
            (get-in result [:body :setup])))
     (testing "non-admin gets 403, not the facts"
       (is (= 403 (:status (request! handler :get "/api/v1/admin/instance" {:session member})))))))
+
+
+(deftest an-admin-changes-the-setup
+  (let [asked   (atom [])
+        server  (http/run-server (fn [{:keys [headers body]}]
+                                   (swap! asked conj [(get headers "authorization") (:model (json/read-str (slurp body) :key-fn keyword))])
+                                   {:status 200 :body "{\"choices\": [{\"message\": {\"role\": \"assistant\", \"content\": \"Better.\"}}]}"})
+                                 {:port 0 :legacy-return-value? false :ip "127.0.0.1"})
+        address (str "http://127.0.0.1:" (http/server-port server) "/v1")
+        conn    (common-db/create-conn)
+        admin   (new-session! conn "admin-uid" :admin)
+        member  (new-session! conn "member-uid" :member)
+        config  (-> in-memory-config
+                    (assoc-in [:config :assets] {:backend :disk})
+                    ;; Nothing listens on port 1.
+                    (assoc-in [:config :language-model] {:url "http://127.0.0.1:1/v1" :model "configured" :key "CONFIGURED" :text-cleanup? true}))
+        mailer  (mailer/map->SmtpInvitationMailer {:smtp-config {:enabled? false} :secure-store *secure-store*})
+        handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) config (test-asset-store) *secure-store* mailer)
+        change! (fn [wanted & {:keys [session] :or {session admin}}]
+                  (request! handler :patch "/api/v1/admin/instance/setup" {:session session :body-params wanted}))
+        rewrite #(:status (request! handler :post "/api/v1/rewrites" {:session member :body-params {:kind "cleanUp" :text "um"}}))
+        has     (fn [k] (get-in (request! handler :get "/api/v1/auth/session" {:session member}) [:body k]))]
+    (try
+      (testing "and the next text goes to the new address, without the key of the old one"
+        (is (= 503 (rewrite)))
+        (let [{:keys [status body]} (change! {:languageModel {:address address}})]
+          (is (= 200 status))
+          (is (= {:model "configured" :address address :hasKey false :textCleanup true :pageSuggestions false :ask nil :changed ["address"]}
+                 (:languageModel body))))
+        (is (= 200 (rewrite)))
+        (is (= [[nil "configured"]] @asked)))
+      (testing "with a key that is used and never shown"
+        (let [response (change! {:languageModel {:key "TYPED" :model "other"}})]
+          (is (true? (get-in response [:body :languageModel :hasKey])))
+          (is (= ["address" "key" "model"] (get-in response [:body :languageModel :changed])))
+          (is (not (string/includes? (pr-str response (request! handler :get "/api/v1/admin/instance" {:session admin})) "TYPED"))))
+        (is (= 200 (rewrite)))
+        (is (= ["Bearer TYPED" "other"] (last @asked))))
+      (testing "and everyone's session says what there is now"
+        (is (true? (has :textCleanupEnabled)))
+        (change! {:languageModel {:textCleanup false}})
+        (is (false? (has :textCleanupEnabled)))
+        (is (= 404 (rewrite)))
+        (is (false? (has :transcriptionEnabled)))
+        (change! {:transcription {:address address}})
+        (is (false? (has :transcriptionEnabled)) "not before it has a model")
+        (change! {:transcription {:model "ears"}})
+        (is (true? (has :transcriptionEnabled))))
+      (testing "and email is on once all is there"
+        (change! {:email {:address "smtp://mail.example.com:587" :sender "athens@example.com"}})
+        (is (false? (has :smtpEnabled)))
+        (is (= {:address "smtp://mail.example.com:587" :sender "athens@example.com" :publicUrl "https://athens.example.com"
+                :username nil :hasPassword false :changed ["address" "publicUrl" "sender"]}
+               (get-in (change! {:email {:publicUrl "https://athens.example.com"}}) [:body :email])))
+        (is (true? (has :smtpEnabled))))
+      (testing "back to the configuration with null"
+        (is (= {:model "configured" :address "http://127.0.0.1:1/v1" :hasKey true :textCleanup true :pageSuggestions false :ask nil :changed []}
+               (get-in (change! {:languageModel {:address nil :model nil :textCleanup nil}}) [:body :languageModel]))))
+      (testing "but not to what cannot be used, and then nothing changes"
+        (doseq [wanted [{:languageModel {:address "no address"}} {:languageModel {:address "http://user:pass@host/v1"}}
+                        {:languageModel {:key "two words"}} {:transcription {:model "a\nb"}} {:transcription {:address "ftp://host"}}
+                        {:email {:address "http://mail"}} {:email {:sender "nobody"}} {:email {:publicUrl "http://athens"}}
+                        {:email {:adress "smtp://mail"}} {:languageModel {:model "new" :address "x"}}]]
+          (is (= 400 (:status (change! wanted))) (pr-str wanted)))
+        (is (= [] (get-in (request! handler :get "/api/v1/admin/instance" {:session admin}) [:body :setup :languageModel :changed]))))
+      (testing "and nobody else can"
+        (is (= 403 (:status (change! {:languageModel {:model "x"}} :session member))))
+        (is (= 401 (:status (change! {:languageModel {:model "x"}} :session nil)))))
+      (finally @(http/server-stop! server)))))
 
 
 (deftest v1-admin-features-update-round-trips-through-session

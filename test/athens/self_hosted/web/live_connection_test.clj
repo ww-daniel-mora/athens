@@ -87,7 +87,7 @@
                           :invitation-mailer (reify mailer/InvitationMailer
                                                (enabled? [_] false)
 
-                                               (setup [_] nil)
+                                               (configured [_] nil)
 
                                                (invitation-url [_ _] nil)
 

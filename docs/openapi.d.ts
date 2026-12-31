@@ -101,6 +101,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/instance/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change how this Athens is set up. For an admin
+         * @description Counts at once, and wins over the configuration of the server. Null takes a change back. What you leave out stays as it is, but a key, a user name and a password go when the address changes, as they are for one address.
+         */
+        patch: operations["changeSetup"];
+        trace?: never;
+    };
     "/api/v1/admin/invites": {
         parameters: {
             query?: never;
@@ -1094,64 +1114,7 @@ export interface components {
             };
             metricsEnabled: boolean;
             oidcEnabled: boolean;
-            /** @description What the configuration of the server says. Null for what is off. Never holds a password, a key or a token. */
-            setup: {
-                /** @description What says who has an account and what groups there are. */
-                directory: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    /** @enum {string} */
-                    kind: "scim" | "ldap";
-                } | null;
-                email: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    sender: string;
-                } | null;
-                /** @description For the search by meaning. */
-                embeddings: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    model: string;
-                } | null;
-                /** @description Whether Athens encrypts what it keeps on its disk. */
-                encrypted: boolean;
-                /** @description Where they are, when they are in S3. */
-                files: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    bucket: string | null;
-                };
-                languageModel: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    /** @description Whether it answers questions. */
-                    ask: boolean;
-                    model: string;
-                    /** @description Whether it suggests new pages after a dictation. */
-                    pageSuggestions: boolean;
-                    /** @description Whether it cleans up and summarizes texts. */
-                    textCleanup: boolean;
-                } | null;
-                /** @description The Fluree server with the graphs. Null when they are only in memory. */
-                notes: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    /** @description That of the first graph. */
-                    ledger: string;
-                } | null;
-                singleSignOn: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    /** @description Whether everyone whom it lets in gets an account. */
-                    signUp: boolean;
-                } | null;
-                transcription: {
-                    /** @description Without a user, a password or a query. Null when the configuration has none. */
-                    address: string | null;
-                    model: string;
-                } | null;
-            };
+            setup: components["schemas"]["Setup"];
             smtpEnabled: boolean;
             uploadLimitBytes: number;
             version: string;
@@ -1483,6 +1446,79 @@ export interface components {
             /** @description Whether Athens can turn speech into text. */
             transcriptionEnabled: boolean;
             user: components["schemas"]["Account"];
+        };
+        /** @description The configuration of the server, with what an admin changed. Null for what is off or not set. Never holds a password, a key or a token. */
+        Setup: {
+            /** @description What says who has an account and what groups there are. */
+            directory: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                /** @enum {string} */
+                kind: "scim" | "ldap";
+            } | null;
+            /** @description For invites. It is off until it has an address, a sender and a public address. */
+            email: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                /** @description What an admin changed here. The rest is as the configuration of the server says. */
+                changed: ("address" | "sender" | "publicUrl" | "username" | "password")[];
+                hasPassword: boolean;
+                /** @description Where people reach Athens. A link in an email starts with it. */
+                publicUrl: string | null;
+                sender: string | null;
+                username: string | null;
+            };
+            /** @description For the search by meaning. */
+            embeddings: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                model: string;
+            } | null;
+            /** @description Whether Athens encrypts what it keeps on its disk. */
+            encrypted: boolean;
+            /** @description Where they are, when they are in S3. */
+            files: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                bucket: string | null;
+            };
+            languageModel: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                /** @description Whether it answers questions. Null without Athens' own MCP server, which it needs for that. */
+                ask: boolean | null;
+                /** @description What an admin changed here. The rest is as the configuration of the server says. */
+                changed: ("address" | "model" | "key" | "textCleanup" | "pageSuggestions" | "ask")[];
+                /** @description Whether Athens sends it a key. */
+                hasKey: boolean;
+                model: string | null;
+                /** @description Whether it suggests new pages after a dictation. */
+                pageSuggestions: boolean;
+                /** @description Whether it cleans up and summarizes texts. */
+                textCleanup: boolean;
+            };
+            /** @description The Fluree server with the graphs. Null when they are only in memory. */
+            notes: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                /** @description That of the first graph. */
+                ledger: string;
+            } | null;
+            singleSignOn: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                /** @description Whether everyone whom it lets in gets an account. */
+                signUp: boolean;
+            } | null;
+            transcription: {
+                /** @description Without a user, a password or a query. Null when the configuration has none. */
+                address: string | null;
+                /** @description What an admin changed here. The rest is as the configuration of the server says. */
+                changed: ("address" | "model" | "key")[];
+                /** @description Whether Athens sends it a key. */
+                hasKey: boolean;
+                model: string | null;
+            };
         };
         SuggestedPages: {
             pages: {
@@ -1867,6 +1903,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Instance"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    email?: {
+                        address?: string | null;
+                        password?: string | null;
+                        publicUrl?: string | null;
+                        sender?: string | null;
+                        username?: string | null;
+                    };
+                    languageModel?: {
+                        address?: string | null;
+                        ask?: boolean | null;
+                        /** @description For a service that asks for one. */
+                        key?: string | null;
+                        model?: string | null;
+                        pageSuggestions?: boolean | null;
+                        textCleanup?: boolean | null;
+                    };
+                    transcription?: {
+                        address?: string | null;
+                        /** @description For a service that asks for one. */
+                        key?: string | null;
+                        model?: string | null;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
                 };
             };
             /** @description The request does not have the right form. */
