@@ -167,6 +167,29 @@
 (sync/on-change! :login-invalid (fn [_] [[::check-again (graphs/load)]]))
 
 
+;; The server can have other settings than when the page opened. Without an answer the
+;; page keeps what it knows: whether the login is still good is not the question here.
+
+(rf/reg-event-fx
+  ::refresh
+  (fn [_ _]
+    {:api {:path       "/auth/session"
+           :read       session/read-answer
+           :on-success [::refreshed]
+           :on-failure [::not-refreshed]}}))
+
+
+(rf/reg-event-db
+  ::refreshed
+  (fn [db [_ answer]]
+    (cond-> db
+      ;; They may have logged out since.
+      (= :signed-in (session/status db)) (session/signed-in answer))))
+
+
+(rf/reg-event-fx ::not-refreshed (fn [_ _] (log/info "The server did not say what it offers")))
+
+
 (rf/reg-event-fx
   ::still-signed-in
   (fn [_ [_ then]]

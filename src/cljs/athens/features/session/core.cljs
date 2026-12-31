@@ -30,9 +30,12 @@
 
 (defn status
   "Returns `:checking` while the browser asks who is signed in, then `:signed-in` or
-  `:signed-out`. A view that calls this updates when the answer changes."
-  []
-  @(rf/subscribe [::status]))
+  `:signed-out`. Takes the app state. Without it, a view that calls this updates when the
+  answer changes."
+  ([]
+   @(rf/subscribe [::status]))
+  ([db]
+   (::status db :checking)))
 
 
 (rf/reg-sub ::me (fn [db _] (::account db)))

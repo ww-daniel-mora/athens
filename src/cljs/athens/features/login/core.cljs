@@ -28,6 +28,14 @@
   [::events/check-again then])
 
 
+(defn refresh
+  "Returns the event that asks again who is signed in and what this Athens offers, such as
+  the name of its language model. The page keeps what it knows when the server does not
+  answer."
+  []
+  [::events/refresh])
+
+
 (defn log-out
   "Returns the event that logs out, ends the connection and shows the login page, also
   when the server does not answer. When edits would be lost, the browser asks first."

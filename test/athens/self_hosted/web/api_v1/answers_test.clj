@@ -81,12 +81,13 @@
 
 
 (deftest a-question
-  (testing "gets the answer of the model, with the blocks that it is from"
+  (testing "gets the answer of the model, with its name and the blocks that it is from"
     (with-api {}
       (fn [ask _]
         (let [{:keys [status body]} (ask {:question "Who fixed the gate?"})]
           (is (= 200 status))
           (is (= "Tomas [1]." (:text body)))
+          (is (= "writer" (:model body)))
           (is (= [["gate" "Tomas fixed it" "Garden"]] (map (juxt :uid :string (comp :title :page)) (:blocks body))))))))
 
   (testing "is looked up as an agent of whoever asks, in this graph, with a token that ends"

@@ -28,6 +28,18 @@
       ExceptionInfo)))
 
 
+(defn- by-links
+  "A place in a list that has the most links first, then goes by title."
+  [link-count title]
+  [(- link-count) title])
+
+
+(defn page-by-links
+  "The place of a page in a list of pages with `:links` as its `:order`."
+  [{:page/keys [link-count title]}]
+  (by-links link-count title))
+
+
 (defprotocol GraphApi
 
   (submit-op!
@@ -110,7 +122,8 @@
   (list-pages
     [this question after n]
     "Up to `n` pages in order of title, from the start or `after` a title. See
-    `items/page`. With a `:text`, only those that have it in the title, in upper or lower
+    `items/page`. With `:links` as `:order`, those with the most links to them come first,
+    and `after` is a `page-by-links`. With a `:text`, only those that have it in the title, in upper or lower
     case. With the titles of pages as `:near`, only those pages and the ones at most
     `:distance` links away from one of them, 1 when left out, each with its
     `:page/distance`. Nil when one of these pages is not there.")
@@ -317,7 +330,7 @@
 
 
   (list-pages
-    [_ {:keys [text near distance]} after n]
+    [_ {:keys [text near distance order]} after n]
     (let [db      @(:conn datascript)
           text    (some-> text string/lower-case)
           centres (when near (pages-titled db near))
@@ -325,13 +338,19 @@
                     (into {} (for [[distance pages] (map-indexed vector (links/near db centres (or distance 1))), page pages]
                                [page distance])))]
       (when (or centres (nil? near))
-        (into []
-              (comp (remove #(= after (:v %)))
-                    (filter #(or (nil? text) (string/includes? (string/lower-case (:v %)) text)))
-                    (filter #(or (nil? near) (contains? away (:e %))))
-                    (take n)
-                    (map (fn [{:keys [e]}] (cond-> (items/page db e) near (assoc :page/distance (away e))))))
-              (d/index-range db :node/title (or after "") nil)))))
+        (let [fits (comp (filter #(or (nil? text) (string/includes? (string/lower-case (:v %)) text)))
+                         (filter #(or (nil? near) (contains? away (:e %)))))
+              page (fn [{:keys [e]}] (cond-> (items/page db e) near (assoc :page/distance (away e))))]
+          (if (= :links order)
+            (->> (d/datoms db :avet :node/title)
+                 (into [] (comp fits (map (fn [{:keys [e v] :as datom}] [(by-links (items/link-count db e) v) datom]))))
+                 (sort-by first)
+                 (drop-while (fn [[place]] (and after (not (pos? (compare place after))))))
+                 (take n)
+                 (mapv (comp page peek)))
+            (into []
+                  (comp (remove #(= after (:v %))) fits (take n) (map page))
+                  (d/index-range db :node/title (or after "") nil)))))))
 
 
   (list-blocks-by-property

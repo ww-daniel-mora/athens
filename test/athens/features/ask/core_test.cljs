@@ -58,7 +58,7 @@
 
 
 (def ^:private answered
-  {:text "It cost 240 euros [1]." :blocks [block]})
+  {:text "It cost 240 euros [1]." :blocks [block] :model "Large"})
 
 
 (deftest where-someone-can-ask
@@ -101,14 +101,16 @@
         (answer! (last-question) answered)
         (is (= {:stage  :answered
                 :answer {:text   "It cost 240 euros [1]."
+                         ;; Not the name from when the page opened.
+                         :model  "Large"
                          :blocks [{:uid "b1" :string "The boiler cost 240 euros." :page "Boiler"}]}}
                (select-keys (ask/question) [:stage :answer]))))))
   (testing "that no note fits has an answer without a text"
     (with-ask {}
       (fn []
         (ask/ask! "Who is the king?")
-        (answer! (last-question) {:text nil :blocks []})
-        (is (= [:answered {:text nil :blocks []}] ((juxt :stage :answer) (ask/question))))
+        (answer! (last-question) {:text nil :blocks [] :model "Large"})
+        (is (= [:answered {:text nil :blocks [] :model "Large"}] ((juxt :stage :answer) (ask/question))))
         (ask/look-further!)
         (is (= 1 (count (sent "/answers"))) "and there is nothing to look further from")))))
 
