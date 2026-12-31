@@ -32,6 +32,7 @@
       "find"            (cond
                           like (when close (if (seq close) (lines close) "No block fits."))
                           text (lines (keep (fn [[uid [_ string]]] (when (string/includes? string text) uid)) graph)))
+      "pages"           "- April 04, 2026 (1 on it, 0 link to it)\n- Greenhouse (1 on it, 1 link to it)\n- Plan (b) (0 on it, 0 link to it)\n- Tomas Reyes (2 on it, 1 link to it)"
       "read"            (when-let [uids (seq (on-page page))] (lines uids))
       "what_links_here" (lines (keep (fn [[uid [_ string]]] (when (string/includes? string (str "[[" page "]]")) uid)) graph)))))
 
@@ -47,7 +48,8 @@
   `asked` gets the arguments of each question to it."
   [asked replies & {:keys [close named] :or {close ["a1b2"] named []}}]
   (let [replies (atom replies)]
-    {:look-up  (look-up close)
+    {:graph-name "Allotment"
+     :look-up  (look-up close)
      :tools    (constantly tools)
      :pages-in (constantly named)
      :block    (fn [uid] (when-some [[page string] (graph uid)] {:page page :string string}))
@@ -92,6 +94,18 @@
       (is (not-any? #(string/includes? notes %) (keys graph)))))
   (testing "is found by the words of the question where there is no search by meaning"
     (is (string/includes? (:notes (ask "64." "How much was the Glass then?" :close nil)) "64 euros"))))
+
+
+(deftest the-graph
+  (testing "has its name and its pages, the most linked first, before the notes"
+    (is (string/starts-with? (:notes (ask "Tomas." "Who fixed the gate?"))
+                             "<notes>\nThe graph is called \"Allotment\". Its pages with the most links: \"Tomas Reyes\", \"Greenhouse\", \"April 04, 2026\", \"Plan (b)\".")))
+  (testing "is what a question about it gets, with its main pages, also when no block fits"
+    (doseq [question ["Tell me about the graph" "What are my notes about?" "What is allotment?"]
+            :let     [{:keys [notes]} (ask "A garden." question :close [])]]
+      (is (every? #(string/includes? notes %) ["2.4 by 3" "555 0177" (str "Question: " question)]) question)))
+  (testing "does not bring its main pages for another question"
+    (is (not (string/includes? (:notes (ask "Tomas." "Who fixed the gate?")) "2.4 by 3")))))
 
 
 (deftest an-answer
