@@ -206,9 +206,12 @@
     :off
     (try
       (let [quick  (update service :timeout-ms min look-timeout-ms)
-            status (.statusCode ^HttpResponse (send! quick (.build (.GET (request-to service "/models")))))]
+            ^HttpResponse response (send! quick (.build (.GET (request-to service "/models"))))
+            status (.statusCode response)]
         (cond
           (#{401 403} status) :refuses-key
+          ;; Google says 400 for a wrong key.
+          (and (= 400 status) (re-find #"(?i)api key" (.body response))) :refuses-key
           (<= 500 status)     :no-answer
           ;; Many servers of one model have no list and say 404.
           :else               :answers))

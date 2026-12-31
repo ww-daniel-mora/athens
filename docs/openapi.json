@@ -1540,6 +1540,30 @@
                 },
                 "type" : "array"
               },
+              "choices" : {
+                "description" : "Outside services that the configuration suggests to add. Nothing goes to them before.",
+                "items" : {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "model" : {
+                      "type" : "string"
+                    },
+                    "name" : {
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "name", "address", "model" ],
+                  "type" : "object"
+                },
+                "type" : "array"
+              },
               "hasKey" : {
                 "description" : "Whether Athens sends it a key.",
                 "type" : "boolean"
@@ -1555,12 +1579,62 @@
                 "description" : "Whether it suggests new pages after a dictation.",
                 "type" : "boolean"
               },
+              "provider" : {
+                "description" : "The id of the provider in use. Null for the one of the configuration.",
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "providers" : {
+                "description" : "The one of the configuration, without an id and a name, then those that an admin added.",
+                "items" : {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "hasKey" : {
+                      "type" : "boolean"
+                    },
+                    "id" : {
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "model" : {
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "name" : {
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "required" : [ "id", "name", "model", "address", "hasKey" ],
+                  "type" : "object"
+                },
+                "type" : "array"
+              },
               "textCleanup" : {
                 "description" : "Whether it cleans up and summarizes texts.",
                 "type" : "boolean"
               }
             },
-            "required" : [ "model", "address", "hasKey", "textCleanup", "pageSuggestions", "ask", "changed" ],
+            "required" : [ "model", "address", "hasKey", "provider", "providers", "choices", "textCleanup", "pageSuggestions", "ask", "changed" ],
             "type" : "object"
           },
           "notes" : {
@@ -1626,6 +1700,30 @@
                 },
                 "type" : "array"
               },
+              "choices" : {
+                "description" : "Outside services that the configuration suggests to add. Nothing goes to them before.",
+                "items" : {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "model" : {
+                      "type" : "string"
+                    },
+                    "name" : {
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "name", "address", "model" ],
+                  "type" : "object"
+                },
+                "type" : "array"
+              },
               "hasKey" : {
                 "description" : "Whether Athens sends it a key.",
                 "type" : "boolean"
@@ -1636,9 +1734,59 @@
                 }, {
                   "type" : "null"
                 } ]
+              },
+              "provider" : {
+                "description" : "The id of the provider in use. Null for the one of the configuration.",
+                "oneOf" : [ {
+                  "type" : "string"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "providers" : {
+                "description" : "The one of the configuration, without an id and a name, then those that an admin added.",
+                "items" : {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "hasKey" : {
+                      "type" : "boolean"
+                    },
+                    "id" : {
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "model" : {
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "name" : {
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    }
+                  },
+                  "required" : [ "id", "name", "model", "address", "hasKey" ],
+                  "type" : "object"
+                },
+                "type" : "array"
               }
             },
-            "required" : [ "model", "address", "hasKey", "changed" ],
+            "required" : [ "model", "address", "hasKey", "provider", "providers", "choices", "changed" ],
             "type" : "object"
           }
         },
@@ -2453,6 +2601,15 @@
                           "type" : "null"
                         } ]
                       },
+                      "provider" : {
+                        "description" : "The id of the provider to use. Null for the one of the configuration, which the address, the model and the key are always for.",
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
                       "textCleanup" : {
                         "oneOf" : [ {
                           "type" : "boolean"
@@ -2484,6 +2641,15 @@
                         } ]
                       },
                       "model" : {
+                        "oneOf" : [ {
+                          "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                          "type" : "string"
+                        }, {
+                          "type" : "null"
+                        } ]
+                      },
+                      "provider" : {
+                        "description" : "The id of the provider to use. Null for the one of the configuration, which the address, the model and the key are always for.",
                         "oneOf" : [ {
                           "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
                           "type" : "string"
@@ -2562,6 +2728,16 @@
             },
             "description" : "This account may not do that, or not with this token."
           },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
           "503" : {
             "content" : {
               "application/json" : {
@@ -2577,6 +2753,359 @@
           "session" : [ ]
         } ],
         "summary" : "Change how this Athens is set up. For an admin",
+        "tags" : [ "Server" ]
+      }
+    },
+    "/api/v1/admin/instance/setup/providers" : {
+      "post" : {
+        "description" : "Counts at once. The one that was in use stays, with its key, and `changeSetup` goes back to it.",
+        "operationId" : "addProvider",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "address" : {
+                    "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                    "type" : "string"
+                  },
+                  "key" : {
+                    "description" : "For a service that asks for one.",
+                    "oneOf" : [ {
+                      "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "model" : {
+                    "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                    "type" : "string"
+                  },
+                  "name" : {
+                    "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                    "type" : "string"
+                  },
+                  "service" : {
+                    "enum" : [ "languageModel", "transcription" ],
+                    "type" : "string"
+                  }
+                },
+                "required" : [ "service", "name", "address", "model" ],
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Setup"
+                }
+              }
+            },
+            "description" : "Made."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Add a provider of a language model or of dictation, and use it. For an admin",
+        "tags" : [ "Server" ]
+      }
+    },
+    "/api/v1/admin/instance/setup/providers/{uid}" : {
+      "delete" : {
+        "description" : "When it is in use, the one of the configuration is from now on.",
+        "operationId" : "removeProvider",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Setup"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Remove a provider that an admin added, with its key. For an admin",
+        "tags" : [ "Server" ]
+      },
+      "patch" : {
+        "description" : "What you leave out stays as it is, but the key goes when the address changes.",
+        "operationId" : "changeProvider",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "additionalProperties" : false,
+                "properties" : {
+                  "address" : {
+                    "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                    "type" : "string"
+                  },
+                  "key" : {
+                    "description" : "Null takes it away.",
+                    "oneOf" : [ {
+                      "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "model" : {
+                    "pattern" : "^[^\\x00-\\x1f\\x7f]{1,2000}$",
+                    "type" : "string"
+                  }
+                },
+                "type" : "object"
+              }
+            }
+          }
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Setup"
+                }
+              }
+            },
+            "description" : "What was asked for."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "403" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "properties" : {
+                    "detail" : {
+                      "description" : "What went wrong this time. For people.",
+                      "type" : "string"
+                    },
+                    "errors" : {
+                      "description" : "For a request that does not have the right form: what is wrong, by field."
+                    },
+                    "status" : {
+                      "type" : "integer"
+                    },
+                    "title" : {
+                      "description" : "The same in words.",
+                      "type" : "string"
+                    },
+                    "type" : {
+                      "description" : "Which problem this is, like `urn:athens:problem:not-found`. For programs.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "type", "title", "status", "detail" ],
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "This account may not do that, or not with this token."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "security" : [ {
+          "session" : [ ]
+        } ],
+        "summary" : "Change a provider that an admin added. For an admin",
         "tags" : [ "Server" ]
       }
     },

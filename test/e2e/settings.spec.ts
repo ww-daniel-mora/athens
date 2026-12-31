@@ -114,3 +114,38 @@ test('an admin changes how the server is set up, and goes back', async ({ page }
     await expect(wayBack).toHaveCount(0);
     await expect(sender).toHaveValue('');
 });
+
+test('an admin adds a provider, switches back, and removes it', async ({ page }) => {
+    await bootWithFeatures(page);
+    await openSettings(page, 'AI models');
+    const card = section(page, 'AI models');
+    const provider = card.getByLabel('Provider', { exact: true });
+    const model = card.getByLabel('Model', { exact: true }).first();
+    await expect(provider).toHaveCount(0);
+
+    await card.getByRole('button', { name: 'Add provider' }).first().click();
+    const form = page.getByRole('dialog', { name: 'Add provider' });
+    await expect(form.getByLabel('Provider').getByRole('option')).toHaveText(['Anthropic', 'Google', 'OpenAI', 'Other']);
+    await form.getByLabel('Provider').selectOption('Other');
+    // Nothing listens there.
+    await form.getByLabel('Address').fill('http://127.0.0.1:1/v1');
+    await form.getByLabel('Model').fill('made-up');
+    await form.getByLabel('Model').press('Enter');
+    await expect(form).toHaveCount(0);
+    await expect(provider.getByRole('option')).toHaveText(['Off', '127.0.0.1:1 · made-up']);
+    await expect(model).toHaveValue('made-up');
+    await expect(card.getByText('Does not answer')).toBeVisible();
+
+    await provider.selectOption('Off');
+    await expect(model).toHaveCount(0);
+    await expect(card.getByText('Off', { exact: true }).and(page.locator('div'))).toHaveCount(3);
+
+    await page.reload();
+    await openSettings(page, 'AI models');
+    await provider.selectOption({ label: '127.0.0.1:1 · made-up' });
+    await expect(model).toHaveValue('made-up');
+    await card.getByRole('button', { name: 'Remove', exact: true }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(provider).toHaveCount(0);
+    await expect(model).toHaveCount(0);
+});

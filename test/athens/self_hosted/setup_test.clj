@@ -3,8 +3,10 @@
     [athens.features.server-setup.core            :as server-setup]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [athens.self-hosted.setup                     :as setup]
-    [clojure.string           :as string]
-    [clojure.test             :refer [deftest is testing]]))
+    [clojure.edn                                  :as edn]
+    [clojure.java.io                              :as io]
+    [clojure.string                               :as string]
+    [clojure.test                                 :refer [deftest is testing]]))
 
 
 (def ^:private everything
@@ -26,10 +28,16 @@
   {:address "smtp://mail:25" :sender "a@example.com" :public-url "https://a.example.com" :username "a" :password "SECRET"})
 
 
+(defn- alone
+  "What is told of a service with these facts, when it has one provider."
+  [{:keys [model address has-key] :as facts}]
+  (merge {:changed [] :provider nil :choices [] :providers [{:id nil :name nil :model model :address address :has-key has-key}]} facts))
+
+
 (deftest what-the-configuration-says
   (testing "is told for each part that is on"
-    (is (= {:language-model {:model "big" :address "https://model.example.com/v1" :has-key true :text-cleanup true :page-suggestions false :ask true :changed []}
-            :transcription  {:model "ears" :address "http://speech:8080/v1" :has-key true :changed []}
+    (is (= {:language-model (alone {:model "big" :address "https://model.example.com/v1" :has-key true :text-cleanup true :page-suggestions false :ask true})
+            :transcription  (alone {:model "ears" :address "http://speech:8080/v1" :has-key true})
             :embeddings     {:model "near" :address "http://vectors:8081/v1"}
             :single-sign-on {:address "https://idp.example.com/realm" :sign-up true}
             :directory      {:kind :ldap :address "ldap://people:3890"}
@@ -42,8 +50,8 @@
   (testing "holds no secret, also not one in an address"
     (is (not (string/includes? (pr-str (setup/describe everything email {:transcription {:key "SECRET"} :email {:password "SECRET"}})) "SECRET"))))
   (testing "is nil for what is off"
-    (is (= {:language-model {:model nil :address nil :has-key false :text-cleanup false :page-suggestions false :ask nil :changed []}
-            :transcription  {:model nil :address nil :has-key false :changed []}
+    (is (= {:language-model (alone {:model nil :address nil :has-key false :text-cleanup false :page-suggestions false :ask nil})
+            :transcription  (alone {:model nil :address nil :has-key false})
             :email          {:address nil :sender nil :public-url nil :username nil :has-password false :changed []}
             :embeddings nil :single-sign-on nil :directory nil
             :files {:address nil :bucket nil} :notes nil :encrypted false}
@@ -56,12 +64,27 @@
   (testing "has what an admin changed over it, and which that is"
     (let [described (setup/describe everything email {:language-model {:ask false :text-cleanup false :model "small"}
                                                       :email          {:address "smtps://other:465"}})]
-      (is (= {:model "small" :address "https://model.example.com/v1" :has-key true :text-cleanup false :page-suggestions false :ask false
-              :changed ["ask" "model" "textCleanup"]}
+      (is (= (alone {:model "small" :address "https://model.example.com/v1" :has-key true :text-cleanup false :page-suggestions false :ask false
+                     :changed ["ask" "model" "textCleanup"]})
              (:language-model described)))
       (is (= {:address "smtps://other:465" :sender "a@example.com" :public-url "https://a.example.com" :username nil
               :has-password false :changed ["address"]}
-             (:email described))))))
+             (:email described)))))
+  (testing "has the providers that an admin added, and tells which is in use"
+    (let [described (setup/describe everything email {:language-model {:model "small" :provider "p2"
+                                                                       :providers [{:id "p1" :name "Words" :address "https://a:SECRET@words/v1" :model "w" :key "SECRET"}
+                                                                                   {:id "p2" :name "Tales" :address "https://tales/v1" :model "t" :key nil}]}})]
+      (is (= {:model "t" :address "https://tales/v1" :has-key false :text-cleanup true :page-suggestions false :ask true
+              :changed ["model"] :provider "p2" :choices []
+              :providers [{:id nil :name nil :model "small" :address "https://model.example.com/v1" :has-key true}
+                          {:id "p1" :name "Words" :model "w" :address "https://words/v1" :has-key true}
+                          {:id "p2" :name "Tales" :model "t" :address "https://tales/v1" :has-key false}]}
+             (:language-model described)))
+      (is (not (string/includes? (pr-str described) "SECRET")))))
+  (testing "has what the configuration offers to add"
+    (is (= [{:name "Words" :address "https://words/v1" :model "w"}]
+           (-> everything (assoc-in [:language-model :providers] [{:name "Words" :url "https://words/v1" :model "w"}])
+               (setup/describe nil {}) :language-model :choices)))))
 
 
 (deftest the-settings-in-force
@@ -85,6 +108,12 @@
             (is (identical? before (service :transcription)))
             (change! {:transcription {:model "best"}})
             (is (= "best" (:model (service :transcription))))))
+        (testing "are those of the provider in use"
+          (let [added (server-setup/add-provider! store uid :transcription {:name "Words" :address "http://words/v1" :model "w" :key "k"})]
+            (is (= {:url "http://words/v1" :model "w" :key "k"} (:transcription (now))))
+            (is (= "http://words/v1" (:url (service :transcription))))
+            (server-setup/remove-provider! store uid (get-in added [:transcription :provider]))
+            (is (= "best" (:model (service :transcription))))))
         (testing "give no service for a job that is off"
           (is (nil? (service :language-model :page-suggestions?)))
           (is (nil? (service :language-model :ask?))))))))
@@ -100,6 +129,16 @@
         (is (nil? (service :transcription)) "is off")
         (server-setup/change! store uid {} {:transcription {:model "ears"}})
         (is (some? (service :transcription)))))))
+
+
+(deftest the-providers-to-choose-from
+  (testing "that Athens comes with can be used as they are"
+    (let [{:keys [language-model transcription]} (edn/read-string (slurp (io/resource "config.default.edn")))]
+      (is (= ["Anthropic" "Google" "OpenAI"] (map :name (:providers language-model))))
+      (is (= ["Groq" "OpenAI"] (map :name (:providers transcription))))
+      (doseq [{:keys [url model]} (mapcat :providers [language-model transcription])]
+        (is (string/starts-with? url "https://"))
+        (is (some? (setup/check-provider! {:address url :model model})) url)))))
 
 
 (deftest an-address

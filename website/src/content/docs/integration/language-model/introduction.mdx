@@ -1,0 +1,91 @@
+---
+title: Connect a language model
+description: What Athens does with a language model, which providers you can use, and how to add one.
+sidebar:
+  label: Introduction
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+A language model lets Athens answer questions from your notes, clean up and summarize blocks, and suggest
+new pages after a dictation. You choose the model. Until you do, Athens doesn't offer these features.
+
+## Choose a provider
+
+| Provider | Who receives the texts | What you need |
+|---|---|---|
+| [Anthropic](/athens/integration/language-model/anthropic/) | Anthropic | An account and an API key |
+| [Google](/athens/integration/language-model/google/) | Google | An account and an API key |
+| [OpenAI](/athens/integration/language-model/openai/) | OpenAI | An account and an API key |
+| [OpenRouter](/athens/integration/language-model/openrouter/) | OpenRouter, and the provider of the model | An account and an API key |
+| [Ollama](/athens/integration/language-model/ollama/) | Only your own computer | A computer that can run a model |
+| [The Helm chart](/athens/integration/language-model/helm-chart/) | Only your cluster | About 4 GB of memory |
+| [Another provider](/athens/integration/language-model/other/) | The operator of the service | A service that is compatible with OpenAI's API |
+
+:::caution
+An outside provider gets the texts that Athens works on. For **Ask**, these are the question, and the blocks
+and pages from your notes that fit it. This applies to everyone who uses your server.
+:::
+
+A subscription to a chat app, such as Claude or ChatGPT, doesn't include an API key. Providers bill the API
+separately.
+
+## Add a provider
+
+You need to be an administrator.
+
+<Steps>
+
+1. In Athens, open **Settings > Server > AI models**.
+
+2. Under **Language model**, select **Add provider**.
+
+3. Choose the provider and enter your key. Athens fills in a model, which you can change.
+
+4. Select **Add**. Athens uses the provider at once, for everyone.
+
+5. Check that the card says **Answers**. If it doesn't, see
+   [If a model doesn't answer](/athens/configuration/server/#if-a-model-doesnt-answer).
+
+6. Turn on what the model may do: **Ask**, **Clean up**, and **New pages**. **Ask** is only there when Athens
+   runs its [MCP server](https://github.com/ww-daniel-mora/athens/blob/main/docs/MCP.md).
+
+</Steps>
+
+## Switch between providers
+
+Athens keeps every provider that you add, with its key. To switch, choose another one under **Provider**.
+**Server default** is the model that the Helm chart or the configuration of the container sets.
+
+**Address**, **Model**, and **Key** belong to the provider that you chose. If you change the address, Athens forgets
+the key, so that it never reaches another server.
+
+To delete a provider and its key, choose it and select **Remove**. Athens then goes back to **Server default**.
+
+## Set the default with the Helm chart
+
+If you manage your server with files, set the provider there instead. The pages of the providers show the values.
+A provider that you choose in Athens wins over the chart.
+
+To change the list under **Add provider**, set `languageModel.providers`. Your list replaces the one that Athens comes with:
+
+```yaml title="values.yaml"
+languageModel:
+  providers:
+    - name: Mistral
+      url: https://api.mistral.ai/v1
+      model: mistral-small-latest
+```
+
+For an empty list, set it to `[]`. This doesn't limit where administrators can connect, because they can still
+enter any address under **Other**. To limit that, use a network policy.
+
+## Network access
+
+The Athens server connects to the provider, not the browser. If a firewall or a Kubernetes network policy limits
+where Athens can connect, allow HTTPS on port 443 to the provider.
+
+## See also
+
+- [Server settings](/athens/configuration/server/)
+- [Set up dictation](/athens/integration/speech/introduction/)

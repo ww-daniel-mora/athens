@@ -77,7 +77,7 @@
 
 (defn- ways-back
   [el]
-  (mapv #(.getAttribute % "aria-label") (stage/all el "button")))
+  (mapv #(.getAttribute % "aria-label") (stage/all el "button[aria-label]")))
 
 
 (def ^:private set-up
@@ -85,8 +85,8 @@
    :health {:datascript true :secure-store true}
    :ai-services {:language-model "noAnswer" :transcription "answers" :embeddings "refusesKey"}
    :setup {:language-model {:model "big" :address "http://llama:8080/v1" :has-key true :text-cleanup true :page-suggestions false :ask true
-                            :changed ["textCleanup" "address"]}
-           :transcription  {:model "ears" :address "http://speech:8080/v1" :has-key false :changed []}
+                            :changed ["textCleanup" "address"] :choices []}
+           :transcription  {:model "ears" :address "http://speech:8080/v1" :has-key false :changed [] :choices []}
            :embeddings     {:model "near" :address "http://vectors:8080/v1"}
            :single-sign-on {:address "https://idp.example.com" :sign-up true}
            :directory      {:kind "ldap" :address "ldap://people:3890"}
@@ -100,7 +100,7 @@
 (def ^:private all-off
   {:assets-backend "disk" :upload-limit-bytes (* 25 1024 1024)
    :ai-services {:language-model "off" :transcription "off" :embeddings "off"}
-   :setup {:language-model {:changed []} :transcription {:changed []} :email {:changed []}
+   :setup {:language-model {:changed [] :choices []} :transcription {:changed [] :choices []} :email {:changed []}
            :files {:address nil :bucket nil} :encrypted false}})
 
 
@@ -190,7 +190,8 @@
                    (fn [el]
                      (testing "say that a model is off, and no more"
                        (is (= [["Language model" []] ["Dictation" []] ["Search by meaning" []] [nil []]] (cards el)))
-                       (is (= 3 (count (re-seq #"Off" (stage/text el))))))
+                       (is (= 3 (count (re-seq #"Off" (stage/text el)))))
+                       (is (= [] (fields el))))
                      (testing "have no Ask where it cannot work"
                        (is (= ["Clean up" "New pages"] (mapv stage/text (stage/all el "label:has(input)")))))))
                  (.then #(drawn-with
@@ -274,7 +275,7 @@
                                           [5 "hunter3" {:transcription {:key "hunter3"}}]]))
                          (.then #(flip! el 0))
                          (.then #(is (= {:language-model {:ask false}} (changed-to))))
-                         (.then #(some-> (first (stage/all el "button")) .click))
+                         (.then #(some-> (first (stage/all el "button[aria-label]")) .click))
                          (.then stage/tick)
                          (.then #(testing "goes back to the configuration with nil"
                                    (is (= {:language-model {:address nil}} (changed-to)))))
@@ -302,3 +303,73 @@
                                  (.then (fn []
                                           (testing "sends no address of Athens that is not https"
                                             (is (= {:email {:address "smtp://mail:587"}} (changed-to)))))))))))))))
+
+
+(def ^:private two-providers
+  "The setup with another language model in use."
+  (update-in set-up [:setup :language-model] merge
+             {:model "w" :address "https://words/v1" :has-key true :provider "p1" :changed ["address"]
+              :providers [{:id nil :name nil :model "big" :address "http://llama:8080/v1" :has-key true}
+                          {:id "p1" :name "Words" :model "w" :address "https://words/v1" :has-key true}
+                          {:id "p2" :name "Tales" :model "t" :address "https://tales/v1" :has-key false}]}))
+
+
+(deftest the-providers-of-a-model
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (stage/drawn
+               [view/models]
+               (fn [el]
+                 (let [select #(first (stage/all el "select"))
+                       newest #(last (stage/request))]
+                   (-> (stage/answer! "/admin/instance" set-up)
+                       (.then #(testing "are no choice while there is one"
+                                 (is (nil? (select)))
+                                 (is (= 2 (count (stage/named el "button" "Add provider"))) "but another can be added")
+                                 (is (= [] (stage/named el "button" "Remove")))))
+                       (.then #(stage/answer! "/admin/instance" two-providers))
+                       (.then #(testing "are listed, and the one in use is chosen"
+                                 (is (= ["Server default · big" "Words · w" "Tales · t"] (mapv stage/text (stage/all el "option"))))
+                                 (is (= "p1" (.-value (select))))
+                                 (is (= [["Address" "https://words/v1" ""] ["Model" "w" ""] ["Key" "" "Set"]] (take 3 (fields el))))))
+                       (.then #(testing "have no way back for what was changed over the configuration"
+                                 (is (= [] (ways-back el)))))
+                       (.then #(stage/set!* (select) "p2"))
+                       (.then #(testing "are switched by choosing"
+                                 (is (= [:patch "/admin/instance/setup" {:language-model {:provider "p2"}}] (newest)))))
+                       (.then #(stage/set!* (select) ""))
+                       (.then #(testing "and the one of the configuration is nil"
+                                 (is (= [:patch "/admin/instance/setup" {:language-model {:provider nil}}] (newest)))))
+                       (.then #(type! el 1 "w2"))
+                       (.then #(testing "are changed by themselves"
+                                 (is (= [:patch "/admin/instance/setup/providers/p1" {:model "w2"}] (newest)))))
+                       (.then #(type! el 2 "hunter2"))
+                       (.then #(is (= [:patch "/admin/instance/setup/providers/p1" {:key "hunter2"}] (newest))))
+                       (.then #(stage/click! el "Remove"))
+                       (.then #(stage/click! js/document.body "Remove" 1))
+                       (.then #(testing "are removed after a question"
+                                 (is (= [:delete "/admin/instance/setup/providers/p1" nil] (newest)))))
+                       (.then #(stage/refuse! "/admin/instance/setup/providers/p1" "There is no such provider."))
+                       (.then #(testing "say why the server refused"
+                                 (is (= ["There is no such provider."] (mapv stage/text (stage/all el "[role=alert]"))))))))))))))
+
+
+(deftest adding-a-provider
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (stage/drawn
+               [view/models]
+               (fn [el]
+                 (-> (stage/answer! "/admin/instance"
+                                    (assoc-in set-up [:setup :transcription :choices] [{:name "Words" :address "https://words/v1" :model "w"}]))
+                     (.then #(stage/click! el "Add provider" 1))
+                     (.then #(stage/set!* (last (stage/all js/document "[role=dialog] input")) "hunter2"))
+                     (.then #(stage/click! js/document.body "Add"))
+                     (.then #(testing "sends one that Athens knows, with its key, for the service of the card"
+                               (is (= [:post "/admin/instance/setup/providers"
+                                       {:service "transcription" :name "Words" :address "https://words/v1" :model "w" :key "hunter2"}]
+                                      (last (stage/request)))))))))))))

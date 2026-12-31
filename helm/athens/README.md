@@ -109,7 +109,10 @@ OpenAI's API:
 | After a dictation, Athens suggests new pages, for example for a person or a book | `languageModel.pageSuggestions`, off | Every dictated text |
 | Ask answers a question from the notes, and says from which blocks | `languageModel.ask`, off. Also needs `mcp.enabled` | Each question, also one that somebody only typed, and the blocks and pages that fit it |
 
-All of them are off until you do one of these:
+All of them are off until there is a model. An administrator can add a provider in Athens, under
+**Settings > Server > AI models**. The [documentation](https://ww-daniel-mora.github.io/athens/integration/language-model/introduction/)
+has a page for Anthropic, Google, OpenAI, OpenRouter and Ollama. `languageModel.providers` replaces
+the list that Athens suggests there. To set the model with this chart, do one of these:
 
 - **Use a service**, an outside one or your own. Set `languageModel.url`,
   `languageModel.model` and, for the key, `languageModel.existingSecret`.
@@ -325,6 +328,7 @@ Kubernetes: `>=1.29.0-0`
 | languageModel.existingSecret | string | `""` | secret that holds the key; none is sent when empty |
 | languageModel.model | string | `""` | name of the model, which people see under an answer; required with `url`, and else taken from the file name in `server.modelUrl` |
 | languageModel.pageSuggestions | bool | `false` | suggest new pages after a dictation; the model gets every dictated text |
+| languageModel.providers | string | `nil` | outside services that an administrator can add in Settings with only a key, each with `name`, `url` and `model`; `null` for the list that Athens comes with, which is Anthropic, Google and OpenAI, and `[]` for none. Nothing goes to one before it is added |
 | languageModel.server.affinity | object | `{}` | affinity for scheduling |
 | languageModel.server.contextSize | int | `8192` | how long a text and its answer can be together, in tokens, which are words or parts of words; more take more memory |
 | languageModel.server.enabled | bool | `false` | run it, beside Athens; it downloads its model at each start of the pod |

@@ -1,0 +1,69 @@
+---
+title: Ollama
+description: Use a model on your own computer with Ollama as the language model of Athens.
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+[Ollama](https://ollama.com) runs a model on your own computer. Your notes stay there, and there is no price per request.
+
+:::note
+This guide follows the Ollama documentation. It has not been tested with Ollama.
+:::
+
+## Before you begin
+
+[Install Ollama](https://ollama.com/download) on a computer that the Athens server can reach.
+
+## Prepare Ollama
+
+<Steps>
+
+1. Let other computers connect. Ollama only listens on its own computer until you set `OLLAMA_HOST` to `0.0.0.0:11434`.
+   The [Ollama FAQ](https://docs.ollama.com/faq) shows where to set it on each system.
+
+   Ollama doesn't ask for a key. Only open the port to a network that you trust.
+
+2. Give the model more room. By default, Ollama reads 4,096 tokens, which is too little for **Ask**. Set
+   `OLLAMA_CONTEXT_LENGTH` to `16384` in the same place, and restart Ollama. A model needs more memory for this.
+
+3. Download a model that supports tools:
+
+   ```sh
+   ollama pull qwen3:8b
+   ```
+
+</Steps>
+
+## Add it in Athens
+
+<Steps>
+
+1. Open **Settings > Server > AI models** and select **Add provider** under **Language model**.
+
+2. Choose **Other**. Enter the address, such as `http://192.168.1.20:11434/v1`, and the model, `qwen3:8b`.
+   Leave the key empty.
+
+3. Select **Add**. The card says **Answers** when Athens reaches Ollama.
+
+</Steps>
+
+## Or set it with the Helm chart
+
+```yaml title="values.yaml"
+languageModel:
+  url: http://192.168.1.20:11434/v1
+  model: qwen3:8b
+```
+
+## Limits
+
+- Small models lose details. Check what **Clean up** and **Summarize** write. Undo brings the old text back.
+- Ollama can't make a model use a tool, so **Look further** can end without a search.
+- Ollama takes a model out of memory when nobody uses it. The next answer then takes longer. If Athens gives up too early,
+  raise `languageModel.timeoutMs`.
+
+## See also
+
+- [OpenAI compatibility in the Ollama documentation](https://docs.ollama.com/openai)
+- [Connect a language model](/athens/integration/language-model/introduction/)

@@ -121,6 +121,50 @@ export interface paths {
         patch: operations["changeSetup"];
         trace?: never;
     };
+    "/api/v1/admin/instance/setup/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a provider of a language model or of dictation, and use it. For an admin
+         * @description Counts at once. The one that was in use stays, with its key, and `changeSetup` goes back to it.
+         */
+        post: operations["addProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/instance/setup/providers/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a provider that an admin added, with its key. For an admin
+         * @description When it is in use, the one of the configuration is from now on.
+         */
+        delete: operations["removeProvider"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a provider that an admin added. For an admin
+         * @description What you leave out stays as it is, but the key goes when the address changes.
+         */
+        patch: operations["changeProvider"];
+        trace?: never;
+    };
     "/api/v1/admin/invites": {
         parameters: {
             query?: never;
@@ -1510,11 +1554,29 @@ export interface components {
                 ask: boolean | null;
                 /** @description What an admin changed here. The rest is as the configuration of the server says. */
                 changed: ("address" | "model" | "key" | "textCleanup" | "pageSuggestions" | "ask")[];
+                /** @description Outside services that the configuration suggests to add. Nothing goes to them before. */
+                choices: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    model: string;
+                    name: string;
+                }[];
                 /** @description Whether Athens sends it a key. */
                 hasKey: boolean;
                 model: string | null;
                 /** @description Whether it suggests new pages after a dictation. */
                 pageSuggestions: boolean;
+                /** @description The id of the provider in use. Null for the one of the configuration. */
+                provider: string | null;
+                /** @description The one of the configuration, without an id and a name, then those that an admin added. */
+                providers: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    hasKey: boolean;
+                    id: string | null;
+                    model: string | null;
+                    name: string | null;
+                }[];
                 /** @description Whether it cleans up and summarizes texts. */
                 textCleanup: boolean;
             };
@@ -1536,9 +1598,27 @@ export interface components {
                 address: string | null;
                 /** @description What an admin changed here. The rest is as the configuration of the server says. */
                 changed: ("address" | "model" | "key")[];
+                /** @description Outside services that the configuration suggests to add. Nothing goes to them before. */
+                choices: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    model: string;
+                    name: string;
+                }[];
                 /** @description Whether Athens sends it a key. */
                 hasKey: boolean;
                 model: string | null;
+                /** @description The id of the provider in use. Null for the one of the configuration. */
+                provider: string | null;
+                /** @description The one of the configuration, without an id and a name, then those that an admin added. */
+                providers: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    hasKey: boolean;
+                    id: string | null;
+                    model: string | null;
+                    name: string | null;
+                }[];
             };
         };
         SuggestedPages: {
@@ -2000,6 +2080,8 @@ export interface operations {
                         key?: string | null;
                         model?: string | null;
                         pageSuggestions?: boolean | null;
+                        /** @description The id of the provider to use. Null for the one of the configuration, which the address, the model and the key are always for. */
+                        provider?: string | null;
                         textCleanup?: boolean | null;
                     };
                     transcription?: {
@@ -2007,6 +2089,8 @@ export interface operations {
                         /** @description For a service that asks for one. */
                         key?: string | null;
                         model?: string | null;
+                        /** @description The id of the provider to use. Null for the one of the configuration, which the address, the model and the key are always for. */
+                        provider?: string | null;
                     };
                 };
             };
@@ -2056,6 +2140,256 @@ export interface operations {
                         /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
                         type: string;
                     };
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    address: string;
+                    /** @description For a service that asks for one. */
+                    key?: string | null;
+                    model: string;
+                    name: string;
+                    /** @enum {string} */
+                    service: "languageModel" | "transcription";
+                };
+            };
+        };
+        responses: {
+            /** @description Made. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": {
+                    address?: string;
+                    /** @description Null takes it away. */
+                    key?: string | null;
+                    model?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description What was asked for. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Setup"];
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This account may not do that, or not with this token. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description What went wrong this time. For people. */
+                        detail: string;
+                        /** @description For a request that does not have the right form: what is wrong, by field. */
+                        errors?: unknown;
+                        status: number;
+                        /** @description The same in words. */
+                        title: string;
+                        /** @description Which problem this is, like `urn:athens:problem:not-found`. For programs. */
+                        type: string;
+                    };
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */

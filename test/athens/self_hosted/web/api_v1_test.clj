@@ -1000,6 +1000,12 @@
                                       {:session member :body-params {:displayName "Me"}}))))))))
 
 
+(defn- alone
+  "What the API says of a service with these facts, when it has one provider."
+  [{:keys [model address hasKey] :as facts}]
+  (merge {:changed [] :provider nil :choices [] :providers [{:id nil :name nil :model model :address address :hasKey hasKey}]} facts))
+
+
 (deftest v1-admin-instance-status-is-admin-only-and-reflects-real-facts
   (let [conn       (common-db/create-conn)
         config     (-> in-memory-config
@@ -1023,8 +1029,8 @@
            (get-in result [:body :health])))
     (is (= {:languageModel "noAnswer" :transcription "off" :embeddings "off"}
            (get-in result [:body :aiServices])))
-    (is (= {:languageModel {:model "m" :address "http://127.0.0.1:1/v1" :hasKey false :textCleanup false :pageSuggestions false :ask nil :changed []}
-            :transcription {:model nil :address nil :hasKey false :changed []}
+    (is (= {:languageModel (alone {:model "m" :address "http://127.0.0.1:1/v1" :hasKey false :textCleanup false :pageSuggestions false :ask nil})
+            :transcription (alone {:model nil :address nil :hasKey false})
             :embeddings    nil
             :singleSignOn  {:address "https://idp.example.com" :signUp false}
             :directory     nil
@@ -1055,6 +1061,9 @@
         handler (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) config (test-asset-store) *secure-store* mailer)
         change! (fn [wanted & {:keys [session] :or {session admin}}]
                   (request! handler :patch "/api/v1/admin/instance/setup" {:session session :body-params wanted}))
+        provider! (fn [method id body & [session]]
+                    (request! handler method (str "/api/v1/admin/instance/setup/providers" (when id (str "/" id)))
+                              (cond-> {:session (or session admin)} body (assoc :body-params body))))
         rewrite #(:status (request! handler :post "/api/v1/rewrites" {:session member :body-params {:kind "cleanUp" :text "um"}}))
         has     (fn [k] (get-in (request! handler :get "/api/v1/auth/session" {:session member}) [:body k]))]
     (try
@@ -1062,7 +1071,7 @@
         (is (= 503 (rewrite)))
         (let [{:keys [status body]} (change! {:languageModel {:address address}})]
           (is (= 200 status))
-          (is (= {:model "configured" :address address :hasKey false :textCleanup true :pageSuggestions false :ask nil :changed ["address"]}
+          (is (= (alone {:model "configured" :address address :hasKey false :textCleanup true :pageSuggestions false :ask nil :changed ["address"]})
                  (:languageModel body))))
         (is (= 200 (rewrite)))
         (is (= [[nil "configured"]] @asked)))
@@ -1091,8 +1100,37 @@
                (get-in (change! {:email {:publicUrl "https://athens.example.com"}}) [:body :email])))
         (is (true? (has :smtpEnabled))))
       (testing "back to the configuration with null"
-        (is (= {:model "configured" :address "http://127.0.0.1:1/v1" :hasKey true :textCleanup true :pageSuggestions false :ask nil :changed []}
+        (is (= (alone {:model "configured" :address "http://127.0.0.1:1/v1" :hasKey true :textCleanup true :pageSuggestions false :ask nil})
                (get-in (change! {:languageModel {:address nil :model nil :textCleanup nil}}) [:body :languageModel]))))
+      (testing "and adds a provider, which is used at once, and switches between them"
+        (let [added (provider! :post nil {:service "languageModel" :name "Words" :address address :model "w" :key "ADDED"})
+              id    (get-in added [:body :languageModel :provider])]
+          (is (= 201 (:status added)))
+          (is (= {:model "w" :address address :hasKey true} (select-keys (get-in added [:body :languageModel]) [:model :address :hasKey])))
+          (is (= [{:id nil :name nil :model "configured" :address "http://127.0.0.1:1/v1" :hasKey true}
+                  {:id id :name "Words" :model "w" :address address :hasKey true}]
+                 (get-in added [:body :languageModel :providers])))
+          (is (not (string/includes? (pr-str added) "ADDED")))
+          (is (= 200 (rewrite)))
+          (is (= ["Bearer ADDED" "w"] (last @asked)))
+          (is (= 200 (:status (provider! :patch id {:model "w2"}))))
+          (is (= 200 (rewrite)))
+          (is (= ["Bearer ADDED" "w2"] (last @asked)))
+          (is (nil? (get-in (change! {:languageModel {:provider nil}}) [:body :languageModel :provider])))
+          (is (= 503 (rewrite)) "the configured one, where nothing listens")
+          (change! {:languageModel {:provider id}})
+          (is (= 200 (rewrite)))
+          (testing "and only an admin does"
+            (is (= [403 403 403] (map :status [(provider! :post nil {:service "transcription" :name "x" :address address :model "m"} member)
+                                               (provider! :patch id {:model "x"} member) (provider! :delete id nil member)]))))
+          (testing "and what cannot be used is refused"
+            (doseq [body [{:service "email" :name "x" :address address :model "m"} {:service "transcription" :name "x" :address "ftp://x" :model "m"}
+                          {:service "transcription" :address address :model "m"} {:service "transcription" :name "x" :address address :model "m" :key "two words"}]]
+              (is (= 400 (:status (provider! :post nil body))) (pr-str body)))
+            (is (= 400 (:status (provider! :patch id {:address "x"}))))
+            (is (= 400 (:status (provider! :patch id {:model nil})))))
+          (is (= 1 (count (get-in (provider! :delete id nil) [:body :languageModel :providers]))))
+          (is (= [404 404 404] (map :status [(provider! :delete id nil) (provider! :patch id {:model "x"}) (change! {:languageModel {:provider id}})])))))
       (testing "but not to what cannot be used, and then nothing changes"
         (doseq [wanted [{:languageModel {:address "no address"}} {:languageModel {:address "http://user:pass@host/v1"}}
                         {:languageModel {:key "two words"}} {:transcription {:model "a\nb"}} {:transcription {:address "ftp://host"}}

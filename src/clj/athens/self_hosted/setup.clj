@@ -76,16 +76,28 @@
                  new-service)))))))))
 
 
+(defn- usable!
+  "Runs `check`, and makes a refusal of what it throws."
+  [check]
+  (try
+    (check)
+    (catch ExceptionInfo ex
+      (throw (ex-info (str (ex-message ex) ".") {:refused :bad-setup} ex)))))
+
+
+(defn check-provider!
+  "Throws like `check!` when a value in `provider` cannot be used. One that it does not have
+  is right."
+  [{:keys [address model key]}]
+  (usable! #(ai-service/service {:url (or address "http://localhost") :model (or model "any") :key key})))
+
+
 (defn check!
   "Throws when a value in the setup `wanted` cannot be used, with a message for the admin and
   `{:refused :bad-setup}` as its data. Asks no service."
   [{:keys [language-model transcription email]}]
-  (try
-    (doseq [{:keys [address model key]} [language-model transcription]]
-      (ai-service/service {:url (or address "http://localhost") :model (or model "any") :key key}))
-    (mailer/check! email)
-    (catch ExceptionInfo ex
-      (throw (ex-info (str (ex-message ex) ".") {:refused :bad-setup} ex)))))
+  (run! check-provider! [language-model transcription])
+  (usable! #(mailer/check! email)))
 
 
 (defn address
@@ -108,11 +120,23 @@
   `mailer/configured` gives."
   [settings email changes]
   (let [{:keys [embeddings oidc ldap assets fluree encryption in-memory?]} settings
-        now     (server-setup/in-force (assoc (configured settings nil) :email email) changes)
-        changed #(sort (map name (keys (wire/public (get changes %)))))
+        before  (assoc (configured settings nil) :email email)
+        now     (server-setup/in-force before changes)
+        ;; With the provider of the configuration in use everywhere.
+        own     (server-setup/in-force before (update-vals changes #(dissoc % :provider)))
+        changed #(sort (map name (keys (wire/public (dissoc (get changes %) :provider :providers)))))
+        shown   (fn [{:keys [key model] :as provider}]
+                  {:model (not-empty model) :address (address (:address provider)) :has-key (not (string/blank? key))})
         model   (fn [service]
-                  (let [{:keys [key model] :as setup} (get now service)]
-                    {:model (not-empty model) :address (address (:address setup)) :has-key (not (string/blank? key)) :changed (changed service)}))
+                  (let [{:keys [provider providers]} (get changes service)]
+                    (assoc (shown (get now service))
+                           :changed   (changed service)
+                           :provider  provider
+                           :providers (into [(assoc (shown (get own service)) :id nil :name nil)]
+                                            (map #(merge (shown %) (select-keys % [:id :name])))
+                                            providers)
+                           :choices   (mapv #(set/rename-keys (select-keys % [:name :url :model]) {:url :address})
+                                            (get-in settings [service :providers])))))
         {:keys [text-cleanup page-suggestions ask]} (:language-model now)]
     {:language-model (assoc (model :language-model)
                             :text-cleanup     (boolean text-cleanup)
