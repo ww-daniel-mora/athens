@@ -1,0 +1,41 @@
+---
+title: See how your server is set up
+description: Where Athens shows the setup of the server, and where to change each part.
+sidebar:
+  label: Server settings
+---
+
+An administrator sees the setup of the server under **Settings > Server**: which AI models Athens uses, how
+people sign in, and where Athens stores notes and files.
+
+Athens never shows a password, a key, or a token.
+
+## Where to change each setting
+
+You change the setup where you installed Athens: in the values of the Helm chart, or in `CONFIG_EDN` and the
+environment variables of the container. Athens reads it when it starts.
+
+| In Settings | Helm chart | Container |
+|---|---|---|
+| **AI models > Language model** | `languageModel` | `:language-model` |
+| **AI models > Dictation** | [`transcription`](/athens/configuration/dictation/) | `:transcription` |
+| **AI models > Search by meaning** | `embeddings` | `:embeddings` |
+| **Sign-in > Single sign-on** | [`OIDC` in `extraEnv`](/athens/configuration/single-sign-on/) | `OIDC` |
+| **Sign-in > Directory** | [`SCIM_TOKEN`](/athens/configuration/directory/) or [`LDAP`](/athens/configuration/ldap/) in `extraEnv` | `SCIM_TOKEN` or `LDAP` |
+| **Storage and email > Notes** | `fluree`, and [`encryption`](/athens/configuration/encryption/) | `:fluree` |
+| **Storage and email > Files** | `assets` | `:assets` |
+| **Storage and email > Email** | `smtp` | `ATHENS_SMTP_ADDRESS` and the other `ATHENS_SMTP` variables |
+
+The [list of values](https://github.com/ww-daniel-mora/athens/blob/main/helm/athens/README.md#values)
+describes each value of the chart.
+
+## If a model doesn't answer
+
+**AI models** shows whether each service answers a small request from Athens:
+
+- **Answers:** The service is running. Athens doesn't test whether the model itself works.
+- **Refuses the key:** The service is running, but doesn't accept the key, or needs one.
+- **Does not answer:** Athens can't reach the service. Check its address, and whether the network lets Athens
+  connect to it.
+
+Athens works without these services. Only the features that need them are missing.

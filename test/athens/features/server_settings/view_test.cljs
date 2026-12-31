@@ -1,5 +1,5 @@
 (ns athens.features.server-settings.view-test
-  "What the cards of the parts and of the status draw and send."
+  "What the sections of the server in Settings draw and send."
   (:require
     [athens.card-stage                    :as stage]
     [athens.features.server-settings.view :as view]
@@ -59,9 +59,46 @@
                                (is (not (re-find #"No such part" (stage/text el)))))))))))))
 
 
-(defn- pills
+(defn- cards
+  "Each card, as its title and what its lines say."
   [el]
-  (mapv stage/text (stage/all el ":scope > div > div:nth-child(2) > div")))
+  (mapv (fn [card]
+          [(some-> (.querySelector card "h4") stage/text)
+           (mapv (fn [dt] [(stage/text dt) (stage/text (.-nextElementSibling dt))]) (stage/all card "dt"))])
+        (stage/all el ":scope > div")))
+
+
+(def ^:private set-up
+  {:version "9.8.7" :assets-backend "s3" :upload-limit-bytes (* 7 1024 1024) :metrics-enabled true
+   :health {:datascript true :secure-store true}
+   :ai-services {:language-model "noAnswer" :transcription "answers" :embeddings "refusesKey"}
+   :setup {:language-model {:model "big" :address "http://llama:8080/v1" :text-cleanup true :page-suggestions false :ask true}
+           :transcription  {:model "ears" :address "http://speech:8080/v1"}
+           :embeddings     {:model "near" :address "http://vectors:8080/v1"}
+           :single-sign-on {:address "https://idp.example.com" :sign-up true}
+           :directory      {:kind "ldap" :address "ldap://people:3890"}
+           :email          {:address "smtp://mail:587" :sender "athens@example.com"}
+           :files          {:address "http://garage:3900" :bucket "assets"}
+           :notes          {:address "http://fluree:8090" :ledger "first"}
+           :encrypted      true}})
+
+
+(def ^:private all-off
+  {:assets-backend "disk" :upload-limit-bytes (* 25 1024 1024)
+   :ai-services {:language-model "off" :transcription "off" :embeddings "off"}
+   :setup {:files {:address nil :bucket nil} :encrypted false}})
+
+
+(defn- drawn-with
+  "Draws `view`, answers it with each of `statuses`, and calls the check beside it."
+  [view & statuses-and-checks]
+  (stage/drawn
+    [view]
+    (fn [el]
+      (reduce (fn [p [status check]]
+                (.then p #(.then (stage/answer! "/admin/instance" status) (fn [] (check el)))))
+              (js/Promise.resolve)
+              (partition 2 statuses-and-checks)))))
 
 
 (deftest the-status-card
@@ -79,35 +116,91 @@
                                    (is (stage/own? "Not for you." "server-settings"))
                                    (is (re-find #"Not for you\." (stage/text el))))))))
                  (.then (fn []
-                          (stage/drawn
-                            [view/status-card]
+                          (drawn-with
+                            view/status-card
+                            set-up
                             (fn [el]
                               (testing "takes the message away when it asks again"
                                 (is (not (re-find #"Not for you" (stage/text el)))))
-                              (-> (stage/answer! "/admin/instance"
-                                                 {:version "9.8.7" :assets-backend "s3" :upload-limit-bytes (* 7 1024 1024)
-                                                  :oidc-enabled true :metrics-enabled true :health {:datascript true :secure-store true}
-                                                  :ai-services {:language-model "noAnswer" :transcription "answers" :embeddings "refusesKey"}})
-                                  (.then (fn []
-                                           (testing "shows the version and the storage"
-                                             (is (re-find #"9\.8\.7" (stage/text el)))
-                                             (is (re-find #"s3 · 7 MB limit" (stage/text el))))
-                                           (testing "shows what is set up and working"
-                                             (is (= ["OIDC on" "SMTP not configured" "Metrics on" "DataScript" "Change log" "SecureStore"]
-                                                    (pills el)))
-                                             (let [colors (mapv #(.-color (js/getComputedStyle (first (stage/named el "div" %)))) (pills el))]
-                                               (is (= (colors 0) (colors 2) (colors 3) (colors 5)))
-                                               (is (= (colors 1) (colors 4)))
-                                               (is (not= (colors 0) (colors 1)))))
-                                           (testing "says of each service that runs a model whether it answers"
-                                             (let [services (stage/all el ":scope > div > div:nth-child(3) > div")
-                                                   color    #(.-color (js/getComputedStyle %))
-                                                   colors   (mapv color services)
-                                                   off      (color (second (stage/all el ":scope > div > div:nth-child(2) > div")))]
-                                               (is (= ["Language model does not answer" "Dictation answers" "Search by meaning refuses the key"]
-                                                      (mapv stage/text services)))
-                                               (is (= (colors 0) (colors 2)))
-                                               (is (distinct? off (colors 0) (colors 1)) "one that fails does not look like one that is off")))
-                                           (stage/answer! "/admin/instance" {:ai-services {:language-model "off" :transcription "off" :embeddings "off"}})))
-                                  (.then #(testing "says which of them are off"
-                                            (is (re-find #"Language model off.*Dictation off.*Search by meaning off" (stage/text el)))))))))))))))
+                              (testing "shows the version"
+                                (is (= [[nil [["Version" "9.8.7"]]]] (cards el))))
+                              (let [parts    (stage/all el ":scope > div > div:nth-child(2) > div")
+                                    services (stage/all el ":scope > div > div:nth-child(3) > div")
+                                    color    #(.-color (js/getComputedStyle %))]
+                                (testing "shows which parts work"
+                                  (is (= ["DataScript" "Change log" "SecureStore" "Metrics on"] (mapv stage/text parts)))
+                                  (is (= (color (parts 0)) (color (parts 2)) (color (parts 3))))
+                                  (is (not= (color (parts 0)) (color (parts 1)))))
+                                (testing "says of each service that runs a model whether it answers"
+                                  (is (= ["Language model does not answer" "Dictation answers" "Search by meaning refuses the key"]
+                                         (mapv stage/text services)))
+                                  (is (= (color (services 0)) (color (services 2))))
+                                  (is (distinct? (color (parts 1)) (color (services 0)) (color (services 1)))
+                                      "one that fails does not look like one that is off"))))
+                            all-off
+                            (fn [el]
+                              (testing "says which of them are off"
+                                (is (re-find #"Language model off.*Dictation off.*Search by meaning off" (stage/text el)))))))))))))
+
+
+(deftest the-sections-of-the-setup
+  (async done
+         (stage/stage
+           (stage/signed-in) [] done
+           (fn []
+             (-> (drawn-with
+                   view/models
+                   set-up
+                   (fn [el]
+                     (testing "say of each model which it is, where, and what it does"
+                       (is (= [["Language model" [["Model" "big"] ["Address" "http://llama:8080/v1"]
+                                                  ["Ask" "Yes"] ["Clean up" "Yes"] ["New pages" "No"]]]
+                               ["Dictation" [["Model" "ears"] ["Address" "http://speech:8080/v1"]]]
+                               ["Search by meaning" [["Model" "near"] ["Address" "http://vectors:8080/v1"]]]
+                               [nil []]]
+                              (cards el))))
+                     (testing "say whether it answers"
+                       (is (re-find #"Does not answer.*Dictation.*Answers.*Refuses the key" (stage/text el))))
+                     (testing "lead to how to change it"
+                       (is (= ["How to change these"] (mapv stage/text (stage/all el "a"))))))
+                   all-off
+                   (fn [el]
+                     (testing "say that a model is off, and no more"
+                       (is (= [["Language model" []] ["Dictation" []] ["Search by meaning" []] [nil []]] (cards el)))
+                       (is (= 3 (count (re-seq #"Off" (stage/text el))))))))
+                 (.then #(drawn-with
+                           view/sign-in
+                           set-up
+                           (fn [el]
+                             (testing "say how people get in"
+                               (is (= [["Single sign-on" [["Provider" "https://idp.example.com"] ["New people" "Get an account"]]]
+                                       ["Directory" [["Kind" "LDAP"] ["Address" "ldap://people:3890"]]]
+                                       [nil []]]
+                                      (cards el)))))
+                           (assoc-in set-up [:setup :single-sign-on :sign-up] false)
+                           (fn [el]
+                             (testing "say when single sign-on is not enough to get an account"
+                               (is (= ["New people" "Need an invite"] (get-in (cards el) [0 1 1])))))
+                           all-off
+                           (fn [el]
+                             (is (= [["Single sign-on" []] ["Directory" []] [nil []]] (cards el)))
+                             (is (= 2 (count (re-seq #"Off" (stage/text el))))))))
+                 (.then #(drawn-with
+                           view/storage
+                           set-up
+                           (fn [el]
+                             (testing "say where notes and files are, and where mail goes out"
+                               (is (= [["Notes" [["Fluree" "http://fluree:8090"] ["Ledger" "first"] ["Encrypted" "Yes"]]]
+                                       ["Files" [["Kept in" "S3"] ["Address" "http://garage:3900"] ["Bucket" "assets"] ["Largest file" "7 MB"]]]
+                                       ["Email" [["Server" "smtp://mail:587"] ["Sender" "athens@example.com"]]]
+                                       [nil []]]
+                                      (cards el)))))
+                           all-off
+                           (fn [el]
+                             (testing "leave out what there is not"
+                               (is (= [["Notes" [["Fluree" "In memory only"] ["Encrypted" "No"]]]
+                                       ["Files" [["Kept in" "The server's disk"] ["Largest file" "25 MB"]]]
+                                       ["Email" []]
+                                       [nil []]]
+                                      (cards el)))
+                               (is (= 1 (count (re-seq #"Off" (stage/text el))))))))))))))

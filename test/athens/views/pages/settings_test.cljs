@@ -14,7 +14,7 @@
 (def ^:private cards
   (into {}
         (map (fn [k] [k (fn [] [:p (str "card " (name k))])]))
-        [:profile :tokens :agents :graph :people :members :graphs :parts :status]))
+        [:profile :tokens :agents :graph :people :members :graphs :parts :models :sign-in :storage :status]))
 
 
 (def ^:private book
@@ -53,7 +53,8 @@
          (open-settings (stage/signed-in) book done
                         (fn [_]
                           (testing "are yours, those of the device, of the graph and of the server"
-                            (is (= ["profile" "agents" "look" "notifications" "device" "graph" "people" "accounts" "graphs" "features" "status"]
+                            (is (= ["profile" "agents" "look" "notifications" "device" "graph" "people" "accounts" "graphs" "features" "models"
+                                    "sign-in" "storage" "status"]
                                    (sections))))
                           (testing "start with your profile"
                             (is (= ["Profile" "card profile"] (shown))))

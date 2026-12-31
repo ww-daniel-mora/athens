@@ -273,7 +273,7 @@ assets:
 transcription:
   # -- address, for example `https://api.openai.com/v1`; an outside service hears what people dictate. Dictation is off when this is empty and `server.enabled` is false
   url: ""
-  # -- name of the model; required with `url`
+  # -- name of the model; required with `url`, and else taken from the file name in `server.modelUrl`
   model: ""
   # -- secret that holds the key; none is sent when empty
   existingSecret: ""
@@ -328,7 +328,7 @@ transcription:
 languageModel:
   # -- address, for example `https://api.openai.com/v1`; an outside service gets the texts of the jobs below that are on. They are all off when this is empty and `server.enabled` is false
   url: ""
-  # -- name of the model, which people see under an answer; required with `url`, and else the file name in `server.modelUrl`
+  # -- name of the model, which people see under an answer; required with `url`, and else taken from the file name in `server.modelUrl`
   model: ""
   # -- secret that holds the key; none is sent when empty
   existingSecret: ""

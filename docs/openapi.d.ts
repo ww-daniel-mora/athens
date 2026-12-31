@@ -1094,6 +1094,64 @@ export interface components {
             };
             metricsEnabled: boolean;
             oidcEnabled: boolean;
+            /** @description What the configuration of the server says. Null for what is off. Never holds a password, a key or a token. */
+            setup: {
+                /** @description What says who has an account and what groups there are. */
+                directory: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    /** @enum {string} */
+                    kind: "scim" | "ldap";
+                } | null;
+                email: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    sender: string;
+                } | null;
+                /** @description For the search by meaning. */
+                embeddings: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    model: string;
+                } | null;
+                /** @description Whether Athens encrypts what it keeps on its disk. */
+                encrypted: boolean;
+                /** @description Where they are, when they are in S3. */
+                files: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    bucket: string | null;
+                };
+                languageModel: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    /** @description Whether it answers questions. */
+                    ask: boolean;
+                    model: string;
+                    /** @description Whether it suggests new pages after a dictation. */
+                    pageSuggestions: boolean;
+                    /** @description Whether it cleans up and summarizes texts. */
+                    textCleanup: boolean;
+                } | null;
+                /** @description The Fluree server with the graphs. Null when they are only in memory. */
+                notes: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    /** @description That of the first graph. */
+                    ledger: string;
+                } | null;
+                singleSignOn: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    /** @description Whether everyone whom it lets in gets an account. */
+                    signUp: boolean;
+                } | null;
+                transcription: {
+                    /** @description Without a user, a password or a query. Null when the configuration has none. */
+                    address: string | null;
+                    model: string;
+                } | null;
+            };
             smtpEnabled: boolean;
             uploadLimitBytes: number;
             version: string;

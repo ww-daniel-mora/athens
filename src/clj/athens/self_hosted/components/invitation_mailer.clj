@@ -47,6 +47,10 @@
 
   (enabled? [this])
 
+  (setup
+    [this]
+    "Where mail goes out, as `:address`, and from whom, as `:sender`. Nil when it is off.")
+
   (invitation-url [this raw-token])
 
   (send-invitation-email! [this invite raw-token]))
@@ -361,6 +365,13 @@
   InvitationMailer
 
   (enabled? [_] (boolean (:enabled? smtp-config)))
+
+
+  (setup
+    [_]
+    (when-let [{:keys [enabled? endpoint sender]} smtp-config]
+      (when enabled?
+        {:address (str (:scheme endpoint) "://" (:host endpoint) ":" (:port endpoint)) :sender sender})))
 
 
   (invitation-url

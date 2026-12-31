@@ -65,6 +65,8 @@
   (reify mailer/InvitationMailer
     (enabled? [_] false)
 
+    (setup [_] nil)
+
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
 
     (send-invitation-email! [_ _ _] (throw (ex-info "unexpected send in a disabled-mailer test" {})))))
@@ -74,6 +76,8 @@
   [send-fn]
   (reify mailer/InvitationMailer
     (enabled? [_] true)
+
+    (setup [_] {:address "smtp://mail.example.com:25" :sender "athens@example.com"})
 
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
 
@@ -1017,6 +1021,16 @@
            (get-in result [:body :health])))
     (is (= {:languageModel "noAnswer" :transcription "off" :embeddings "off"}
            (get-in result [:body :aiServices])))
+    (is (= {:languageModel {:model "m" :address "http://127.0.0.1:1/v1" :textCleanup false :pageSuggestions false :ask false}
+            :transcription nil
+            :embeddings    nil
+            :singleSignOn  {:address "https://idp.example.com" :signUp false}
+            :directory     nil
+            :email         {:address "smtp://mail.example.com:25" :sender "athens@example.com"}
+            :files         {:address nil :bucket nil}
+            :notes         nil
+            :encrypted     false}
+           (get-in result [:body :setup])))
     (testing "non-admin gets 403, not the facts"
       (is (= 403 (:status (request! handler :get "/api/v1/admin/instance" {:session member})))))))
 

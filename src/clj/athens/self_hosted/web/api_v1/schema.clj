@@ -523,6 +523,34 @@
   [:enum "answers" "refusesKey" "noAnswer" "off"])
 
 
+(def ^:private address
+  [:address {:description "Without a user, a password or a query. Null when the configuration has none."} [:maybe :string]])
+
+
+(def ^:private model-setup
+  [:map [:model :string] address])
+
+
+(def ^:private instance-setup
+  [:map {:description "What the configuration of the server says. Null for what is off. Never holds a password, a key or a token."}
+   [:languageModel [:maybe (conj model-setup
+                                 [:textCleanup {:description "Whether it cleans up and summarizes texts."} :boolean]
+                                 [:pageSuggestions {:description "Whether it suggests new pages after a dictation."} :boolean]
+                                 [:ask {:description "Whether it answers questions."} :boolean])]]
+   [:transcription [:maybe model-setup]]
+   [:embeddings {:description "For the search by meaning."} [:maybe model-setup]]
+   [:singleSignOn [:maybe [:map address
+                           [:signUp {:description "Whether everyone whom it lets in gets an account."} :boolean]]]]
+   [:directory {:description "What says who has an account and what groups there are."}
+    [:maybe [:map [:kind [:enum "scim" "ldap"]] address]]]
+   [:email [:maybe [:map address [:sender :string]]]]
+   [:files {:description "Where they are, when they are in S3."}
+    [:map address [:bucket [:maybe :string]]]]
+   [:notes {:description "The Fluree server with the graphs. Null when they are only in memory."}
+    [:maybe [:map address [:ledger {:description "That of the first graph."} :string]]]]
+   [:encrypted {:description "Whether Athens encrypts what it keeps on its disk."} :boolean]])
+
+
 (def instance
   (named "Instance"
          [:map
@@ -541,7 +569,8 @@
            [:map
             [:languageModel ai-service-state]
             [:transcription ai-service-state]
-            [:embeddings {:description "For the search by meaning."} ai-service-state]]]]))
+            [:embeddings {:description "For the search by meaning."} ai-service-state]]]
+          [:setup instance-setup]]))
 
 
 (def asset-created

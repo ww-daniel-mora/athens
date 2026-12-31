@@ -111,7 +111,7 @@ this chart takes any name for its model.
 {{- if .Values.transcription.url }}
 {{- required "transcription.model is required when transcription.url is set" .Values.transcription.model }}
 {{- else }}
-{{- .Values.transcription.model | default "whisper" }}
+{{- .Values.transcription.model | default (.Values.transcription.server.modelUrl | base | trimSuffix ".bin" | trimPrefix "ggml-") }}
 {{- end }}
 {{- end }}
 

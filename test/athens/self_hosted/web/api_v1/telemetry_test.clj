@@ -46,6 +46,8 @@
   (reify mailer/InvitationMailer
     (enabled? [_] false)
 
+    (setup [_] nil)
+
     (invitation-url [_ raw-token] (str "https://athens.example.com/#/invite/" raw-token))
 
     (send-invitation-email! [_ _ _] (throw (ex-info "unexpected send in a disabled-mailer test" {})))))

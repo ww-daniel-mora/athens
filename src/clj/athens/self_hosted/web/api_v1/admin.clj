@@ -19,6 +19,7 @@
     [athens.lib.problem.core                         :as problem]
     [athens.self-hosted.components.invitation-mailer :as mailer]
     [athens.self-hosted.health                       :as health]
+    [athens.self-hosted.setup                        :as setup]
     [athens.self-hosted.version                      :as version]
     [athens.self-hosted.web.api-v1.actor             :as actor]
     [athens.self-hosted.web.api-v1.collection        :as collection]
@@ -182,7 +183,8 @@
                                           web.assets/default-max-upload-bytes)
                   :metrics-enabled?   (boolean (-> config :config :metrics :enabled?))
                   :health             (health/check datascript op-log store)
-                  :ai-services        (update-vals (ask-ai-services) state-names)}}
+                  :ai-services        (update-vals (ask-ai-services) state-names)
+                  :setup              (setup/describe (:config config) (mailer/setup invitation-mailer))}}
         (catch ExceptionInfo ex
           (or (expected-error-response ex) (throw ex)))))))
 

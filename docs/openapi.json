@@ -468,6 +468,204 @@
           "oidcEnabled" : {
             "type" : "boolean"
           },
+          "setup" : {
+            "description" : "What the configuration of the server says. Null for what is off. Never holds a password, a key or a token.",
+            "properties" : {
+              "directory" : {
+                "description" : "What says who has an account and what groups there are.",
+                "oneOf" : [ {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "kind" : {
+                      "enum" : [ "scim", "ldap" ],
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "kind", "address" ],
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "email" : {
+                "oneOf" : [ {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "sender" : {
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "address", "sender" ],
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "embeddings" : {
+                "description" : "For the search by meaning.",
+                "oneOf" : [ {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "model" : {
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "model", "address" ],
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "encrypted" : {
+                "description" : "Whether Athens encrypts what it keeps on its disk.",
+                "type" : "boolean"
+              },
+              "files" : {
+                "description" : "Where they are, when they are in S3.",
+                "properties" : {
+                  "address" : {
+                    "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                    "oneOf" : [ {
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  },
+                  "bucket" : {
+                    "oneOf" : [ {
+                      "type" : "string"
+                    }, {
+                      "type" : "null"
+                    } ]
+                  }
+                },
+                "required" : [ "address", "bucket" ],
+                "type" : "object"
+              },
+              "languageModel" : {
+                "oneOf" : [ {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "ask" : {
+                      "description" : "Whether it answers questions.",
+                      "type" : "boolean"
+                    },
+                    "model" : {
+                      "type" : "string"
+                    },
+                    "pageSuggestions" : {
+                      "description" : "Whether it suggests new pages after a dictation.",
+                      "type" : "boolean"
+                    },
+                    "textCleanup" : {
+                      "description" : "Whether it cleans up and summarizes texts.",
+                      "type" : "boolean"
+                    }
+                  },
+                  "required" : [ "model", "address", "textCleanup", "pageSuggestions", "ask" ],
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "notes" : {
+                "description" : "The Fluree server with the graphs. Null when they are only in memory.",
+                "oneOf" : [ {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "ledger" : {
+                      "description" : "That of the first graph.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "address", "ledger" ],
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "singleSignOn" : {
+                "oneOf" : [ {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "signUp" : {
+                      "description" : "Whether everyone whom it lets in gets an account.",
+                      "type" : "boolean"
+                    }
+                  },
+                  "required" : [ "address", "signUp" ],
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              },
+              "transcription" : {
+                "oneOf" : [ {
+                  "properties" : {
+                    "address" : {
+                      "description" : "Without a user, a password or a query. Null when the configuration has none.",
+                      "oneOf" : [ {
+                        "type" : "string"
+                      }, {
+                        "type" : "null"
+                      } ]
+                    },
+                    "model" : {
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [ "model", "address" ],
+                  "type" : "object"
+                }, {
+                  "type" : "null"
+                } ]
+              }
+            },
+            "required" : [ "languageModel", "transcription", "embeddings", "singleSignOn", "directory", "email", "files", "notes", "encrypted" ],
+            "type" : "object"
+          },
           "smtpEnabled" : {
             "type" : "boolean"
           },
@@ -478,7 +676,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "version", "oidcEnabled", "smtpEnabled", "assetsBackend", "uploadLimitBytes", "metricsEnabled", "health", "aiServices" ],
+        "required" : [ "version", "oidcEnabled", "smtpEnabled", "assetsBackend", "uploadLimitBytes", "metricsEnabled", "health", "aiServices", "setup" ],
         "type" : "object"
       },
       "Invite" : {
