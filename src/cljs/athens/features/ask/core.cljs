@@ -8,7 +8,7 @@
   - `:stage`: `:working` until the server says something, then `:answered`, or `:failed`.
   - `:answer`: its `:text`, and the `:blocks` that the numbers in it are for, `[1]` for the
     first. Each block has its `:uid`, its `:string` and its `:page`, a title. The text is nil
-    when nothing in the notes fits.
+    when nothing in the notes fits. `:model` is the name of the model that wrote it.
   - `:further`: nil, `:working` while the model looks further for a fuller answer, `:done`,
     or `:failed`. The answer stays until the fuller one is there.
   - `:problem`: after a failure, what the server said about it, or nil.
@@ -89,11 +89,12 @@
 
 (rf/reg-event-db
   ::answered
-  (fn [db [_ id {:keys [text blocks]}]]
+  (fn [db [_ id {:keys [text blocks model]}]]
     (change db id (fn [{:keys [further] :as question}]
                     (cond-> (assoc question
                                    :stage  :answered
                                    :answer {:text   text
+                                            :model  model
                                             :blocks (mapv #(-> % (select-keys [:uid :string]) (assoc :page (:title (:page %)))) blocks)})
                       further (assoc :further :done))))))
 
@@ -111,7 +112,7 @@
     (let [{:keys [text stage answer further]} (::question db)]
       (when (and (= :answered stage) (:text answer) (not= :working further))
         {:db  (update db ::question #(-> % (dissoc :problem) (assoc :id id :further :working)))
-         :api (send! id {:question text :before (update answer :blocks (partial mapv :uid))})}))))
+         :api (send! id {:question text :before {:text (:text answer) :blocks (mapv :uid (:blocks answer))}})}))))
 
 
 (defn look-further!

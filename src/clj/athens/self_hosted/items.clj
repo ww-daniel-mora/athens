@@ -24,6 +24,12 @@
      (count (d/datoms db :avet :block/property-of e))))
 
 
+(defn link-count
+  "How many blocks link to the page or block with this entity id."
+  [db e]
+  (count (d/datoms db :avet :block/refs e)))
+
+
 (defn page
   "The page with this entity id."
   [db e]
@@ -32,7 +38,7 @@
            :title       title
            :created-at  (known-time create)
            :edited-at   (last-time edits)
-           :link-count  (count (d/datoms db :avet :block/refs e))
+           :link-count  (link-count db e)
            :child-count (held-count db e)}))
 
 

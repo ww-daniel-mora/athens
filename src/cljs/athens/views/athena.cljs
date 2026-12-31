@@ -367,7 +367,7 @@
 (defn- answer-el
   [{:keys [stage answer further problem]} on-ask on-stop]
   (let [{:keys [model host]} (session/who-answers)]
-    [:> AnswerCard {:model     model
+    [:> AnswerCard {:model     (or (:model answer) model)
                     :host      host
                     ;; During the pause it looks as if it had begun.
                     :stage     (name (or stage :working))

@@ -84,13 +84,12 @@
 
 
 (defn- pages-by-links
-  "The titles of the graph, those with the most links to them first, then the fullest.
+  "The titles of the main pages of the graph, those with the most links to them first.
   Without the pages that Athens makes: they are about Athens."
   [{:keys [look-up]}]
-  (->> (look-up "pages" {:limit 500})
+  (->> (look-up "pages" {:order "links" :limit 40})
        str
-       (re-seq #"(?m)^- (.+) \((\d+) on it, (\d+) link to it\)$")
-       (sort-by (fn [[_ _ on-it links]] [(- (parse-long links)) (- (parse-long on-it))]))
+       (re-seq #"(?m)^- (.+) \(\d+ on it, \d+ link to it\)$")
        (map second)
        (remove #(or (= "Welcome" %) (string/starts-with? % "athens/") (string/starts-with? % ":")))))
 

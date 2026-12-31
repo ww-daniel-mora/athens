@@ -77,7 +77,7 @@ Tokens of Athens work next to this. When an agent is refused, the log of Athens 
 
 | Tool | What it does | Needs a token that can write |
 |---|---|---|
-| `graphs` | lists the graphs that are open to the agent, and whether it can write there | |
+| `graphs` | lists the graphs that are open to the agent, whether it can write there, and the pages with the most links to them | |
 | `pages` | lists all pages, those with a text in the title, or those around a page | |
 | `find` | finds blocks by text, or by what they mean when Athens [has that](API.md#find-blocks-by-what-they-mean) | |
 | `read` | reads a page, up to 50 pages or a block as an outline, and a page also as it was before | |
