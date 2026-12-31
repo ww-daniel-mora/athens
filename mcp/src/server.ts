@@ -95,12 +95,14 @@ const checkDay = (title: string) => {
 
 const reads = { readOnlyHint: true, openWorldHint: false };
 
-/** A line with the pages of a graph that most links go to. Empty when there are none, or when that graph does not answer. */
+/** A line with the pages of a graph that most links go to. Empty when there are none, or when that
+ *  graph does not answer. Without the pages that Athens makes: they are about Athens. */
 const mainPages = async (graphs: Graphs, uid: string) => {
     try {
         const athens = await graphs.open(uid);
-        const titles = await part(undefined, athens.GET('/api/v1/pages', { params: { query: { order: 'links', limit: 20 } } }), '', found =>
-            found.filter(({ linkCount }) => linkCount > 0).map(({ title }) => title).join(' | '));
+        const titles = await part(undefined, athens.GET('/api/v1/pages', { params: { query: { order: 'links', limit: 40 } } }), '', found =>
+            found.filter(({ title, linkCount }) => linkCount > 0 && !/^(athens\/|:|Welcome$)/.test(title))
+                .slice(0, 20).map(({ title }) => title).join(' | '));
         const [line] = titles.split('\n\nThere is more.');
         return line ? `\n  Main pages: ${line}` : '';
     } catch (error) {
