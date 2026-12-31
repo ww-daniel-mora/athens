@@ -96,3 +96,38 @@
         (let [asked (atom nil)]
           (replied {:message {:content "a"}} asked conversation [tool] use)
           (is (= [[{:type "function" :function tool}] choice] ((juxt :tools :tool_choice) @asked))))))))
+
+
+(deftest a-model-that-is-particular-about-tools
+  (let [asked  (fn [refuses?]
+                 (let [bodies (atom [])
+                       server (http/run-server (fn [{:keys [body]}]
+                                                 (let [body (json/read-str (slurp body) :key-fn keyword)]
+                                                   (swap! bodies conj (select-keys body [:tool_choice :reasoning_effort]))
+                                                   (if-some [status (refuses? body)]
+                                                     {:status status :body "{}"}
+                                                     (answer "Yes"))))
+                                               {:port 0 :legacy-return-value? false :ip "127.0.0.1"})
+                       service (ai-service/service {:url (str "http://127.0.0.1:" (http/server-port server) "/v1") :model "writer"})]
+                   (try
+                     (fn [& arguments]
+                       (reset! bodies [])
+                       [(try (:text (apply language-model/reply! service conversation arguments))
+                             (catch clojure.lang.ExceptionInfo ex (:status (ex-data ex))))
+                        @bodies])
+                     (finally (future (Thread/sleep 5000) (http/server-stop! server))))))
+        tools  [{:name "read" :description "Reads" :parameters {:type "object"}}]]
+    (testing "gets the question again without reasoning, when it wants no tools with it"
+      (let [ask (asked #(when-not (:reasoning_effort %) 400))]
+        (is (= ["Yes" [{:tool_choice "auto"} {:tool_choice "auto" :reasoning_effort "none"}]] (ask tools :may)))))
+    (testing "gets the question again without the duty to use one, when it knows no such duty"
+      (let [ask (asked #(when (= "required" (:tool_choice %)) 400))]
+        (is (= ["Yes" {:tool_choice "auto"}] ((juxt first (comp last second)) (ask tools :must))))
+        (is (= ["Yes" [{:tool_choice "none"}]] (ask tools :never)) "and once when it takes the question")))
+    (testing "is not asked for ever, and not again for another refusal"
+      (is (= [400 3] (update ((asked (constantly 400)) tools :must) 1 count)))
+      (is (= [400 2] (update ((asked (constantly 400)) tools :may) 1 count)))
+      (is (= [401 1] (update ((asked (constantly 401)) tools :must) 1 count)))
+      (is (= [503 1] (update ((asked (constantly 503)) tools :must) 1 count))))
+    (testing "is asked once without tools"
+      (is (= [400 [{}]] ((asked (constantly 400))))))))

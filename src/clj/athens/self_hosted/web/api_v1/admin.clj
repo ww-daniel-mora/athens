@@ -190,16 +190,21 @@
         (or (expected-error-response ex) (throw ex))))))
 
 
-(defn- change-setup-handler
-  [store invitation-mailer config]
-  (fn [{:keys [actor] {wanted :body} :parameters}]
+(def ^:private services
+  "The services that can have more providers, by their name in the API."
+  {"languageModel" :language-model "transcription" :transcription})
+
+
+(defn- setup-handler
+  "Answers with the setup after a change. `(check body)` throws when it cannot be made, and
+  `(change! uid parameters)` makes it and returns all changes."
+  [store invitation-mailer config status check change!]
+  (fn [{:keys [actor parameters]}]
     (try
       (accounts/require-admin! store (:user/uid actor))
-      (setup/check! wanted)
-      (let [settings (:config config)]
-        {:status 200
-         :body   (->> (server-setup/change! store (:user/uid actor) (setup/configured settings invitation-mailer) wanted)
-                      (setup/describe settings (mailer/configured invitation-mailer)))})
+      (check (:body parameters))
+      {:status status
+       :body   (setup/describe (:config config) (mailer/configured invitation-mailer) (change! (:user/uid actor) parameters))}
       (catch ExceptionInfo ex
         (or (expected-error-response ex) (throw ex))))))
 
@@ -283,10 +288,40 @@
            :handler   (instance-status-handler store invitation-mailer datascript op-log config)}}]
 
    ["/instance/setup"
-    {:patch {:openapi     {:operationId "changeSetup"}
-             :tags        ["Server"]
-             :summary     "Change how this Athens is set up. For an admin"
-             :description "Counts at once, and wins over the configuration of the server. Null takes a change back. What you leave out stays as it is, but a key, a user name and a password go when the address changes, as they are for one address."
-             :parameters  {:body v1-schema/setup-body}
-             :responses   (merge {200 {:body v1-schema/setup}} (v1-schema/problems 403))
-             :handler     (change-setup-handler store invitation-mailer config)}}]])
+    {:tags ["Server"]}
+    [""
+     {:patch {:openapi     {:operationId "changeSetup"}
+              :summary     "Change how this Athens is set up. For an admin"
+              :description "Counts at once, and wins over the configuration of the server. Null takes a change back. What you leave out stays as it is, but a key, a user name and a password go when the address changes, as they are for one address."
+              :parameters  {:body v1-schema/setup-body}
+              :responses   (merge {200 {:body v1-schema/setup}} (v1-schema/problems 403 404))
+              :handler     (setup-handler store invitation-mailer config 200 setup/check!
+                                          (fn [uid {wanted :body}]
+                                            (server-setup/change! store uid (setup/configured (:config config) invitation-mailer) wanted)))}}]
+    ["/providers"
+     {:post {:openapi     {:operationId "addProvider"}
+             :summary     "Add a provider of a language model or of dictation, and use it. For an admin"
+             :description "Counts at once. The one that was in use stays, with its key, and `changeSetup` goes back to it."
+             :parameters  {:body v1-schema/provider-body}
+             :responses   (merge {201 {:body v1-schema/setup}} (v1-schema/problems 403))
+             :handler     (setup-handler store invitation-mailer config 201 setup/check-provider!
+                                         (fn [uid {{:keys [service] :as provider} :body}]
+                                           (server-setup/add-provider! store uid (services service) provider)))}}]
+    ["/providers/:uid"
+     {:parameters {:path v1-schema/uid-path}}
+     [""
+      {:patch  {:openapi     {:operationId "changeProvider"}
+                :summary     "Change a provider that an admin added. For an admin"
+                :description "What you leave out stays as it is, but the key goes when the address changes."
+                :parameters  {:body v1-schema/provider-change-body}
+                :responses   (merge {200 {:body v1-schema/setup}} (v1-schema/problems 403 404))
+                :handler     (setup-handler store invitation-mailer config 200 setup/check-provider!
+                                            (fn [uid {:keys [body path]}]
+                                              (server-setup/change-provider! store uid (:uid path) body)))}
+       :delete {:openapi     {:operationId "removeProvider"}
+                :summary     "Remove a provider that an admin added, with its key. For an admin"
+                :description "When it is in use, the one of the configuration is from now on."
+                :responses   (merge {200 {:body v1-schema/setup}} (v1-schema/problems 403 404))
+                :handler     (setup-handler store invitation-mailer config 200 identity
+                                            (fn [uid {:keys [path]}]
+                                              (server-setup/remove-provider! store uid (:uid path))))}}]]]])

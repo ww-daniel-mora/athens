@@ -55,17 +55,22 @@
               :token    nil}
  ;; The service that turns speech into text: any that speaks OpenAI's API, your own or
  ;; an outside one, which then hears what people dictate. Dictation is off without a :url,
- ;; like "http://whisper:8080/v1". The key can come from TRANSCRIPTION_API_KEY.
+ ;; like "http://whisper:8080/v1". The key can come from TRANSCRIPTION_API_KEY. :providers
+ ;; are the outside services that an administrator can choose from in Settings. Nothing goes
+ ;; to them until somebody adds one with a key.
  :transcription {:url        nil
                  :model      nil
                  :key        nil
-                 :timeout-ms 300000}
+                 :timeout-ms 300000
+                 :providers  [{:name "Groq" :url "https://api.groq.com/openai/v1" :model "whisper-large-v3-turbo"}
+                              {:name "OpenAI" :url "https://api.openai.com/v1" :model "gpt-transcribe"}]}
  ;; The language model: any that speaks OpenAI's API, your own or an outside one. Off
  ;; without a :url, like "http://llama:8080/v1". The key can come from LANGUAGE_MODEL_API_KEY.
  ;; :text-cleanup? sends it the texts that people clean up or summarize. :page-suggestions?
  ;; sends it every dictated text, to suggest new pages. :ask? sends it the questions that
  ;; people ask about their notes, with the blocks that fit. That also needs the address of
- ;; Athens' own MCP server at :mcp-url, like "http://athens-mcp:3020/mcp".
+ ;; Athens' own MCP server at :mcp-url, like "http://athens-mcp:3020/mcp". :providers are as
+ ;; for :transcription.
  :language-model {:url               nil
                   :model             nil
                   :key               nil
@@ -73,7 +78,10 @@
                   :text-cleanup?     true
                   :page-suggestions? false
                   :ask?              false
-                  :mcp-url           nil}
+                  :mcp-url           nil
+                  :providers         [{:name "Anthropic" :url "https://api.anthropic.com/v1" :model "claude-haiku-5-5"}
+                                      {:name "Google" :url "https://generativelanguage.googleapis.com/v1beta/openai" :model "gemini-3.8-flash"}
+                                      {:name "OpenAI" :url "https://api.openai.com/v1" :model "gpt-6-luna"}]}
  ;; Lets a directory that speaks SCIM 2.0, such as Okta or Microsoft Entra, say who has an
  ;; account and what groups there are, at /scim/v2. Off without a :token, which the directory
  ;; has to send. It can come from SCIM_TOKEN. Whoever has it can lock people out, so make a

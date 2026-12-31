@@ -1,0 +1,66 @@
+---
+title: Google
+description: Use Google as the language model of Athens.
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+[Google](https://ai.google.dev) offers the Gemini models. Athens uses the part of the Gemini API that is compatible with OpenAI's API,
+which Google calls a beta.
+
+:::caution
+Athens sends the texts that it works on to Google. See
+[what an outside provider gets](/athens/integration/language-model/introduction/#choose-a-provider).
+:::
+
+:::note
+This guide follows the documentation of Google. It has not been tested with a Google Account.
+:::
+
+## Before you begin
+
+You need a Google Account and an [API key](https://aistudio.google.com/api-keys) from Google AI Studio.
+
+Google can use what you send in the free tier to improve its products. In the paid tier, it doesn't. Choose the paid tier for
+private notes.
+
+## Add it in Athens
+
+<Steps>
+
+1. Open **Settings > Server > AI models** and select **Add provider** under **Language model**.
+
+2. Choose **Google**. Athens suggests `gemini-3.8-flash`.
+
+3. Enter your key and select **Add**. The card says **Answers** when Google accepts the key.
+
+</Steps>
+
+## Or set it with the Helm chart
+
+<Steps>
+
+1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY` first:
+
+   ```sh
+   kubectl --namespace athens create secret generic athens-language-model --from-literal=api-key="$KEY"
+   ```
+
+2. Set the address, the model, and the name of the secret:
+
+   ```yaml title="values.yaml"
+   languageModel:
+     url: https://generativelanguage.googleapis.com/v1beta/openai
+     model: gemini-3.8-flash
+     existingSecret: athens-language-model
+   ```
+
+3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
+
+</Steps>
+
+## See also
+
+- [OpenAI compatibility in the Gemini documentation](https://ai.google.dev/gemini-api/docs/openai)
+- [Billing for the Gemini API](https://ai.google.dev/gemini-api/docs/billing)
+- [Connect a language model](/athens/integration/language-model/introduction/)

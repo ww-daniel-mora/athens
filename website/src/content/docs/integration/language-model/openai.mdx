@@ -1,0 +1,68 @@
+---
+title: OpenAI
+description: Use OpenAI as the language model of Athens.
+---
+
+import { Steps } from '@astrojs/starlight/components'
+
+[OpenAI](https://openai.com) offers the GPT models.
+
+:::caution
+Athens sends the texts that it works on to OpenAI. See
+[what an outside provider gets](/athens/integration/language-model/introduction/#choose-a-provider).
+:::
+
+:::note
+This guide follows the documentation of OpenAI. It has not been tested with an OpenAI account.
+:::
+
+## Before you begin
+
+You need an OpenAI account and an [API key](https://platform.openai.com/api-keys). A ChatGPT subscription doesn't include one.
+
+## Add it in Athens
+
+<Steps>
+
+1. Open **Settings > Server > AI models** and select **Add provider** under **Language model**.
+
+2. Choose **OpenAI**. Athens suggests `gpt-6-luna`, which OpenAI makes for many small requests. For better answers at a higher
+   price, enter `gpt-6.2-sol`.
+
+3. Enter your key and select **Add**. The card says **Answers** when OpenAI accepts the key.
+
+</Steps>
+
+## Or set it with the Helm chart
+
+<Steps>
+
+1. Store the API key in a secret. Replace `$KEY` with your key, or set the shell variable `KEY` first:
+
+   ```sh
+   kubectl --namespace athens create secret generic athens-language-model --from-literal=api-key="$KEY"
+   ```
+
+2. Set the address, the model, and the name of the secret:
+
+   ```yaml title="values.yaml"
+   languageModel:
+     url: https://api.openai.com/v1
+     model: gpt-6-luna
+     existingSecret: athens-language-model
+   ```
+
+3. [Upgrade the release](/athens/get-started/kubernetes/#change-the-configuration) with this file.
+
+</Steps>
+
+## Limits
+
+When you select **Look further** under an answer, the model uses tools to search your notes. On the API that Athens uses, newer
+OpenAI models only use tools when they don't reason first, so Athens turns the reasoning off for that. `gpt-6.1-sol` can't
+turn it off, so **Look further** doesn't work with it.
+
+## See also
+
+- [Models in the OpenAI documentation](https://developers.openai.com/api/docs/models)
+- [Connect a language model](/athens/integration/language-model/introduction/)
