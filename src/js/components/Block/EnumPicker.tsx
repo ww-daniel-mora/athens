@@ -25,9 +25,10 @@ export const EnumPicker = (props: EnumPickerProps) => {
   const labelOf = (option: string) => labels?.[option] ?? option;
   const valueLabel = labelOf(value ?? '');
   const [inputValue, setInputValue] = React.useState(valueLabel);
-  // What the user typed since the list opened. Not the same as inputValue,
-  // which starts as the current value: filtering by that would open the list
-  // with every other option hidden.
+  // What the user typed since the list opened. It lasts until the next opening: a list
+  // that shows every option while it closes covers what is being pressed.
+  // Not the same as inputValue, which starts as the current value: filtering by that
+  // would open the list with every other option hidden.
   const [typed, setTyped] = React.useState('');
   const inputRef = React.useRef<HTMLInputElement>(null);
 
@@ -77,7 +78,7 @@ export const EnumPicker = (props: EnumPickerProps) => {
       setTyped(details.reason === 'input-change' ? details.inputValue : '');
     },
     onOpenChange: (details) => {
-      if (!details.open) setTyped('');
+      if (details.open && details.reason !== 'input-change') setTyped('');
     },
     onValueChange: (details) => {
       const selected = details.value[0];

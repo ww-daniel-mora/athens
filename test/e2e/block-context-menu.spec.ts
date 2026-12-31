@@ -69,7 +69,8 @@ test.describe("no blocks selected", () => {
   });
 
   test('clicking out of the context menu onto the surrounding page closes context menu', async ({ page }) => {
-    await page.click('.node-page');
+    // Over the title: on a phone the menu covers the middle of the page.
+    await page.locator('.node-page').click({ position: { x: 4, y: 4 } });
     await expect(page.locator(copySelector)).not.toBeVisible();
   });
 
