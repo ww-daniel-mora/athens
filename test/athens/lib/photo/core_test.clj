@@ -93,4 +93,5 @@
           at   (first (filter #(= [-1 -64] [(aget ^bytes file %) (aget ^bytes file (inc %))]) (range (dec (alength ^bytes file)))))
           says (fn [high wide] (let [b (aclone ^bytes file)] (.. (ByteBuffer/wrap b) (position (int (+ at 5))) (putShort (unchecked-short high)) (putShort (unchecked-short wide))) b))]
       (is (some? (photo/small (says 300 300))))
-      (is (nil? (photo/small (says 60000 60000)))))))
+      (is (some? (photo/small (says 300 600))) "Java shows what there is of it")
+      (is (nil? (photo/small (says 7100 7100)))))))
