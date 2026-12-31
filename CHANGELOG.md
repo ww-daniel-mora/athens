@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.67 (2026-12-31)
+
+### Feat
+
+- **navigation**: the first row of the menu switches graphs (#94)
+
 ## v3.0.0-beta.66 (2026-12-31)
 
 ### Feat
