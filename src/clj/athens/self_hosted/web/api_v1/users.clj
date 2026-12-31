@@ -6,6 +6,7 @@
     [athens.features.accounts.core            :as accounts]
     [athens.features.graph-access.core        :as graph-access]
     [athens.features.membership.core          :as membership]
+    [athens.lib.problem.core                  :as problem]
     [athens.self-hosted.clients               :as clients]
     [athens.self-hosted.web.api-v1.actor      :as actor]
     [athens.self-hosted.web.api-v1.collection :as collection]
@@ -13,7 +14,9 @@
     [athens.self-hosted.web.errors            :as errors])
   (:import
     (clojure.lang
-      ExceptionInfo)))
+      ExceptionInfo)
+    (java.io
+      ByteArrayInputStream)))
 
 
 (defn- list-directory-handler
@@ -25,6 +28,21 @@
                           :position        position
                           :position-schema [:tuple :string :string]
                           :fetch           (collection/sorted position (graph-access/people store graph (:user/uid actor)))}))))
+
+
+(defn- photo-handler
+  "Only of someone in the graph. The address of a photo never shows another one."
+  [store graph]
+  (fn [{:keys [parameters]}]
+    (let [{:keys [uid photo]} (:path parameters)]
+      (if-some [jpeg (when (graph-access/in? store graph uid)
+                       (accounts/photo store uid photo))]
+        {:status  200
+         :headers {"Content-Type"   "image/jpeg"
+                   "Cache-Control"  "private, max-age=31536000, immutable"
+                   "Content-Length" (str (alength ^bytes jpeg))}
+         :body    (ByteArrayInputStream. jpeg)}
+        (problem/not-found "There is no such photo.")))))
 
 
 (defn- update-account-handler
@@ -67,6 +85,15 @@
            :parameters {:query collection/query}
            :responses  {200 {:body (collection/of v1-schema/directory-entry)}}
            :handler    (list-directory-handler store graph)}}]
+   ["/:uid/photos/:photo"
+    {:get {:access :read
+           :openapi    {:operationId "getUserPhoto"
+                        :responses   {200 {:description "The photo."
+                                           :content     {"image/jpeg" {:schema {:type "string" :format "binary"}}}}}}
+           :summary    "The photo of someone in the graph"
+           :parameters {:path v1-schema/photo-path}
+           :responses  (v1-schema/problems 404)
+           :handler    (photo-handler store graph)}}]
    ["/:uid"
     (merge actor/session-only actor/of-account
            {:patch  {:openapi     {:operationId "updateUser"}

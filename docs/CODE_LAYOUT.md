@@ -96,6 +96,7 @@ exists. For the others, the last column says where that code is.
 | `src/clj/athens/lib/language_model/` | a library: letting a language model work on a text, or answer with tools | in place |
 | `src/clj/athens/lib/mcp_client/` | a library: using the tools of an MCP server | in place |
 | `src/clj/athens/lib/encryption/` | a library: encrypting bytes before they are on a disk | in place |
+| `src/clj/athens/lib/photo/` | a library: a small upright copy of a photo, without its metadata | in place |
 | `src/clj/athens/lib/ldap/` | a library: reading the people and groups of an LDAP directory | in place |
 | `src/clj/athens/lib/oidc/` | a library: asking a single sign-on provider who signed in and what a token allows | in place |
 | `src/clj/athens/lib/scim/` | a library: answering a directory that keeps people and groups up to date with SCIM | in place |

@@ -33,6 +33,11 @@ to Athens at all until then.
 - Everything is read each time, and compared. Someone who is not there any more is taken away, not
   deleted, because Athens cannot tell a person who left from a filter that is wrong.
 - A directory that cannot be read completely changes nothing, and neither does one without people.
+- The photo of a person comes along, from `jpegPhoto` (RFC 2798). Athens keeps a small copy with the
+  account, made with [Thumbnailator](https://github.com/coobird/thumbnailator) (MIT) in `lib/photo`.
+  A photo from a phone can hold the place where it was taken, and the copy has none of that. It is
+  handed out only in graphs that the person is in, at an address that names its content, so a browser
+  asks for it once.
 - An administrator can take someone away in Athens, for when it cannot wait. That holds while the
   directory goes on having them.
 

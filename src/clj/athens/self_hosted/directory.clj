@@ -2,6 +2,7 @@
   "Tells the open clients who is in their graph."
   (:require
     [athens.common-events                 :as common-events]
+    [athens.features.accounts.core        :as accounts]
     [athens.features.graph-access.core    :as graph-access]
     [athens.features.provider-groups.core :as provider-groups]
     [athens.self-hosted.clients           :as clients]
@@ -23,6 +24,19 @@
     (show! uid (graph-access/people store uid new-user-uid))))
 
 
+(defn show-photos!
+  "Shows the new photos of these accounts to everyone who has a graph open that one of them is
+  in, once for each graph. Someone whose account was taken away is in none."
+  [store user-uids]
+  (let [graph-of (into {}
+                       (for [uid              user-uids
+                             :when            (accounts/active store uid)
+                             {graph :graph/uid} (graph-access/mine store uid)]
+                         [graph uid]))]
+    (doseq [[graph uid] graph-of]
+      (show! graph (graph-access/people store graph uid)))))
+
+
 (defn moved!
   "Tells everyone in a graph who is in it now, when that is not who was in it before. Whoever
   is no longer in it has the graph closed at once, as an open connection would go on
@@ -31,7 +45,7 @@
   (when (not= (set (map :user/uid before)) (set (map :user/uid now)))
     (run! #(clients/disconnect-user! % graph)
           (set/difference (set (map :user/uid before)) (set (map :user/uid now))))
-    (show! graph (mapv #(select-keys % [:user/uid :user/display-name]) now))))
+    (show! graph (mapv #(select-keys % [:user/uid :user/display-name :user/photo]) now))))
 
 
 (defn remember-groups!

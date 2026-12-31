@@ -1,6 +1,8 @@
 -- :name people-of-graph :? :*
-SELECT user_uid, display_name, members.role
-FROM accounts JOIN current_graph_members AS members USING (user_uid)
+SELECT user_uid, display_name, members.role, photo_id
+FROM accounts
+JOIN current_graph_members AS members USING (user_uid)
+LEFT JOIN account_photos USING (user_uid)
 WHERE graph_uid = :graph_uid
   AND status = 'active'
 ORDER BY display_name, user_uid;
