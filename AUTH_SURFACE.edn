@@ -107,6 +107,8 @@
   :justification "Creates a Personal Access Token for the caller's own SecureStore account - with the session cookie only (docs/adr/0017), scoped to the caller's own :user/uid, never another account's. The raw token value is returned exactly once, matching /api/tokens' existing contract - see web/api_v1/tokens.clj."}
  {:method :get  :path "/api/v1/tokens"                     :auth :dual-auth
   :justification "Lists only the caller's own tokens (prefix/display-name/status, never the hash or a raw value) - ownership is scoped in the SQL predicate of api-tokens/mine, not a check-then-act filter."}
+ {:method :get  :path "/api/v1/agents"                     :auth :dual-auth
+  :justification "Lists only the agents that used Athens for the caller - ownership is scoped in the SQL predicate of connected-agents/mine. With the session cookie only, so that one agent does not learn of another."}
  {:method :delete :path "/api/v1/tokens/:uid"              :auth :dual-auth
   :justification "Revokes one of the caller's own tokens - api-tokens/revoke! scopes the mutation to the caller's :user/uid in the SQL predicate itself, so a foreign :uid is refused with :not-found (404), not a 403 that would confirm the uid exists."}
 

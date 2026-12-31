@@ -1,6 +1,7 @@
 (ns ^:no-doc athens.features.my-tokens.view
   "The card of your API tokens in Settings."
   (:require
+    ["/timeAgo.js" :refer [timeAgo]]
     ["@chakra-ui/react" :refer [Box Button Flex Input NativeSelectField
                                 NativeSelectIndicator NativeSelectRoot Text]]
     [athens.features.my-tokens.impl.events :as events]
@@ -15,12 +16,13 @@
 
 
 (defn- token-row
-  [{:token/keys [uid prefix display-name access status]}]
+  [{:token/keys [uid prefix display-name access status last-used-at]}]
   [:> Flex {:key uid :gap 2 :align "center" :py 1 :wrap "wrap"}
    [:> Text {:flex "1 1 8rem" :minWidth "6rem" :truncate true} (or display-name prefix)]
    [:> Text {:flexShrink 0 :truncate true :color "foreground.secondary" :fontFamily "mono"} prefix]
    [:> Text {:flexShrink 0 :color "foreground.secondary"} (access-names access)]
    [:> Text {:flexShrink 0 :color "foreground.secondary"} (name status)]
+   [:> Text {:flexShrink 0 :color "foreground.secondary"} (if last-used-at (str "Last used: " (timeAgo last-used-at)) "Never used")]
    (when-not (= status :revoked)
      [:> Button {:size "sm" :flexShrink 0 :onClick #(dispatch [::events/revoke uid])} "Revoke"])])
 

@@ -62,7 +62,9 @@
 
 
 (deftest a-token-of-the-provider-says-who-and-what
-  (is (= {:issuer "https://idp.example.com" :subject "ann" :access :read} (accessed (token {}))))
+  (is (= {:issuer "https://idp.example.com" :subject "ann" :access :read :client ""} (accessed (token {}))))
+  (testing "with the program that has it, however the provider writes that"
+    (is (= ["app" "app" "app"] (map #(:client (accessed (token %))) [{"client_id" "app"} {"azp" "app"} {"client_id" "app" "azp" "other"}]))))
   (testing "however the provider writes the scopes"
     (doseq [[access changes] {:write {"scope" "openid read write"}
                               :read  {"scope" nil "scp" ["openid" "read"]}}]

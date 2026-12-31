@@ -185,8 +185,8 @@
       [{:id "you" :title "You"
         :sections [{:id :profile :title "Profile" :icon PersonIcon :note (presence/my-name) :content (:profile cards)
                     :settings ["Your name" "Your color" "Email" "Role" "Single sign-on" "Log out"]}
-                   {:id :agents :title "AI agents" :icon RobotIcon :content [(:agents cards) (:tokens cards)]
-                    :settings ["What your agents may do" "Tokens" "API access"]}]}
+                   {:id :agents :title "AI agents" :icon RobotIcon :content [(:connected-agents cards) (:agents cards) (:tokens cards)]
+                    :settings ["Connected agents" "What your agents may do" "Tokens" "API access"]}]}
        {:id "device" :title "This device"
         :sections [{:id :look :title "Look" :icon PaletteIcon :content look
                     :settings (into ["Dark mode" "Theme"] (map :name) (themes/themes))}
@@ -223,8 +223,8 @@
 
 (defn page
   "Draws Settings, a list of sections beside the one that shows. `cards` holds what features
-  draw, which the page frame gives: `:profile`, `:tokens`, `:agents`, `:graph`, `:people`,
-  `:members`, `:graphs`, `:parts`, `:models`, `:sign-in`, `:storage` and `:status`. Those
+  draw, which the page frame gives: `:profile`, `:connected-agents`, `:agents`, `:tokens`,
+  `:graph`, `:people`, `:members`, `:graphs`, `:parts`, `:models`, `:sign-in`, `:storage` and `:status`. Those
   from `:members` on are there for an admin only, and `:graph` and `:people` while a graph
   is open."
   [_]

@@ -8,7 +8,9 @@
     [next.jdbc                                    :as jdbc])
   (:import
     (clojure.lang
-      ExceptionInfo)))
+      ExceptionInfo)
+    (java.time
+      Instant)))
 
 
 (defn- refused
@@ -37,7 +39,7 @@
     (fn [store]
       (testing "returns it with the token itself"
         (let [token (api-tokens/make! store "ann" {:display-name " Automation " :access :read})]
-          (is (= {:token/display-name "Automation" :token/access :read :token/status :active :token/revoked-at nil}
+          (is (= {:token/display-name "Automation" :token/access :read :token/status :active :token/revoked-at nil :token/last-used-at nil}
                  (dissoc token :token/uid :token/prefix :token/created-at :token/value)))
           (is (= (subs (:token/value token) 0 20) (:token/prefix token)))
           (testing "and no other answer holds it"
@@ -77,7 +79,7 @@
             (is (= [:active :revoked :active] (map :token/status mine)))
             (is (= [false true false] (map (comp some? :token/revoked-at) mine)))
             (is (= #{:token/uid :token/prefix :token/display-name :token/access :token/status
-                     :token/created-at :token/revoked-at}
+                     :token/created-at :token/revoked-at :token/last-used-at}
                    (set (keys (first mine))))))))
       (testing "are refused to an account that was taken away"
         (remove! store "ann")
@@ -131,6 +133,18 @@
           (is (= (assoc (accounts/active store "ann") :token/access :read)
                  (api-tokens/account-of store read)))
           (is (= :write (:token/access (api-tokens/account-of store write)))))
+        (testing "notes when the token was used, and not for the others"
+          (let [other (:token/uid (api-tokens/make! store "ann" {:access :read}))
+                used  (into {} (map (juxt :token/uid :token/last-used-at)) (api-tokens/mine store "ann"))]
+            (is (= [other] (keys (filter (comp nil? val) used))))
+            (is (every? #(< (abs (- (System/currentTimeMillis) (.toEpochMilli (Instant/parse %)))) 60000) (vals (dissoc used other))))
+            (testing "to the minute, so that not every request writes"
+              (api-tokens/account-of store read)
+              (is (= used (into {} (map (juxt :token/uid :token/last-used-at)) (api-tokens/mine store "ann")))))
+            (testing "again after a minute"
+              (jdbc/execute! (:datasource store) ["UPDATE api_tokens SET last_used_at = '2026-01-31T12:00:00Z'"])
+              (api-tokens/account-of store read)
+              (is (= 1 (count (remove #{"2026-01-31T12:00:00Z"} (map :token/last-used-at (api-tokens/mine store "ann")))))))))
         (testing "is nil for what is no token"
           (doseq [token [nil "" "  " 7 "athens_pat_nothing" (subs read 0 20) (str read "x")]]
             (is (nil? (api-tokens/account-of store token)) (pr-str token))))

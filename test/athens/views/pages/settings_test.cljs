@@ -14,7 +14,7 @@
 (def ^:private cards
   (into {}
         (map (fn [k] [k (fn [] [:p (str "card " (name k))])]))
-        [:profile :tokens :agents :graph :people :members :graphs :parts :models :sign-in :storage :status]))
+        [:profile :tokens :connected-agents :agents :graph :people :members :graphs :parts :models :sign-in :storage :status]))
 
 
 (def ^:private book
@@ -61,8 +61,8 @@
                           (rf/dispatch [:settings/show-section :agents])
                           (-> (stage/tick)
                               (.then (fn []
-                                       (testing "can have two cards"
-                                         (is (= ["AI agents" "card agents" "card tokens"]
+                                       (testing "can have several cards"
+                                         (is (= ["AI agents" "card connected-agents" "card agents" "card tokens"]
                                                 (filterv #(not (re-find #"token that" %)) (shown)))))
                                        (rf/dispatch [:settings/show-section :people])
                                        (stage/tick)))

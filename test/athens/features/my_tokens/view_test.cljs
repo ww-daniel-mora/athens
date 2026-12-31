@@ -7,7 +7,7 @@
 
 
 (def ^:private tokens
-  [{:token/uid "t-1" :token/prefix "ath_aaa" :token/display-name "Backup" :token/access :read :token/status :active}
+  [{:token/uid "t-1" :token/prefix "ath_aaa" :token/display-name "Backup" :token/access :read :token/status :active :token/last-used-at "2020-01-31T12:00:00Z"}
    {:token/uid "t-2" :token/prefix "ath_bbb" :token/access :write :token/status :revoked}])
 
 
@@ -28,8 +28,8 @@
                      (.then (fn []
                               (testing "says how many there are, and shows each"
                                 (is (re-find #"2 tokens" (stage/text el)))
-                                (is (re-find #"Backupath_aaareadactive" (stage/text el)))
-                                (is (re-find #"ath_bbbath_bbbread and writerevoked" (stage/text el))))
+                                (is (re-find #"Backupath_aaareadactiveLast used: 31. January 2020" (stage/text el)))
+                                (is (re-find #"ath_bbbath_bbbread and writerevokedNever used" (stage/text el))))
                               (testing "offers to revoke a token that is not revoked"
                                 (is (= 1 (count (stage/named el "button" "Revoke")))))
                               (reset! stage/asked [])

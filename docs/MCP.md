@@ -73,6 +73,21 @@ internet.
 The provider asks you to agree, and shows whether the agent wants to read or to write.
 Tokens of Athens work next to this. When an agent is refused, the log of Athens says why. [OIDC design](OIDC_DESIGN.md) says what Athens checks.
 
+## See and disconnect an agent
+
+**Settings > AI agents** shows the agents that you let in through the provider, and when each last used Athens. An
+agent that stays away for 30 days leaves the list. Athens doesn't learn when you disconnect an agent, so
+one can stay in the list for a while. For a token, the list of tokens shows when it was last used.
+
+To disconnect an agent:
+
+- **An agent with a token of Athens:** revoke the token in **Settings > AI agents**. It stops at once.
+- **An agent that you let in through the provider:** disconnect Athens in the agent, for example under the connectors in the
+  settings of Claude. If your provider lists connected apps, end the access there too. Access that is taken back ends when
+  the current access token does, often after an hour.
+
+To keep every agent out of a graph right now, choose **Nothing** for the graph in **Settings > AI agents**.
+
 ## Tools
 
 | Tool | What it does | Needs a token that can write |

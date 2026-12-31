@@ -189,7 +189,7 @@
   (helpers/insert-account! *secure-store*
                            {:uid "ann-uid" :email "ann@example.com" :display-name "Ann" :role :member})
   (accounts/connect! *secure-store* "ann-uid" {:issuer "https://idp.example.com" :subject "ann"})
-  (let [read   (fn [token] (when (= "good" token) {:issuer "https://idp.example.com" :subject "ann" :access :read}))
+  (let [read   (fn [token] (when (= "good" token) {:issuer "https://idp.example.com" :subject "ann" :access :read :client "agent"}))
         server (test-webserver {:enabled? false :port 0 :token nil} 18395 {:oidc {:read-access-token read}})
         status (fn [token] (:status (get-request 18395 "/api/v1/whoami" {"Authorization" (str "Bearer " token)})))]
     (try

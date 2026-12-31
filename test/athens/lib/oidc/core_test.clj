@@ -210,7 +210,7 @@
     (fn [{:keys [provider address]}]
       (let [accessed #(oidc/read-access-token provider %)]
         (testing "says who it is for and what it allows"
-          (is (= {:issuer address :subject "ann" :access :read} (accessed (token address {})))))
+          (is (= {:issuer address :subject "ann" :access :read :client ""} (accessed (token address {})))))
         (testing "however the provider writes the scopes"
           (doseq [[access changes] {:write {"scope" "openid read write"}
                                     :read  {"scope" nil "scp" ["openid" "read"]}}]

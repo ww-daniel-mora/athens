@@ -72,6 +72,13 @@
       :else                      #{})))
 
 
+(defn- client
+  "The standard has the id of the program in `client_id`. Some providers have it in `azp`.
+  An empty text when it is in neither."
+  [^JWTClaimsSet claims]
+  (str (or (.getClaim claims "client_id") (.getClaim claims "azp"))))
+
+
 (defn- refused
   "Says in the log why, since whoever sent the token only learns that it is not valid."
   [^Exception ex]
@@ -80,7 +87,8 @@
 
 (defn reader
   "A function that takes a token from `parse` and returns the `:issuer` and `:subject` that it is for,
-  with what it allows as `:access`, which is `:read` or `:write`. It returns nil for a
+  with what it allows as `:access`, which is `:read` or `:write`, and the program that has it as
+  `:client`. It returns nil for a
   token that is not valid, that is for something other than `resource`, or that allows
   neither. It throws `:oidc/unanswered` when the keys of the provider cannot be read."
   [{:keys [issuer] :as oidc-config} public-keys]
@@ -96,7 +104,7 @@
               allowed (scopes claims)]
           (reset! silent? false)
           (when-some [access (cond (allowed "write") :write (allowed "read") :read)]
-            {:issuer issuer :subject (.getSubject claims) :access access}))
+            {:issuer issuer :subject (.getSubject claims) :access access :client (client claims)}))
         ;; The keys are not asked for again so soon: because the provider was silent, or
         ;; after too many tokens with a key that it does not have.
         (catch RateLimitReachedException ex
