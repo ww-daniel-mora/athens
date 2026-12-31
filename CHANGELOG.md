@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.69 (2026-12-31)
+
+### Fix
+
+- **settings**: leave the name of the group out of a section (#97)
+
 ## v3.0.0-beta.68 (2026-12-31)
 
 ### Feat
