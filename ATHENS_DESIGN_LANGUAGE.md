@@ -81,7 +81,8 @@ The website has a page on building a theme.
 
 - **One door.** One button opens one menu, and it has the name of the open graph on it.
   What is not writing is in that menu, once: the graph, its shortcuts and tasks, its
-  places, the other graphs, Settings, Dark mode and Help.
+  places, Settings, Dark mode and Help. The graph is the first row, and pressing it shows
+  all graphs, to go to another one or to make one. No other place in the menu has graphs.
 - **What belongs to the page hangs on the page.** Its menu is beside its title, and in
   the line at the top once the title is scrolled away. It has the same entries in both.
 - **It opens at the button that was pressed.** On a phone the menu and the notifications are

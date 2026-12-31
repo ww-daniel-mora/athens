@@ -1,14 +1,14 @@
 import preview from '../../../../.storybook/preview';
 import * as React from 'react';
 import { Box, Button } from '@chakra-ui/react';
-import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
+import { expect, fn, screen, userEvent, waitFor, within } from 'storybook/test';
 import { AllPagesIcon, GraphIcon } from '@/Icons/Icons';
 import { LayoutContext } from '@/Layout/useLayoutState';
 import { PhotosProvider } from '@/utils/SimpleAvatar';
 import { Door } from './Door';
 import { DoorMenu } from './DoorMenu';
 import { MainMenu, MainMenuProps } from './MainMenu';
-import { Graph } from './MenuFoot';
+import { Graph } from './GraphSwitcher';
 import { MenuList } from './MenuList';
 import { PeopleOnPage } from './PeopleOnPage';
 
@@ -92,7 +92,10 @@ export const SomeGraphsAndPeople = meta.story({
     await expect(canvas.getByTestId('graph-row')).toHaveTextContent('4 people, Priya and Sam are here');
     await userEvent.click(canvas.getByRole('button', { name: 'Sam is on Hiring' }));
     await expect(onPressPerson).toHaveBeenCalledWith('s');
-    await userEvent.click(canvas.getByRole('button', { name: /Diary/ }));
+    await userEvent.click(canvas.getByRole('button', { name: /^Graph: Elm Street Garden/ }));
+    const graphs = within(await screen.findByRole('menu', { name: 'Graphs' }));
+    await expect(graphs.getByRole('menuitem', { name: /Elm Street Garden/ })).toHaveAttribute('aria-current', 'true');
+    await userEvent.click(graphs.getByRole('menuitem', { name: /Diary/ }));
     await expect(onOpenGraph).toHaveBeenCalledWith('/g/b/');
   },
 });
@@ -113,8 +116,10 @@ export const WithPhotos = meta.story({
 export const ManyGraphs = meta.story({
   render: () => sheet('24rem', { graphs: [garden, ...others, ...many] }),
   play: async ({ canvas }) => {
-    await expect(canvas.getByRole('button', { name: 'New graph' })).toBeVisible();
-    await expect(canvas.queryByText('Only you')).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: /^Graph: / }));
+    const graphs = within(await screen.findByRole('menu', { name: 'Graphs' }));
+    await waitFor(() => expect(graphs.getByRole('menuitem', { name: 'New graph' })).toBeVisible());
+    await expect(graphs.getAllByRole('menuitem')).toHaveLength(9);
   },
 });
 
@@ -137,7 +142,6 @@ export const AtItsDoor = meta.story({
     </LayoutContext.Provider>
   ),
   play: async ({ canvas }) => {
-    const screen = within(document.body);
     const door = canvas.getByRole('button', { name: 'Menu, Elm Street Garden' });
     await userEvent.click(door);
     await waitFor(() => expect(screen.getByRole('button', { name: 'All Pages' })).toBeVisible());

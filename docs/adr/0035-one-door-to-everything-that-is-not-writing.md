@@ -23,6 +23,9 @@ and the person a menu each. Their designers looked for faults in each other's de
   where you are. On a phone it is at the right end of the bar at the bottom.
 - Whatever is not writing is in that menu, once. Only what belongs to the page is on the page: its menu,
   who is on it, and what is kept open beside it.
+- The first row of the menu is the open graph, and pressing it shows all graphs, with **New graph** last.
+  At first the other graphs were tiles at the foot of the menu. There they looked like places of the open
+  graph, and many of them had no room for their names.
 - A menu opens at the button that was pressed. The bar of a phone stays in use under its sheet. The sheet
   is one thing that shows the menu or the notifications, so two can never be open.
 - Settings has one way in, and opens at its list. Its close button is at the same place at every depth,

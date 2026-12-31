@@ -385,8 +385,8 @@ const slotRecipes = {
   }),
   menu: defineSlotRecipe({
     base: {
+      // No zIndex: Chakra puts a menu over whatever holds its button, such as a sheet.
       content: {
-        zIndex: 3,
         overflow: 'hidden',
         p: 0,
         bg: 'background.vibrancy',

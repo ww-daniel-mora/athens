@@ -118,7 +118,7 @@ test.describe('on a narrow screen', () => {
             await stopEditing(page);
             await door(page).tap();
             const sheet = menu(page);
-            for (const name of ['Graph view', 'All Pages', 'New graph', 'Settings', 'Dark mode', 'Help']) {
+            for (const name of [/^Graph: /, 'Graph view', 'All Pages', 'Settings', 'Dark mode', 'Help']) {
                 await expect(sheet.getByRole('button', { name, exact: true })).toHaveCount(1);
             }
             // The bar has these.

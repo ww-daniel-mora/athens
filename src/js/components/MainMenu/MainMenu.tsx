@@ -1,19 +1,20 @@
 import * as React from 'react';
 import { Box, Flex } from '@chakra-ui/react';
-import { GraphRow, GraphRowProps } from './GraphRow';
+import { GraphSwitcher, GraphSwitcherProps } from './GraphSwitcher';
 import { MenuFoot, MenuFootProps } from './MenuFoot';
 
-export interface MainMenuProps extends MenuFootProps, Omit<GraphRowProps, 'name' | 'color' | 'people'> {
+export interface MainMenuProps extends MenuFootProps, GraphSwitcherProps {
   /** The lists that grow, such as the shortcuts. They scroll, and the rest stays. */
   lists?: React.ReactNode;
 }
 
 /**
- * All that is not writing, once: the open graph, its lists, its places, the other graphs, and what is about Athens.
+ * All that is not writing, once: the open graph, from which one goes to the others, its lists, its places, and what is about
+ * Athens.
  * What stays the same is lowest, by the thumb. It knows nothing of where it opens.
  */
-export const MainMenu = ({ lists, others, me, isOffline, onPressPerson, onCopyLink, ...foot }: MainMenuProps) => {
-  const here = foot.graphs.find(graph => graph['here?']);
+export const MainMenu = (props: MainMenuProps) => {
+  const { lists, graphs, others, me, isOffline, onOpenGraph, onNewGraph, onPressPerson, onCopyLink, ...foot } = props;
   return (
     <Flex
       direction="column"
@@ -26,20 +27,18 @@ export const MainMenu = ({ lists, others, me, isOffline, onPressPerson, onCopyLi
       paddingInline={3}
       paddingBottom={3}
     >
-      {here && (
-        <Box paddingInlineStart={2} flexShrink={0}>
-          <GraphRow
-            name={here.name}
-            color={here.color}
-            people={here.people}
-            others={others}
-            me={me}
-            isOffline={isOffline}
-            onPressPerson={onPressPerson}
-            onCopyLink={onCopyLink}
-          />
-        </Box>
-      )}
+      <Flex flexShrink={0}>
+        <GraphSwitcher
+          graphs={graphs}
+          others={others}
+          me={me}
+          isOffline={isOffline}
+          onOpenGraph={onOpenGraph}
+          onNewGraph={onNewGraph}
+          onPressPerson={onPressPerson}
+          onCopyLink={onCopyLink}
+        />
+      </Flex>
       <Lists isWide={foot.isWide}>{lists}</Lists>
       <MenuFoot {...foot} />
     </Flex>

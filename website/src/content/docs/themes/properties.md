@@ -187,8 +187,8 @@ The places are:
 With `below`, the linked and unlinked references are under the page. With `beside` they are at the right of it, as in an open book, where there is room for both.
 
 While any part is at the left, the parts with `menu` are there too, and the menu stands open: the name of the graph is
-over it, and the other graphs, **Settings**, **Dark mode**, and **Help** are at its foot. The name of the graph alone does
-not make a left menu. Athens skips `--athens-place-account`, which older themes have.
+over it and opens the list of your graphs, and **Settings**, **Dark mode**, and **Help** are at its foot. The name of the
+graph alone does not make a left menu. Athens skips `--athens-place-account`, which older themes have.
 
 | Property | What it sets | Value |
 |---|---|---|
