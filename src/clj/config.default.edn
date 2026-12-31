@@ -86,7 +86,8 @@
  ;; ldaps://ldap.example.com. Not together with :scim. Athens never writes to the directory.
  ;; The :password of :bind-dn can come from LDAP_PASSWORD. Everyone whom :people-filter finds
  ;; below :base-dn gets an account. :id-attribute has the id of a person or group, which stays
- ;; the same when they get another name.
+ ;; the same when they get another name. :photo-attribute has their picture, and with nil
+ ;; nobody has one.
  :ldap       {:url           nil
               :bind-dn       nil
               :password      nil
@@ -94,6 +95,7 @@
               :people-filter "(objectClass=person)"
               :group-filter  "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
               :id-attribute  "entryUUID"
+              :photo-attribute "jpegPhoto"
               :minutes       5}
  :in-memory? false
  ;; :nrepl      {:port 8877}

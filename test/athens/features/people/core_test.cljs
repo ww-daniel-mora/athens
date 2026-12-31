@@ -130,6 +130,28 @@
                     #(swap! rf-db/app-db assoc :users/directory [(assoc ada :user/display-name "Ada King")])])))))
 
 
+(deftest the-photos-of-people
+  (let [with-photo #(assoc % :user/photo %2)
+        address    #(str "/api/v1/users/" % "/photos/" %2)]
+    (testing "are addresses by name, of those who have one"
+      (is (= {"Ada Lovelace" (address "3f9c1a20-ada" "p1")}
+             (people/photos (state ada [(with-photo ada "p1") grace]))))
+      (is (= {} (people/photos (state ada [ada grace]))))
+      (is (= {} (people/photos {}))))
+    (testing "leave out a name that two accounts have"
+      (is (= {"grace" (address "8b2e7d44-grace" "p2")}
+             (people/photos (state ada [(with-photo ada "p1") (assoc ada :user/uid "other") (with-photo grace "p2")])))))
+    (testing "a view follows the answer"
+      (reset! rf-db/app-db {})
+      (rf/clear-subscription-cache!)
+      (is (= [{} {"grace" (address "8b2e7d44-grace" "p1")} {"grace" (address "8b2e7d44-grace" "p2")} {}]
+             (follow people/photos
+                     [#(swap! rf-db/app-db assoc :users/directory [(with-photo grace "p1")])
+                      #(swap! rf-db/app-db assoc :unrelated 1)
+                      #(swap! rf-db/app-db assoc :users/directory [(with-photo grace "p2")])
+                      #(swap! rf-db/app-db assoc :users/directory [grace])]))))))
+
+
 (deftest asking-the-server
   (let [restore (rf/make-restore-fn)
         asked   (atom [])]

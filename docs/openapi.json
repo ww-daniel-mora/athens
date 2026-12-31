@@ -352,6 +352,14 @@
                   },
                   "type" : "array"
                 },
+                "photo" : {
+                  "description" : "The id of their photo, for `/users/{uid}/photos/{photo}`. Another photo has another id. Null when they have none.",
+                  "oneOf" : [ {
+                    "type" : "string"
+                  }, {
+                    "type" : "null"
+                  } ]
+                },
                 "role" : {
                   "enum" : [ "owner", "member" ],
                   "type" : "string"
@@ -360,7 +368,7 @@
                   "type" : "string"
                 }
               },
-              "required" : [ "uid", "displayName", "role" ],
+              "required" : [ "uid", "displayName", "photo", "role" ],
               "type" : "object"
             },
             "type" : "array"
@@ -1464,11 +1472,19 @@
           "displayName" : {
             "type" : "string"
           },
+          "photo" : {
+            "description" : "The id of their photo, for `/users/{uid}/photos/{photo}`. Another photo has another id. Null when they have none.",
+            "oneOf" : [ {
+              "type" : "string"
+            }, {
+              "type" : "null"
+            } ]
+          },
           "uid" : {
             "type" : "string"
           }
         },
-        "required" : [ "uid", "displayName" ],
+        "required" : [ "uid", "displayName", "photo" ],
         "type" : "object"
       }
     },
@@ -6891,6 +6907,83 @@
           "session" : [ ]
         } ],
         "summary" : "Change an account",
+        "tags" : [ "People" ]
+      }
+    },
+    "/api/v1/users/{uid}/photos/{photo}" : {
+      "get" : {
+        "operationId" : "getUserPhoto",
+        "parameters" : [ {
+          "description" : "The uid of the person.",
+          "in" : "path",
+          "name" : "uid",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "description" : "The id of the photo.",
+          "in" : "path",
+          "name" : "photo",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "image/jpeg" : {
+                "schema" : {
+                  "format" : "binary",
+                  "type" : "string"
+                }
+              }
+            },
+            "description" : "The photo."
+          },
+          "400" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "The request does not have the right form."
+          },
+          "401" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Not signed in, or the token is not valid."
+          },
+          "404" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "There is no such thing."
+          },
+          "503" : {
+            "content" : {
+              "application/json" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description" : "Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`."
+          }
+        },
+        "summary" : "The photo of someone in the graph",
         "tags" : [ "People" ]
       }
     },

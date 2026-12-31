@@ -269,7 +269,8 @@
       [:vector
        [:map
         [:user/uid string?]
-        [:user/display-name string?]]]]]]])
+        [:user/display-name string?]
+        [:user/photo {:optional true} [:maybe string?]]]]]]]])
 
 
 (def server-event

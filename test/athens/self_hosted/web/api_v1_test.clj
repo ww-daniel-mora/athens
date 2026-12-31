@@ -545,7 +545,7 @@
             [:get "/api/v1/pages/:title/history"] [:get "/api/v1/pages/:title/history/:seq"]
             [:get "/api/v1/blocks"] [:get "/api/v1/blocks/:uid"] [:get "/api/v1/links"]
             [:get "/api/v1/comments"] [:get "/api/v1/types/:title/blocks"]
-            [:get "/api/v1/users"] [:get "/api/v1/assets/:hash"] [:get "/api/v1/graphs"]}
+            [:get "/api/v1/users"] [:get "/api/v1/users/:uid/photos/:photo"] [:get "/api/v1/assets/:hash"] [:get "/api/v1/graphs"]}
    :write #{[:post "/api/v1/ops"] [:post "/api/v1/assets"]}})
 
 
@@ -1056,8 +1056,29 @@
           result     (request! handler :get "/api/v1/users" {:session member})]
       (is (= 200 (:status result)))
       (is (= #{"member-uid"} (set (map :uid (get-in result [:body :data])))))
-      (is (every? #(= #{:uid :displayName} (set (keys %)))
+      (is (every? #(= #{:uid :displayName :photo} (set (keys %)))
                   (get-in result [:body :data]))))))
+
+
+(deftest the-photo-of-a-person
+  (let [conn     (common-db/create-conn)
+        handler  (api-v1/make-handler {:conn conn} (op-log-helpers/new-op-log) in-memory-config
+                                      (test-asset-store) *secure-store* (disabled-mailer))
+        _admin   (new-session! conn "admin-uid" :admin)
+        member   (new-session! conn "member-uid" :member)
+        get'     (fn [path options] (request! handler :get (str "/api/v1/users" path) options))
+        photo-of (fn [uid] (:photo (some #(when (= uid (:uid %)) %) (get-in (get' "" {:session member}) [:body :data]))))]
+    (accounts/put-photo! *secure-store* "admin-uid" {:id "p1" :jpeg (byte-array [1 2 3])})
+    (testing "is in the list of people, by its id"
+      (is (= ["p1" nil] (map photo-of ["admin-uid" "member-uid"]))))
+    (testing "is a picture that a browser keeps, for everyone in the graph"
+      (let [{:keys [status headers body]} (get' "/admin-uid/photos/p1" {:session member})]
+        (is (= [200 "image/jpeg" "private, max-age=31536000, immutable"] [status (get headers "Content-Type") (get headers "Cache-Control")]))
+        (is (= [1 2 3] (vec (.readAllBytes ^java.io.InputStream body))))))
+    (testing "is not found under another id, or for someone without one"
+      (is (= [404 404 404] (map #(:status (get' % {:session member})) ["/admin-uid/photos/p2" "/member-uid/photos/p1" "/nobody/photos/p1"]))))
+    (testing "is for nobody who is not signed in"
+      (is (= 401 (:status (get' "/admin-uid/photos/p1" {})))))))
 
 
 (deftest v1-users-profile-update-round-trip

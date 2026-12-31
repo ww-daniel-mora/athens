@@ -80,6 +80,11 @@ Without the Helm chart, set the environment variables `LDAP` and `LDAP_PASSWORD`
   they're in. If you rename a group, it keeps its graphs. Athens doesn't look into groups that are
   members of other groups.
 
+- **Photos.** Someone with a photo in the directory has it in Athens in place of their initials. Only
+  people who share a graph with them see it. Athens makes its own small copy of the photo, without the
+  data that a camera adds, such as the place. When you change or remove the photo in the directory,
+  Athens follows.
+
 Athens reads nothing else about people, and never their passwords.
 
 ### People who already have an account
@@ -156,6 +161,12 @@ An LDAP filter for the groups.
 
 The attribute with an ID that stays the same when a person or group gets another name.
 
+### :photo-attribute
+
+<Setting type="string" default='"jpegPhoto"' />
+
+The attribute with the photo of a person, which has to be a JPEG. With `nil`, Athens reads no photos.
+
 ### :minutes
 
 <Setting type="number" default="5" />
@@ -173,5 +184,6 @@ Athens writes each problem to its log once. It keeps working, and tries again th
 | The directory could not be read: `invalid credentials` | Check [:bind-dn](#bind-dn) and the password. |
 | Something in the directory has no `entryUUID` | Choose another [:id-attribute](#id-attribute), or allow the account to read it. |
 | Athens needs the email address of this person | Add one in the directory, or leave the account out with [:people-filter](#people-filter). |
+| Athens cannot read the photo of this person | Replace it with a JPEG of at most 50 million pixels. Until then, Athens shows their initials. |
 | Another person has this email address | Two people in the directory have the same address, or someone else in Athens had it before. |
 | A person can't sign in | Check that the provider returns their address from the directory, and `email_verified` as `true`. |

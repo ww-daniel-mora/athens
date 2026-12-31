@@ -122,3 +122,24 @@ SET email_normalized = email_normalized || ' ' || user_uid,
 WHERE user_uid = :user_uid
   AND status = 'revoked'
   AND deleted_at IS NULL;
+
+-- :name photo-ids :? :*
+SELECT user_uid, photo_id
+FROM account_photos;
+
+-- :name photo :? :1
+SELECT jpeg
+FROM account_photos
+WHERE user_uid = :user_uid
+  AND photo_id = :photo_id;
+
+-- :name put-photo! :! :n
+INSERT INTO account_photos (user_uid, photo_id, jpeg)
+VALUES (:user_uid, :photo_id, :jpeg)
+ON CONFLICT (user_uid) DO UPDATE
+SET photo_id = excluded.photo_id,
+    jpeg = excluded.jpeg;
+
+-- :name delete-photo! :! :n
+DELETE FROM account_photos
+WHERE user_uid = :user_uid;

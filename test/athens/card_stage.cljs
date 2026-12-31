@@ -36,8 +36,14 @@
 
 
 (defn tick
+  "Waits until what was dispatched is drawn. Reagent draws at the next frame, which can take
+  longer than any time that is long enough on a computer with nothing else to do."
   []
-  (js/Promise. (fn [ok] (js/setTimeout ok 60))))
+  (js/Promise. (fn [ok]
+                 (js/setTimeout
+                   (fn []
+                     (js/requestAnimationFrame #(js/setTimeout ok 10)))
+                   60))))
 
 
 (defn text

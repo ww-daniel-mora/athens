@@ -13,7 +13,9 @@
       SelfSignedCertificateGenerator)
     (com.unboundid.ldap.sdk
       Attribute
-      Entry)
+      Entry
+      Modification
+      ModificationType)
     (com.unboundid.util.ssl
       KeyStoreKeyManager
       SSLUtil
@@ -31,7 +33,8 @@
    :base-dn       "dc=example,dc=com"
    :people-filter "(objectClass=person)"
    :group-filter  "(|(objectClass=groupOfNames)(objectClass=groupOfUniqueNames)(objectClass=posixGroup))"
-   :id-attribute  "entryUUID"})
+   :id-attribute  "entryUUID"
+   :photo-attribute "jpegPhoto"})
 
 
 (defn- entry
@@ -115,8 +118,8 @@
   (with-directory [ann bob]
     (fn [settings _]
       (testing "have what the directory says of them"
-        (is (= {"id-ann" {:id "id-ann" :user-name "ann" :email "ann@example.com" :display-name "Ann Smith"}
-                "id-bob" {:id "id-bob" :user-name "bob" :email nil :display-name "Bob"}}
+        (is (= {"id-ann" {:id "id-ann" :user-name "ann" :email "ann@example.com" :display-name "Ann Smith" :photo nil}
+                "id-bob" {:id "id-bob" :user-name "bob" :email nil :display-name "Bob" :photo nil}}
                (by-id (:people (read-with settings))))))
       (testing "are only those that the filter finds"
         (is (= ["id-bob"] (map :id (:people (read-with (assoc settings :people-filter "(&(objectClass=person)(!(uid=ann)))")))))))
@@ -127,15 +130,32 @@
   (testing "without a uid have their id as the user name"
     (with-directory [(entry "cn=Cy,ou=people,dc=example,dc=com" {"objectClass" "person" "cn" "Cy" "entryUUID" "id-cy"})]
       (fn [settings _]
-        (is (= [{:id "id-cy" :user-name "id-cy" :email nil :display-name "Cy"}] (:people (read-with settings)))))))
+        (is (= [{:id "id-cy" :user-name "id-cy" :email nil :display-name "Cy" :photo nil}] (:people (read-with settings)))))))
   (testing "have only texts that say something"
     (with-directory [(person "cy" {"entryUUID" "id-cy" "mail" " " "displayName" "" "cn" " Cy "})]
       (fn [settings _]
-        (is (= [{:id "id-cy" :user-name "cy" :email nil :display-name "Cy"}] (:people (read-with settings)))))))
+        (is (= [{:id "id-cy" :user-name "cy" :email nil :display-name "Cy" :photo nil}] (:people (read-with settings)))))))
   (testing "are all there, also when the directory gives them in parts"
     (with-directory (for [n (range 1203)] (person (str "p" n) {"entryUUID" (str "id" n) "cn" "P"}))
       (fn [settings _]
         (is (= (set (map #(str "id" %) (range 1203))) (set (map :id (:people (read-with settings))))))))))
+
+
+(deftest photos
+  (let [picture (byte-array [-1 -40 0 10 13 127 -128])
+        bytes-of (fn [settings] (update-vals (by-id (:people (read-with settings))) (comp #(some-> % vec) :photo)))]
+    (with-directory [ann bob (person "cy" {"entryUUID" "id-cy" "jpegPhoto" ""})]
+      (fn [settings ^InMemoryDirectoryServer server]
+        (.modify server "uid=ann,ou=people,dc=example,dc=com"
+                 ^"[Lcom.unboundid.ldap.sdk.Modification;"
+                 (into-array Modification [(Modification. ModificationType/ADD "jpegPhoto" ^bytes picture)
+                                           (Modification. ModificationType/ADD "photo" (byte-array [1]))]))
+        (testing "are the bytes that the directory has, and nil without any"
+          (is (= {"id-ann" (vec picture) "id-bob" nil "id-cy" nil} (bytes-of settings))))
+        (testing "are in the attribute that the settings name"
+          (is (= {"id-ann" [1] "id-bob" nil "id-cy" nil} (bytes-of (assoc settings :photo-attribute "photo")))))
+        (testing "are not read without one"
+          (is (= {"id-ann" nil "id-bob" nil "id-cy" nil} (bytes-of (dissoc settings :photo-attribute)))))))))
 
 
 (deftest groups
@@ -203,6 +223,7 @@
                         :people-filter [nil "" "(objectClass=person" "person"]
                         :group-filter  [nil "" "(cn="]
                         :id-attribute  [nil " "]
+                        :photo-attribute ["" " " 5]
                         :bind-dn       ["reader"]
                         :password      [nil "" 5]}
             value      values]
