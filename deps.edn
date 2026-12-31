@@ -56,6 +56,8 @@
   jakarta.ws.rs/jakarta.ws.rs-api       #:mvn{:version "4.0.0"}
   ;; accounts and groups that Athens reads from an LDAP directory
   com.unboundid/unboundid-ldapsdk       #:mvn{:version "7.0.7"}
+  ;; small pictures of people
+  net.coobird/thumbnailator             #:mvn{:version "0.4.21"}
   ;; data validation
   metosin/malli                         #:mvn{:version "0.20.1"}
   ;; transactional account/credential store

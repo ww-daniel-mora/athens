@@ -86,7 +86,7 @@
                   :graph/role   :owner
                   :graph/agent-access :none
                   :graph/groups []
-                  :graph/people [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner :graph/from-groups []}]}
+                  :graph/people [{:user/uid "ann" :user/display-name "Ann" :user/photo nil :graph/role :owner :graph/from-groups []}]}
                  (dissoc graph :graph/uid :graph/created-at)))
           (is (re-matches #"[abcdefghijkmnpqrstuvwxyz23456789]{12}" (:graph/uid graph)))
           (is (some? (java.time.Instant/parse (:graph/created-at graph))))
@@ -189,7 +189,12 @@
         (testing "is everyone in it, by display name"
           (is (= [["zed" "Aaron"] ["ann" "Ann"] ["a2" "Bob"] ["bob" "Bob"] ["root" "Root"]]
                  (mapv (juxt :user/uid :user/display-name) (graph-access/people store graph "ann"))))
-          (is (= #{:user/uid :user/display-name} (set (keys (first (graph-access/people store graph "ann")))))))
+          (is (= #{:user/uid :user/display-name :user/photo} (set (keys (first (graph-access/people store graph "ann")))))))
+        (testing "comes with the id of the photo of those who have one"
+          (accounts/put-photo! store "ann" {:id "p-ann" :jpeg (byte-array 1)})
+          (accounts/put-photo! store "root" {:id "p-root" :jpeg (byte-array 1)})
+          (is (= [["zed" nil] ["ann" "p-ann"] ["a2" nil] ["bob" nil] ["root" "p-root"]]
+                 (mapv (juxt :user/uid :user/photo) (graph-access/people store graph "ann")))))
         (testing "leaves out who was taken away"
           (remove! store "bob")
           (is (= ["zed" "ann" "a2" "root"] (mapv :user/uid (graph-access/people store graph "ann")))))
@@ -280,8 +285,8 @@
         (testing "puts them in as a member, by the address of their account"
           (let [graph (graph-access/add-person! store "ann" uid " BOB@example.com ")]
             (is (= [uid "Hers" :owner] ((juxt :graph/uid :graph/name :graph/role) graph)))
-            (is (= [{:user/uid "ann" :user/display-name "Ann" :graph/role :owner :graph/from-groups []}
-                    {:user/uid "bob" :user/display-name "Bob" :graph/role :member :graph/from-groups []}]
+            (is (= [{:user/uid "ann" :user/display-name "Ann" :user/photo nil :graph/role :owner :graph/from-groups []}
+                    {:user/uid "bob" :user/display-name "Bob" :user/photo nil :graph/role :member :graph/from-groups []}]
                    (:graph/people graph))))
           (is (graph-access/in? store uid "bob")))
         (testing "is refused when they are in it, or nobody has that address"
@@ -332,7 +337,7 @@
           (is (= :not-found (refused #(graph-access/remove-person! store "root" uid "bob"))))
           (is (= :not-found (refused #(graph-access/remove-person! store "root" uid "root")))))
         (testing "returns who is left, and leaves their other graphs alone"
-          (is (= [{:user/uid "ann" :user/display-name "Ann"}] (graph-access/remove-person! store "ann" uid "bob")))
+          (is (= [{:user/uid "ann" :user/display-name "Ann" :user/photo nil}] (graph-access/remove-person! store "ann" uid "bob")))
           (is (false? (graph-access/in? store uid "bob")))
           (is (true? (graph-access/in? store other "bob")))
           (is (= ["ann"] (mapv :user/uid (graph-access/remove-person! store "bob" other "bob")))))
@@ -369,10 +374,10 @@
           (let [[first' shared :as all] (graph-access/all store "root")]
             (is (= 2 (count all)))
             (is (= {:graph/uid "first" :graph/name "Athens" :graph/color :blue :graph/ledger nil
-                    :graph/owners [{:user/uid "root" :user/display-name "Root"}]}
+                    :graph/owners [{:user/uid "root" :user/display-name "Root" :user/photo nil}]}
                    (dissoc first' :graph/created-at)))
             (is (= {:graph/uid uid :graph/name "Shared" :graph/color :green :graph/ledger (str "athens-graph-" uid)
-                    :graph/owners [{:user/uid "ann" :user/display-name "Ann"}]}
+                    :graph/owners [{:user/uid "ann" :user/display-name "Ann" :user/photo nil}]}
                    (dissoc shared :graph/created-at)))
             (is (every? (comp some? :graph/created-at) all))))
         (testing "is for an admin"
@@ -395,7 +400,7 @@
           (is (= :not-in-graph (name-owner! "root" uid "ann")) "nor someone whose account was taken away")
           (is (= :not-found (name-owner! "root" "nothing" "bob"))))
         (testing "makes someone who is in the graph its owner"
-          (is (= [{:user/uid "bob" :user/display-name "Bob"}]
+          (is (= [{:user/uid "bob" :user/display-name "Bob" :user/photo nil}]
                  (:graph/owners (graph-access/name-owner! store "root" uid "bob"))))
           (is (= {"bob" :owner} (roles store "bob" uid))))))))
 
@@ -477,7 +482,7 @@
         (is (nil? (entry graph "root")))
         (is (graph-access/in? store uid "bob"))
         (is (= (graph-access/ledger store uid "ann") (graph-access/ledger store uid "bob")))
-        (is (= [{:user/uid "ann" :user/display-name "Ann"} {:user/uid "bob" :user/display-name "Bob"}]
+        (is (= [{:user/uid "ann" :user/display-name "Ann" :user/photo nil} {:user/uid "bob" :user/display-name "Bob" :user/photo nil}]
                (graph-access/people store uid "bob")))
         (is (= :owner-required (refused #(graph-access/change! store "bob" uid {:name "Mine"})))))
       (testing "says nothing of groups to a member"

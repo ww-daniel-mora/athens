@@ -11,6 +11,7 @@
     [athens.features.accounts.core            :as accounts]
     [athens.features.provisioning.impl.groups :as groups]
     [athens.features.provisioning.impl.people :as people]
+    [athens.features.provisioning.impl.photos :as photos]
     [athens.lib.scim.core                     :as scim]))
 
 
@@ -70,6 +71,9 @@
   - Someone whom an administrator took away here stays away, until they have left the
     directory and come back.
   - A group is new when neither its id nor its name was there before.
+  - A person has the photo that the directory has, made small, and none when it has none.
+    `tell` has `:new-photos!` too, a function of the store and the uids of the accounts whose
+    photo is another one or gone.
 
   Changes nothing when there is nobody in `directory`, which is more likely a mistake than a
   company without people, and before there is a first account.
@@ -89,7 +93,7 @@
     :else
     (let [refused (people/follow! store tell (map as-person people))
           uid-of  (people/uids store)]
-      (into refused
+      (into (into refused (photos/follow! store tell uid-of people))
             (groups/follow! store tell
                             (for [{:keys [id member-ids] group-name :name} (:groups directory)]
                               {:external-id id

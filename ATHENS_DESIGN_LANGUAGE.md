@@ -100,7 +100,7 @@ The website has a page on building a theme.
   the icon, and only the icon where the line is narrow. Its name and tooltip
   stay. The bar of a phone shows its words while a sheet is open or an icon is held.
 
-`designs/menus/` has the drawings, and [ADR 34](docs/adr/0034-one-door-to-everything-that-is-not-writing.md) the reasons.
+`designs/menus/` has the drawings, and [ADR 35](docs/adr/0035-one-door-to-everything-that-is-not-writing.md) the reasons.
 
 ## Words
 

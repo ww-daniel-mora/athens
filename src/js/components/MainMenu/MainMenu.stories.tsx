@@ -3,6 +3,7 @@ import * as React from 'react';
 import { Box, Button } from '@chakra-ui/react';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { AllPagesIcon, GraphIcon } from '@/Icons/Icons';
+import { PhotosProvider } from '@/utils/SimpleAvatar';
 import { Door } from './Door';
 import { DoorMenu } from './DoorMenu';
 import { MainMenu, MainMenuProps } from './MainMenu';
@@ -88,6 +89,19 @@ export const SomeGraphsAndPeople = meta.story({
     await expect(onPressPerson).toHaveBeenCalledWith('s');
     await userEvent.click(canvas.getByRole('button', { name: /Diary/ }));
     await expect(onOpenGraph).toHaveBeenCalledWith('/g/b/');
+  },
+});
+
+const portrait = 'data:image/svg+xml,' + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" fill="#F0D9B5"/>'
+  + '<circle cx="24" cy="19" r="9" fill="#C68863"/><circle cx="24" cy="48" r="18" fill="#7A3E48"/></svg>');
+const photos = new Map([['Priya', portrait], ['Sam', 'data:image/jpeg;base64,broken']]);
+
+export const WithPhotos = meta.story({
+  render: () => <PhotosProvider photos={photos}>{sheet('24rem', { others: [priya, sam] })}</PhotosProvider>,
+  play: async ({ canvas }) => {
+    await expect(await canvas.findByRole('img', { name: 'Priya' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Sam is on Hiring' })).toHaveTextContent('S');
   },
 });
 

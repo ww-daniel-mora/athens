@@ -1,16 +1,17 @@
 (ns athens.features.people.core
-  "People and their names.
+  "People, their names and their photos.
 
   The name of a person is the name of their account. A person has a page, titled
   `@` and the name, such as `@Ada`.
 
-  `me`, `everyone` and `name-of` have two forms. Call them without an argument in a view,
+  `me`, `everyone`, `name-of` and `photos` have two forms. Call them without an argument in a view,
   which updates when the answer changes. Give them the app state in other code,
   such as an event handler."
   (:refer-clojure :exclude [load])
   (:require
     [athens.features.people.impl.events :as events]
     [athens.features.session.core       :as session]
+    [athens.lib.graph-address.core      :as graph-address]
     [athens.lib.links.core              :as links]
     [clojure.string                     :as str]
     [re-frame.core                      :as rf]))
@@ -59,6 +60,14 @@
     (names directory)))
 
 
+(defn- photo-addresses
+  [directory]
+  (into {}
+        (for [[person [{:user/keys [uid photo]} & others]] (group-by :user/display-name directory)
+              :when (and photo (empty? others))]
+          [person (str (graph-address/current-root) "/api/v1/users/" (js/encodeURIComponent uid) "/photos/" photo)])))
+
+
 (defn name-of
   "Returns the name of the active account with this `:user/uid`, or nil when the list has
   none."
@@ -73,6 +82,23 @@
   ::name-of
   (fn [db [_ user-uid]]
     (name-of db user-uid)))
+
+
+(defn photos
+  "Returns a map from the name of a person to the address of their photo. It has only the
+  active accounts with a photo. A name that two accounts have is left out, as nothing tells
+  whose photo it would be."
+  ([]
+   @(rf/subscribe [::photos]))
+  ([db]
+   (photo-addresses (events/directory db))))
+
+
+(rf/reg-sub
+  ::photos
+  :<- [::events/directory]
+  (fn [directory _]
+    (photo-addresses directory)))
 
 
 (defn page
