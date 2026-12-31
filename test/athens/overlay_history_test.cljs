@@ -19,15 +19,21 @@
   (.pushState js/history nil "" (str start hash)))
 
 
+(def ^:private entry-goes
+  "How long the entry of something closed stays, and a little."
+  400)
+
+
 (defn- steps
-  "Runs each of `fs` once the browser has done what the one before asked for, and the entry
-  of something closed is gone."
+  "Runs each of `fs` once the browser has done what the one before asked for. A number
+  among them is a longer wait, in milliseconds."
   [done [f & fs]]
-  (if f
-    (do (f)
-        (js/setTimeout #(steps done fs) 500))
-    (do (.pushState js/history nil "" start)
-        (done))))
+  (cond
+    (number? f) (js/setTimeout #(steps done fs) f)
+    f           (do (f)
+                    (js/setTimeout #(steps done fs) 200))
+    :else       (do (.pushState js/history nil "" start)
+                    (done))))
 
 
 (defn- back!
@@ -43,7 +49,8 @@
                         (open-page! "#here"))
                    #(do ((coverPage (fn [])))
                         ((coverPage (fn []))))
-                   #(is (= "#here" (page)))
+                   entry-goes
+                   #(is (= ["#here" nil] [(page) (some-> js/history .-state .-athensOverlay)]))
                    back!
                    #(is (= "#before" (page)))]))))
 
@@ -195,6 +202,7 @@
                           (set! (.. frame -contentWindow -location -hash) "#followed"))
                      #(is (= (inc @length) (.-length js/history)))
                      #(@close!)
+                     entry-goes
                      #(leavePage (fn [on-overlay?]
                                    (is (not on-overlay?))
                                    (reset! opened? true)))

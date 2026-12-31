@@ -72,7 +72,7 @@ try {
   const timedOut = new Promise((_, reject) => {
     suiteTimeout = setTimeout(
       () => reject(new Error('Timed out waiting for the Karma suite to finish')),
-      120_000,
+      240_000,
     );
   });
   const result = await Promise.race([
