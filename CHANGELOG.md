@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.0.0-beta.61 (2026-12-31)
+
+### Fix
+
+- **ask**: tell the model what the graph is and how to explore it (#90)
+
 ## v3.0.0-beta.60 (2026-12-30)
 
 ### Feat

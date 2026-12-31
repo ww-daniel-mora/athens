@@ -908,6 +908,23 @@ export interface paths {
         patch: operations["updateUser"];
         trace?: never;
     };
+    "/api/v1/users/{uid}/photos/{photo}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The photo of someone in the graph */
+        get: operations["getUserPhoto"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/whoami": {
         parameters: {
             query?: never;
@@ -1060,6 +1077,8 @@ export interface components {
                 displayName: string;
                 /** @description Which of `groups` the person is in. Only an owner sees this. */
                 fromGroups?: string[];
+                /** @description The id of their photo, for `/users/{uid}/photos/{photo}`. Another photo has another id. Null when they have none. */
+                photo: string | null;
                 /** @enum {string} */
                 role: "owner" | "member";
                 uid: string;
@@ -1552,6 +1571,8 @@ export interface components {
         };
         User: {
             displayName: string;
+            /** @description The id of their photo, for `/users/{uid}/photos/{photo}`. Another photo has another id. Null when they have none. */
+            photo: string | null;
             uid: string;
         };
     };
@@ -5376,6 +5397,67 @@ export interface operations {
             };
             /** @description This does not go together with how things are now. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Something that Athens needs did not answer. A change may have been made: look, or send operations again with the same `id`. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getUserPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The uid of the person. */
+                uid: string;
+                /** @description The id of the photo. */
+                photo: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The photo. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description The request does not have the right form. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not signed in, or the token is not valid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description There is no such thing. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

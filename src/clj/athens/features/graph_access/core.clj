@@ -67,6 +67,7 @@
   (mapv (fn [row]
           {:user/uid          (:user-uid row)
            :user/display-name (:display-name row)
+           :user/photo        (:photo-id row)
            :graph/role        (keyword (:role row))})
         (queries/people-of-graph db {:graph_uid graph-uid})))
 
@@ -151,7 +152,8 @@
 
 (defn people
   "Returns who is in a graph, by display name, for someone who is in it. Each is a map
-  with `:user/uid` and `:user/display-name`. Accounts that were taken away are left out.
+  with `:user/uid`, `:user/display-name`, and `:user/photo`, the id of their photo or nil, see
+  `accounts/photo`. Accounts that were taken away are left out.
 
   Refuses with `:not-found` as `ledger` returns nil."
   [store graph-uid user-uid]

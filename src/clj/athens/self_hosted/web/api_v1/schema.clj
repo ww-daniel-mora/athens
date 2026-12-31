@@ -173,11 +173,20 @@
   [:enum "admin" "member"])
 
 
+(def ^:private photo-id
+  [:maybe {:description "The id of their photo, for `/users/{uid}/photos/{photo}`. Another photo has another id. Null when they have none."} :string])
+
+
 (def directory-entry
   (named "User"
          [:map
           [:uid :string]
-          [:displayName :string]]))
+          [:displayName :string]
+          [:photo photo-id]]))
+
+
+(def photo-path
+  [:map [:uid {:description "The uid of the person."} :string] [:photo {:description "The id of the photo."} :string]])
 
 
 (def ^:private account-fields
@@ -284,6 +293,7 @@
            [:vector [:map
                      [:uid :string]
                      [:displayName :string]
+                     [:photo photo-id]
                      [:role graph-role]
                      [:fromGroups {:optional true :description "Which of `groups` the person is in. Only an owner sees this."} [:vector :string]]]]]
           [:groups {:optional true :description "The groups of single sign-on that can use it. Only an owner sees this."}

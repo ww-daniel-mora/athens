@@ -433,6 +433,7 @@
    :rename!      rename!
    :welcome!     directory/welcome!
    :moved!       directory/moved!
+   :new-photos!  directory/show-photos!
    :signed-out!  clients/disconnect-user!})
 
 

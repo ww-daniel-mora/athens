@@ -1,6 +1,6 @@
 (ns ^:no-doc athens.features.people.impl.events
-  "The list of active accounts, each with its `:user/uid` and `:user/display-name`,
-  in the app state as `:users/directory`.
+  "The list of active accounts, each with its `:user/uid`, `:user/display-name`
+  and the id of its photo as `:user/photo`, in the app state as `:users/directory`.
 
   It comes from GET /api/v1/users, which any account can read. The one for admins
   also has the email, the status and the invitation of each account."

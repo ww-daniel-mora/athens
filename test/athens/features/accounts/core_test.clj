@@ -572,3 +572,31 @@
         (testing "changes nothing for an unknown one"
           (is (nil? (accounts/put-name! store "nobody" "N")))
           (is (nil? (put-address! "nobody" "n@example.com"))))))))
+
+
+(deftest photos
+  (helpers/with-store
+    (fn [store]
+      (admin! store)
+      (member! store)
+      (member! store "bob" :member)
+      (let [photo #(some-> (accounts/photo store %1 %2) vec)]
+        (testing "are none until someone gets one"
+          (is (= [{} nil] [(accounts/photo-ids store) (photo "ann" "p1")])))
+        (testing "are each of one account, under their id"
+          (is (nil? (accounts/put-photo! store "ann" {:id "p1" :jpeg (byte-array [1 -2 0])})))
+          (accounts/put-photo! store "bob" {:id "p2" :jpeg (byte-array [3])})
+          (is (= {"ann" "p1" "bob" "p2"} (accounts/photo-ids store)))
+          (is (= [[1 -2 0] [3]] [(photo "ann" "p1") (photo "bob" "p2")]))
+          (is (= [nil nil nil] [(photo "ann" "p2") (photo "ann" nil) (photo "nobody" "p1")])))
+        (testing "take the place of the one before"
+          (accounts/put-photo! store "ann" {:id "p3" :jpeg (byte-array [4])})
+          (is (= [{"ann" "p3" "bob" "p2"} [4] nil] [(accounts/photo-ids store) (photo "ann" "p3") (photo "ann" "p1")])))
+        (testing "go away with nil, also when there is none"
+          (is (= [nil nil] (repeatedly 2 #(accounts/put-photo! store "ann" nil))))
+          (is (= {"bob" "p2"} (accounts/photo-ids store))))
+        (testing "stay with an account that was taken away, until it is deleted"
+          (remove! store "root" "bob")
+          (is (= {"bob" "p2"} (accounts/photo-ids store)))
+          (in-tx store #(accounts/delete! % "bob"))
+          (is (= {} (accounts/photo-ids store))))))))

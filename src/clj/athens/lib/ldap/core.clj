@@ -10,6 +10,7 @@
   - `:user-name`, the `uid`, or the id when there is none
   - `:email`, the first `mail`
   - `:display-name`, the `displayName`, or else the `cn`
+  - `:photo`, their picture as the directory keeps it, a byte array, or nil
 
   A group is a map with `:id`, `:name`, the `cn`, and `:member-ids`, the ids of the people
   in it, each once. A member who is not among the people is left out. So is a group in a group:
@@ -71,13 +72,21 @@
     (DN/normalize value)))
 
 
+(defn- not-empty-bytes
+  [^bytes value]
+  (when (and value (pos? (alength value)))
+    value))
+
+
 (defn- ->person
-  [id-attribute entry]
+  [{:keys [id-attribute photo-attribute]} ^Entry entry]
   (let [id (needed entry id-attribute)]
     {:id           id
      :user-name    (or (text entry "uid") id)
      :email        (text entry "mail")
-     :display-name (or (text entry "displayName") (text entry "cn"))}))
+     :display-name (or (text entry "displayName") (text entry "cn"))
+     :photo        (when photo-attribute
+                     (not-empty-bytes (.getAttributeValueBytes entry photo-attribute)))}))
 
 
 (defn- ->group
@@ -139,11 +148,12 @@
 
 
 (defn- read-all
-  [url {:keys [base-dn id-attribute] :as settings} people-filter group-filter]
+  [url {:keys [base-dn id-attribute photo-attribute] :as settings} people-filter group-filter]
   (try
     (with-open [connection (connect url settings)]
-      (let [entries (search connection base-dn people-filter [id-attribute "uid" "mail" "displayName" "cn"])
-            people  (mapv #(->person id-attribute %) entries)
+      (let [entries (search connection base-dn people-filter
+                            (cond-> [id-attribute "uid" "mail" "displayName" "cn"] photo-attribute (conj photo-attribute)))
+            people  (mapv #(->person settings %) entries)
             id-of   (ids-by-name entries people)]
         {:people people
          :groups (mapv #(->group id-attribute id-of %)
@@ -186,14 +196,17 @@
   - `:base-dn`, the entry below which people and groups are
   - `:people-filter` and `:group-filter`, LDAP filters (RFC 4515) that say which they are
   - `:id-attribute`, the attribute with the id of a person or group
+  - `:photo-attribute`, the one with the picture of a person. Without it nobody has one.
 
   Throws when one of these is not what it has to be. It does not connect yet."
-  [{:keys [url bind-dn people-filter group-filter] :as settings}]
+  [{:keys [url bind-dn photo-attribute people-filter group-filter] :as settings}]
   (require-setting! settings :url address? "an address that begins with ldap:// or ldaps://")
   (require-setting! settings :base-dn same-dn "the name of an entry, such as dc=example,dc=com")
   (doseq [k [:people-filter :group-filter]]
     (require-setting! settings k #(Filter/create %) "an LDAP filter"))
   (require-setting! settings :id-attribute given? "the name of an attribute")
+  (when photo-attribute
+    (require-setting! settings :photo-attribute given? "the name of an attribute"))
   (when bind-dn
     (require-setting! settings :bind-dn same-dn "the name of an entry")
     (require-setting! settings :password given? "there when :bind-dn is"))

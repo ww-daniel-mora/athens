@@ -6,10 +6,21 @@
     [athens.features.provider-groups.core         :as provider-groups]
     [athens.features.provisioning.core            :as provisioning]
     [athens.features.sign-in.core                 :as sign-in]
+    [athens.lib.photo.core                        :as photo]
     [athens.self-hosted.scim-test-helpers         :refer [ask having patch] :as scim]
     [athens.self-hosted.secure-store-test-helpers :as helpers]
     [clojure.test                                 :refer [deftest is testing]]
-    [next.jdbc                                    :as jdbc]))
+    [next.jdbc                                    :as jdbc])
+  (:import
+    (java.awt
+      Color)
+    (java.awt.image
+      BufferedImage)
+    (java.io
+      ByteArrayInputStream
+      ByteArrayOutputStream)
+    (javax.imageio
+      ImageIO)))
 
 
 (def ^:private issuer "https://idp.example.com")
@@ -418,6 +429,7 @@
       (let [tell {:first-graph? true
                   :welcome!     (fn [_ uid] (swap! told conj [:welcome uid]))
                   :signed-out!  (fn [uid] (swap! told conj [:signed-out uid]))
+                  :new-photos!  (fn [_ uids] (swap! told conj [:new-photos uids]))
                   :moved!       (fn [graph before now] (swap! told conj [:moved graph (set (map :user/uid before)) (set (map :user/uid now))]))
                   :rename!      (fn [account new-name save!]
                                   (swap! told conj [:rename (:user/display-name account) new-name])
@@ -623,3 +635,56 @@
         (testing "open nothing once they are gone"
           (is (= [] (follow! people)))
           (is (= [[false false] []] [(in?) (provider-groups/of store cy-uid)])))))))
+
+
+(defn- picture
+  "The bytes of a file with a picture of one color."
+  [^Color color]
+  (let [out   (ByteArrayOutputStream.)
+        image (BufferedImage. 300 200 BufferedImage/TYPE_INT_RGB)]
+    (doseq [x (range 300), y (range 200)]
+      (.setRGB image x y (.getRGB color)))
+    (ImageIO/write image "jpg" out)
+    (.toByteArray out)))
+
+
+(deftest photos-that-athens-reads
+  (with-reading
+    (fn [store follow! told _]
+      (let [[red blue] (map picture [Color/RED Color/BLUE])
+            broken     (.getBytes "no picture")
+            ids        #(accounts/photo-ids store)
+            unread     [{:external-id "x-cy" :why "Athens cannot read the photo of this person. It has to be a JPEG of at most 50 million pixels."}]
+            _          (follow! [(entry "cy") (entry "di")])
+            [cy-uid di-uid] (map #(uid-of store %) ["cy@example.com" "di@example.com"])]
+        (testing "are of nobody when the directory has none"
+          (is (= {} (ids))))
+        (testing "are made small, and told of together"
+          (is (= [] (follow! [(entry "cy" {:photo red}) (entry "di" {:photo blue})])))
+          (is (= [[:new-photos [cy-uid di-uid]]] @told))
+          (is (= #{cy-uid di-uid} (set (keys (ids)))))
+          (is (apply not= (vals (ids))))
+          (let [small (ImageIO/read (ByteArrayInputStream. (accounts/photo store cy-uid (get (ids) cy-uid))))]
+            (is (= photo/size (.getWidth small) (.getHeight small)))))
+        (testing "are left alone while they are the same"
+          (let [before (ids)]
+            (with-redefs [photo/small (fn [_] (is false "made small again"))]
+              (follow! [(entry "cy" {:photo (aclone ^bytes red)}) (entry "di" {:photo blue})]))
+            (is (= [[] before] [@told (ids)]))))
+        (testing "change, and go away, for the one whose it is"
+          (let [before (ids)]
+            (follow! [(entry "cy" {:photo blue}) (entry "di" {:photo blue})])
+            (is (= [[:new-photos [cy-uid]]] @told))
+            (is (= (get before di-uid) (get (ids) di-uid) (get (ids) cy-uid)))
+            (follow! [(entry "cy") (entry "di" {:photo blue})])
+            (is (= [[[:new-photos [cy-uid]]] #{di-uid}] [@told (set (keys (ids)))]))))
+        (testing "that cannot be read are told of each time, and stop nothing else"
+          (follow! [(entry "cy" {:photo red}) (entry "di")])
+          (is (= unread (follow! [(entry "cy" {:photo broken}) (entry "di" {:photo red})])))
+          (is (= [[[:new-photos [cy-uid di-uid]]] #{di-uid}] [@told (set (keys (ids)))]))
+          (is (= unread (follow! [(entry "cy" {:photo broken}) (entry "di" {:photo red})])))
+          (is (= [] @told)))
+        (testing "of someone who has no account are left out"
+          (is (= [{:external-id "x-eve" :why "Athens needs the email address of this person."}]
+                 (follow! [(entry "cy") (entry "di" {:photo red}) (entry "eve" {:email nil :user-name "eve" :photo red})])))
+          (is (= #{di-uid} (set (keys (ids))))))))))

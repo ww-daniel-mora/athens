@@ -564,7 +564,7 @@
                                     (is (not-any? #{"Elsewhere"} (keep :page/title (:records (first (graphs client)))))))
                                   client))]
     (is (= {:name "Diary" :color "green" :role "owner" :agentAccess "none"
-            :people [{:uid "bob" :displayName "bob" :role "owner" :fromGroups []}]}
+            :people [{:uid "bob" :displayName "bob" :photo nil :role "owner" :fromGroups []}]}
            (select-keys made [:name :color :role :agentAccess :people])))
     (is (re-matches #"/g/[a-z0-9]{12}/" address))
     (testing "its maker reads it at its address, and not at that of the first graph"
@@ -690,6 +690,27 @@
       (is (= 401 (status "GET" path nil nil))))))
 
 
+(deftest photos-of-people
+  (let [bob               (login "bob")
+        {:keys [address]} (new-graph! bob "Alone")
+        photo-of          #(status "GET" (str % "api/v1/users/bob/photos/p1") %2)
+        told              (fn [{:keys [received]}]
+                            (into [] (comp (filter (comp #{:users/directory-updated} :event/type))
+                                           (map #(set (keep :user/photo (:users (:event/args %))))))
+                                  @received))
+        here              (join! "alice")
+        there             (binding [*graph* address] (join! "bob"))]
+    (accounts/put-photo! *store* "alice" {:id "p0" :jpeg (byte-array 1)})
+    (accounts/put-photo! *store* "bob" {:id "p1" :jpeg (byte-array 1)})
+    (testing "are told of once in each graph that one of them is in"
+      (directory/show-photos! *store* ["alice" "bob" "nobody"])
+      (is (eventually #(= [[#{"p0" "p1"}] [#{"p1"}]] [(told here) (told there)]))))
+    (testing "are handed out only in a graph that the person is in, to who is in it"
+      (is (= [200 200 200] [(photo-of "/" (login "alice")) (photo-of "/" bob) (photo-of address bob)]))
+      (is (= 404 (photo-of address (login "alice"))))
+      (is (= 404 (status "GET" (str address "api/v1/users/alice/photos/p0") bob))))))
+
+
 (deftest a-group-in-a-graph
   (let [alice                 (login "alice")
         bob                   (login "bob")
@@ -801,7 +822,7 @@
         {:keys [address uid]} (new-graph! bob "Diary")
         all                   #(:data (body (request "GET" "/api/v1/admin/graphs" alice nil)))]
     (testing "an admin sees who owns each and how large it is, also before anyone opened it"
-      (is (= {:uid uid :name "Diary" :color "green" :owners [{:uid "bob" :displayName "bob"}] :blocks 0} (second (all))))
+      (is (= {:uid uid :name "Diary" :color "green" :owners [{:uid "bob" :displayName "bob" :photo nil}] :blocks 0} (second (all))))
       (binding [*graph* address]
         (let [before (or (:blocks (second (all))) 0)
               _      (join! "bob")
